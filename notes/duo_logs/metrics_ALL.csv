@@ -1,0 +1,3 @@
+run,selfie,segment,start_utc,end_utc,seconds_total,seconds_processing_logged,output_bytes,gpu_mem_peak_mib,gpu_util_peak_pct,rc,status,sha256
+D1,P005_anush.jpg+P002_virat.jpg,duo_car_10s_1440.mp4,2026-12-01T12:48:57Z,2026-12-01T12:50:00Z,62.9,54.21,11634750,9031,90,0,OK,c95599b8a5d9ddeb66180818d771791d31ee0bb0bb5528113e59bde62cf036dc
+run,selfie,segment,start_utc,end_utc,seconds_total,seconds_processing_logged,output_bytes,gpu_mem_peak_mib,gpu_util_peak_pct,rc,status,sha256

@@ -1,0 +1,5 @@
+run,selfie,segment,start_utc,end_utc,seconds_total,seconds_processing_logged,output_bytes,gpu_mem_peak_mib,gpu_util_peak_pct,rc,status,sha256
+X0,P003_rohit.jpg,male02_1080.mp4,2026-11-28T10:50:17Z,2026-11-28T10:51:13Z,56.5,47.72,49136549,7835,92,0,OK,5b545b8e7fadb47f8112007da3ddb5b7e2aacdf3a2cbd5485e0226020af95b75
+X1,P003_rohit.jpg,male02_1080.mp4,2026-11-28T10:51:13Z,2026-11-28T10:53:28Z,134.9,125.28,45322934,8993,71,0,OK,384a2373651415b7cc88c34c857189c173216a1cbdc2681fa4a9cc2cb2531ae5
+X2,P003_rohit.jpg,male02_1080.mp4,2026-11-28T10:53:28Z,2026-11-28T10:55:42Z,133.7,124.85,45331931,9407,72,0,OK,45f48de35a1f73bbae729c152947f3254a25baa03c552013c08f495b12bbeb3b
+run,selfie,segment,start_utc,end_utc,seconds_total,seconds_processing_logged,output_bytes,gpu_mem_peak_mib,gpu_util_peak_pct,rc,status,sha256

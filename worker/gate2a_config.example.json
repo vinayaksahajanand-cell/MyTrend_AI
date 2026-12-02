@@ -1,0 +1,19 @@
+{
+  "_note": "Pod-side config for the Gate 2A harness (paths as on the Pod image: FaceFusion in /opt/facefusion, venv in /opt/ffenv). owner_confirmed_adult stays false here; the real session copy sets it to true ONLY after the owner's written statement and the allowlist entry for the single approved photo. photo_path names the one photo that may be used.",
+  "gate2a_dir": "/workspace/lab/gate2a",
+  "templates_json": "/workspace/lab/gate2a/templates_gate2a.json",
+  "templates_root": "/workspace/lab/templates",
+  "template_id": "m3_ironman_labelled",
+  "photo_path": "/workspace/lab/selfies/P002_virat.jpg",
+  "hash_record": "/workspace/lab/gate2a/expected_sha256.txt",
+  "owner_confirmed_adult": false,
+  "ff_dir": "/workspace/facefusion",
+  "ff_python": "/opt/ffenv/bin/python",
+  "models_dir": "/workspace/facefusion/.assets/models",
+  "manifest_sha": "/workspace/lab/gate2a/MANIFEST.sha256",
+  "manifest_crc": "/workspace/lab/gate2a/MANIFEST.crc",
+  "verify_swap_script": "/workspace/lab/gate2a/verify_swap.py",
+  "checker_python": "python3",
+  "label_tolerance": 6.0,
+  "rate_per_hour": 0.59
+}

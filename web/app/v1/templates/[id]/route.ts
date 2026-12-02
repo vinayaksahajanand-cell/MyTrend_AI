@@ -1,0 +1,12 @@
+import { ApiError } from "../../../../lib/errors";
+import { json, preflight, route } from "../../../../lib/http";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export const GET = route(async ({ rt, params }) => {
+  const t = rt.catalog.get(params.id);
+  if (!t) throw new ApiError("UNKNOWN_TEMPLATE", "no such template");
+  return json(t);
+});
+export const OPTIONS = preflight;

@@ -1,0 +1,4 @@
+run,selfie,segment,start_utc,end_utc,seconds_total,seconds_processing_logged,output_bytes,gpu_mem_peak_mib,gpu_util_peak_pct,rc,status,sha256
+M2,P003_rohit.jpg,M2_nana_seg0.0-5.4.mp4,2026-11-30T06:50:09Z,2026-11-30T06:51:00Z,51.5,47.29,8208678,7305,37,0,OK,ea41d67a9306781cb523bcc56a5518aeee0ebcd6166244906fbe47f10dbcfe20
+M3,P002_virat.jpg,M3_ironman_seg0.6-5.2_sq496.mp4,2026-11-30T06:53:09Z,2026-11-30T06:53:30Z,20.8,16.57,4081516,7775,89,0,OK,a284f79f91c8253711d6c63f135dd4533295f2f6506da5d708f15cba3943cb92
+run,selfie,segment,start_utc,end_utc,seconds_total,seconds_processing_logged,output_bytes,gpu_mem_peak_mib,gpu_util_peak_pct,rc,status,sha256

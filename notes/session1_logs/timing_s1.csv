@@ -1,0 +1,6 @@
+config,seconds_total,seconds_processing_logged,output_bytes
+A,30.9,25.49,20466802
+B,44.6,35.49,21676078
+C,71.7,59.76,21802303
+D,73.8,63.02,21886101
+TIMING_DONE

@@ -1,0 +1,7 @@
+{
+  "_note": "EXAMPLE ONLY: shows the shape of a registry entry in the format the GPU worker loads (worker/templates.py). Not real templates: the ids, files and hashes below are placeholders. Replace with entries for ORIGINAL or LICENSED templates only.",
+  "templates": [
+    {"id": "example_solo_dance", "file": "templates/example_solo_dance_1080.mp4", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "frames": 300, "fps": 30, "width": 1080, "height": 1920, "mask": "box", "label_region": [700, 1750, 340, 110]},
+    {"id": "example_duo_scene", "file": "templates/example_duo_scene_1080.mp4", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "frames": 270, "fps": 30, "width": 1080, "height": 1920, "mask": "box", "faces": 2, "label_region": [700, 1750, 340, 110]}
+  ]
+}

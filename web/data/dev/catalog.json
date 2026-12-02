@@ -1,0 +1,41 @@
+{
+  "_note": "DEV sample catalog (display data). Real titles, previews (https URLs) and order are authored by the owner. A two-person template MUST name its two people (slot_labels, in the order of photo and photo_2).",
+  "templates": {
+    "mock_solo_1": {
+      "title": "Mock solo dance 1",
+      "description": "Sample one-person template (development data).",
+      "sort": 10
+    },
+    "mock_solo_2": {
+      "title": "Mock solo scene 2",
+      "sort": 20
+    },
+    "mock_duo_1": {
+      "title": "Mock duo scene (two people)",
+      "slot_labels": [
+        "Person on the left",
+        "Person on the right"
+      ],
+      "sort": 30
+    },
+    "mock_fail_no_face": {
+      "title": "Test: always fails (no face in the photo)",
+      "description": "Development only. A job on this template always ends failed with the NO_FACE message, so you can build the error screen.",
+      "sort": 90
+    },
+    "mock_fail_duo": {
+      "title": "Test: two people, always fails (second photo)",
+      "description": "Development only. A job always ends failed with the NO_FACE_2 message (the second photo has no clear face).",
+      "slot_labels": [
+        "Person on the left",
+        "Person on the right"
+      ],
+      "sort": 91
+    },
+    "mock_fail_service": {
+      "title": "Test: always fails (our side)",
+      "description": "Development only. A job always ends failed with a service-side error (category service).",
+      "sort": 92
+    }
+  }
+}

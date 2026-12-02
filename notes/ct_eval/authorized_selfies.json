@@ -1,0 +1,13 @@
+{
+  "purpose": "Gate for the Casual & Trending evaluation. ONLY selfie files listed under 'authorized' may be used in that evaluation; the evaluation's run scripts (written after Session 6 is reviewed) will refuse any other file.",
+  "rule": "A selfie qualifies only if it is the user's own photo or the person shown has authorized it for this test. Stock-preview images (the iStock files in selfies/) are NOT authorized by the people or rightsholders shown, and selfie21/22/23 have unconfirmed consent, so none is listed. The Session 6 approval of selfies 2, 28, 6 and 17 covers Session 6 only.",
+  "authorized": [],
+  "roles_needed": {
+    "F1": "female, easy: frontal, clear, face at least about 150 px tall",
+    "F2": "female, harder: glasses, or darker skin tone, or a different face shape",
+    "M1": "male, frontal, clear"
+  },
+  "synthetic_identities": "unavailable offline: producing synthetic faces needs a face generator, and none is installed or downloaded. A synthetic-face image set would be a separate, explicitly approved download.",
+  "how_to_authorize": "add an entry such as {\"file\": \"selfies/selfie_own1.jpg\", \"role\": \"F1\", \"basis\": \"user's own photo\", \"date\": \"YYYY-MM-DD\"}",
+  "status": "EMPTY: the evaluation's GPU run is blocked on this gate (it cannot start before Session 6 is completed and reviewed anyway)"
+}

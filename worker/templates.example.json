@@ -1,0 +1,7 @@
+{
+  "_note": "Example registry for the two movie-clip cuts used in the 2026-11-30 technical test. THIRD-PARTY footage: private technical testing only, never public or commercial use. files_root is the project's templates folder.",
+  "templates": [
+    {"id": "m2_nana", "file": "movie_tests/M2_nana_seg0.0-5.4.mp4", "sha256": "4a476d22f3215345a4f9652649d2536aa7560602be53158d1e57642c502a5f53", "frames": 135, "fps": 25, "width": 720, "height": 1280, "mask": "occlusion", "note": "occlusion mask on"},
+    {"id": "m3_ironman", "file": "movie_tests/M3_ironman_seg0.6-5.2_sq496.mp4", "sha256": "9941ce66b21757423584a87c6746c1d76852893dace7ff03afafb893fec509c4", "frames": 138, "fps": 30, "width": 496, "height": 496, "mask": "box", "note": "occlusion mask off initially"}
+  ]
+}

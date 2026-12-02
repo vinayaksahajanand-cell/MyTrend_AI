@@ -1,0 +1,14 @@
+date,gpu,config,selfie,template,tier,swapper,processors,seconds_total_warm,seconds_processing_logged,output_bytes,rating_identity_1to5,rating_artifacts_1to5,notes
+2026-11-26,A40 (RunPod pod),A,selfie2,clip01,720,hyperswap_1a_256,face_swapper,30.9,25.49,20466802,,,baseline; beard of template still visible around chin
+2026-11-26,A40 (RunPod pod),B,selfie2,clip01,720,hyperswap_1a_256,face_swapper+face_enhancer(gfpgan_1.4 blend80),44.6,35.49,21676078,,,sharper eyes/skin than A
+2026-11-26,A40 (RunPod pod),C,selfie2,clip01,720,hyperswap_1a_256,face_swapper+expression_restorer(live_portrait f80)+face_enhancer(gfpgan_1.4 blend80),71.7,59.76,21802303,,,expression restorer adds about 27 s; visible effect subtle in stills
+2026-11-26,A40 (RunPod pod),D,selfie2,clip01,720,hyperswap_1a_256,C + face-swapper-pixel-boost 512x512,73.8,63.02,21886101,,,pixel boost adds only about 2 s over C
+2026-11-26,A40 (RunPod pod),B,selfie1,clip01,720,hyperswap_1a_256,face_swapper+face_enhancer(gfpgan_1.4 blend80),43.1,35.24,21760452,,,beanie + stubble stock; blue eyes carried over; looks good
+2026-11-26,A40 (RunPod pod),B,selfie4,clip01,720,hyperswap_1a_256,face_swapper+face_enhancer(gfpgan_1.4 blend80),41.7,34.53,21765124,,,dark skin tone transferred well; tilted wide-angle source was fine
+2026-11-26,A40 (RunPod pod),B,selfie5,clip01,720,hyperswap_1a_256,face_swapper+face_enhancer(gfpgan_1.4 blend80),42.1,33.62,21881776,,,good; hand near face in the source did not hurt
+2026-11-26,A40 (RunPod pod),B,selfie6,clip01,720,hyperswap_1a_256,face_swapper+face_enhancer(gfpgan_1.4 blend80),42.3,34.37,21559402,,,FEMALE on bearded male template: template beard/jaw still shows; reads androgynous - needs a female template
+2026-11-26,A40 (RunPod pod),B,selfie8,clip01,720,hyperswap_1a_256,face_swapper+face_enhancer(gfpgan_1.4 blend80),42.7,34.13,21614000,,,steep high-angle source still gave a consistent face; skin tone matched
+2026-11-26,A40 (RunPod pod),B,selfie17,clip01,720,hyperswap_1a_256,face_swapper+face_enhancer(gfpgan_1.4 blend80),44.5,36.28,21604710,,,FEMALE; same beard-shadow problem as selfie6
+2026-11-26,A40 (RunPod pod),B,selfie21,clip01,720,hyperswap_1a_256,face_swapper+face_enhancer(gfpgan_1.4 blend80),44.5,35.52,21730122,,,three-quarter source; plausible face but identity looks mixed
+2026-11-26,A40 (RunPod pod),B,selfie26,clip01,720,hyperswap_1a_256,face_swapper+face_enhancer(gfpgan_1.4 blend80),44.0,35.23,21978239,,,older man: moustache carried over strongly; grey hair/age cues lost; watermark did not visibly harm
+2026-11-26,A40 (RunPod pod),B,selfie28,clip01,720,hyperswap_1a_256,face_swapper+face_enhancer(gfpgan_1.4 blend80),45.7,37.14,21777427,,,round glasses + beard carried over in frontal frames; glasses less visible when head is down

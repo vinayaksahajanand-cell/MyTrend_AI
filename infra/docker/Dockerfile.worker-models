@@ -1,0 +1,15 @@
+# syntax=docker/dockerfile:1
+# Mytrend_AI Serverless worker image WITH MODELS BAKED IN (local build only; never pushed without the owner's approval).
+# Layers the 13 verified FaceFusion 3.9.2 models on top of the worker image (Dockerfile.worker, production base). Build order:
+#   1. docker build -f infra/docker/Dockerfile.worker --build-arg BASE=<pinned GHCR runtime image> --build-arg INSTALL_RUNPOD=1 --build-arg RUNPOD_VERSION=2.2.1 -t mytrend-worker:prodbase-local .
+#   2. docker build -f infra/docker/Dockerfile.worker-models -t mytrend-worker:prod-models-local .        (set MSYS_NO_PATHCONV=1 in Git Bash)
+# The models are COPIED from the PC folder infra_models/facefusion-3.9.2 (already hash-verified there); NOTHING is downloaded. Which files enter the build is fixed by
+# Dockerfile.worker-models.dockerignore (13 models + .hash + 2 manifests). FaceFusion code, its venv /opt/ffenv and the Pod image are not touched: only files are added
+# to the (previously empty) /opt/facefusion/.assets/models folder and to /opt/mytrend/models.
+# NOT in this image: templates (external storage; the registry reads TEMPLATES_JSON / TEMPLATES_ROOT), selfies, outputs, keys, credentials.
+ARG WORKER_IMAGE=mytrend-worker:prodbase-local
+FROM ${WORKER_IMAGE}
+# --chmod=0444 sets the mode while copying (no second layer). Note: the container runs as root, which ignores file modes, so this only protects against non-root
+# processes; the real protection is the worker's preflight, which re-verifies every required model (SHA-256 + CRC32) before it claims a job.
+COPY --chmod=0444 infra_models/facefusion-3.9.2/*.onnx infra_models/facefusion-3.9.2/*.hash /opt/facefusion/.assets/models/
+COPY --chmod=0444 infra_models/facefusion-3.9.2/MANIFEST.sha256 infra_models/facefusion-3.9.2/MANIFEST.crc /opt/mytrend/models/

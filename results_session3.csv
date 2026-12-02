@@ -1,0 +1,4 @@
+date,gpu,config,selfie,template,tier,seconds_total,seconds_processing_logged,gpu_mem_peak_mib,gpu_mem_avg_mib,gpu_util_peak_pct,output_bytes,width,height,fps,duration_s,frames,same_selfie_720p_seconds_total,same_selfie_720p_seconds_processing,rating_identity_1to5,rating_artifacts_1to5,notes
+2026-11-26,A40 (RunPod pod),B,selfie2,clip01,1080,45.4,36.29,8227,4793,96,39552476,1080,1920,30,10.0,300,44.6,35.49,,,PSNR body region 44.96 dB vs 42.01 dB for 720p stretched to 1080p; face slightly smoother than body at 100% crop
+2026-11-26,A40 (RunPod pod),B,selfie4,clip01,1080,47.8,40.35,9075,4734,89,39167515,1080,1920,30,10.0,300,41.7,34.53,,,dark skin tone blends cleanly; no visible seam
+2026-11-26,A40 (RunPod pod),B,selfie28,clip01,1080,48.9,40.09,8759,4824,92,39490125,1080,1920,30,10.0,300,45.7,37.14,,,round glasses and beard carried over; glasses rim visible at 1080p

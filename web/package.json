@@ -1,0 +1,50 @@
+{
+  "name": "mytrend-web-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mytrend_AI HTTP API (Next.js route handlers) implementing docs/API_HANDOFF/openapi.yaml on top of the existing job database and GPU worker.",
+  "engines": {
+    "node": ">=20.6"
+  },
+  "scripts": {
+    "dev": "next dev -p 8787",
+    "build": "next build",
+    "start": "next start -p 8787",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run --exclude test/integration/**",
+    "setup:local": "node scripts/setup-local.mjs",
+    "token": "node --env-file=.env.local scripts/mint-dev-token.mjs",
+    "mock": "node scripts/run-mock.mjs",
+    "build:examples": "node scripts/build-examples.mjs",
+    "check:examples": "node scripts/build-examples.mjs --check",
+    "typecheck:examples": "tsc -p tsconfig.examples.json",
+    "demo": "node ../docs/API_HANDOFF/examples/demo.ts",
+    "catalog:check": "vitest run test/catalog_files.test.ts --disableConsoleIntercept",
+    "browser:check": "node scripts/browser-check.mjs",
+    "real:check": "node scripts/real-check.mjs",
+    "sweep": "node scripts/sweep-expired.mjs",
+    "docs:check": "node scripts/docs-check.mjs",
+    "sync:openapi": "node scripts/sync-openapi.mjs",
+    "check:openapi": "node scripts/sync-openapi.mjs --check",
+    "demo:failures": "node ../docs/API_HANDOFF/examples/demo_failures.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.1172.0",
+    "@aws-sdk/s3-request-presigner": "3.1172.0",
+    "jose": "6.2.18",
+    "next": "16.4.6",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.0",
+    "ajv": "8.20.0",
+    "typescript": "5.9.3",
+    "vitest": "5.1.1",
+    "yaml": "2.9.1"
+  }
+}

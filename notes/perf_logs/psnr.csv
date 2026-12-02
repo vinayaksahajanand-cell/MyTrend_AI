@@ -1,0 +1,6 @@
+pair,compared,psnr_average_db
+threads16_vs_8_1080_a,C1 vs B1,inf
+threads16_vs_8_1080_b,C2 vs B2,inf
+threads16_vs_8_720,E1 vs D1,inf
+pixelboost_on_vs_off,B1 vs A1,54.104424
+repeat_B1_vs_B2,B1 vs B2,inf

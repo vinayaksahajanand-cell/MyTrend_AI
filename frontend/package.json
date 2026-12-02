@@ -1,0 +1,27 @@
+{
+  "name": "mytrend-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Mytrend_AI user-facing app (MVP). Talks only to the Mytrend HTTP API (web/). Local development uses mock generation; nothing is deployed.",
+  "engines": { "node": ">=22.6" },
+  "scripts": {
+    "dev": "vite --port 5173 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --experimental-strip-types test/"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "jose": "6.2.18",
+    "typescript": "5.9.3",
+    "vite": "8.3.8"
+  }
+}

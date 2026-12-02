@@ -1,0 +1,11 @@
+selfie,seconds_total,seconds_processing_logged,output_bytes,status
+selfie1,43.1,35.24,21760452,OK
+selfie4,41.7,34.53,21765124,OK
+selfie5,42.1,33.62,21881776,OK
+selfie6,42.3,34.37,21559402,OK
+selfie8,42.7,34.13,21614000,OK
+selfie17,44.5,36.28,21604710,OK
+selfie21,44.5,35.52,21730122,OK
+selfie26,44.0,35.23,21978239,OK
+selfie28,45.7,37.14,21777427,OK
+BATCH_DONE

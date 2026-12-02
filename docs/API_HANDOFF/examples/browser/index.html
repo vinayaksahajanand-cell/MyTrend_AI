@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mytrend_AI browser sample (no build tools)</title>
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; max-width: 760px; margin: 24px auto; padding: 0 16px; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; margin: 12px 0; }
+    .slot { border: 1px dashed #888; padding: 8px; border-radius: 8px; }
+    video { max-width: 100%; max-height: 320px; background: #000; }
+    pre { background: #f4f4f4; padding: 8px; overflow: auto; }
+    .err { color: #b00020; }
+  </style>
+</head>
+<body>
+  <h1>Mytrend_AI browser sample</h1>
+  <p>Open as <code>http://localhost:3000/browser/index.html?base=http://localhost:8787&amp;token=&lt;token&gt;</code> (serve the <code>examples</code> folder with <code>node examples/browser/serve.mjs</code>).
+     It runs the whole flow with a <b>synthetic</b> picture (a gradient drawn on a canvas): templates, a one-person job with an upload progress bar, polling, a playable video, a two-person job, an error screen and history.</p>
+  <h3>Templates</h3><div id="templates"></div>
+  <h3>Progress</h3>
+  <div>Upload: <progress id="upload" max="1" value="0"></progress> <span id="uploadText"></span></div>
+  <div>Video: <progress id="job" max="100" value="0"></progress> <span id="jobText"></span></div>
+  <div class="row"><video id="player" controls muted playsinline></video></div>
+  <p id="download"></p>
+  <h3>Self-check</h3><pre id="log"></pre>
+  <pre id="result" hidden></pre>
+
+<script type="module">
+  import { MytrendClient, MytrendApiError, describeError } from "../mytrend_client.mjs";   // the generated JavaScript copy of mytrend_client.ts
+
+  const q = new URLSearchParams(location.search);
+  const API_BASE_URL = q.get("base") || "http://localhost:8787";          // in your app: read this from configuration
+  const token = q.get("token") || "mock-token";                            // in your app: the signed-in user's access token (the mock accepts any)
+  const api = new MytrendClient({ baseUrl: API_BASE_URL, getToken: () => token });
+
+  const $ = (id) => document.getElementById(id);
+  const checks = [];
+  const log = (label, ok, extra = "") => { checks.push({ label, ok, extra }); $("log").textContent += `${ok ? "PASS" : "FAIL"}  ${label}${extra ? "  [" + extra + "]" : ""}\n`; };
+
+  // A synthetic picture (never a face): a gradient drawn on a canvas, exported as PNG. A real app uses the camera capture instead.
+  function fakePhoto(seed) {
+    const c = document.createElement("canvas"); c.width = c.height = 320;
+    const g = c.getContext("2d"); const grad = g.createLinearGradient(0, 0, 320, 320);
+    grad.addColorStop(0, `hsl(${(seed * 67) % 360} 70% 50%)`); grad.addColorStop(1, `hsl(${(seed * 67 + 120) % 360} 70% 40%)`);
+    g.fillStyle = grad; g.fillRect(0, 0, 320, 320);
+    return new Promise((res) => c.toBlob(res, "image/png"));
+  }
+
+  try {
+    // 1. Templates: one-person and two-person, with the labels of the two people
+    const templates = await api.listTemplates();
+    $("templates").innerHTML = templates.map((t) => `<div class="slot"><b>${t.title}</b> &middot; ${t.faces === 2 ? "two people: " + (t.slot_labels || []).join(" + ") : "one person"} &middot; ${t.duration_s}s ${t.width}x${t.height}</div>`).join("");
+    const solo = templates.find((t) => t.faces === 1), duo = templates.find((t) => t.faces === 2);
+    log("templates are listed (one-person and two-person)", !!solo && !!duo && duo.slot_labels?.length === 2);
+
+    // 2. A one-person job with an UPLOAD PROGRESS BAR (uses XMLHttpRequest under the hood), then polling with a PROGRESS BAR
+    let events = 0, maxFraction = 0;
+    const one = await api.createJob({ templateId: solo.id, photo: await fakePhoto(1), ageConfirmed: true,
+      onUploadProgress: (p) => { events++; maxFraction = Math.max(maxFraction, p.fraction); $("upload").value = p.fraction; $("uploadText").textContent = Math.round(p.fraction * 100) + "% sent"; } });
+    $("uploadText").textContent = "checking your photo...";
+    log("upload progress events arrive and reach 100%", events >= 1 && maxFraction > 0.99, `${events} events`);
+    log("the job is created and queued", one.created && one.job.state === "queued");
+    const seen = [];
+    const done = await api.waitForJob(one.job.job_id, { pollMs: 200, onUpdate: (j) => { $("job").value = j.progress; $("jobText").textContent = j.message; if (seen.at(-1) !== j.state) seen.push(j.state); } });
+    log("polling reaches completed", done.state === "completed" && done.progress === 100, seen.join(" > "));
+
+    // 3. Preview and download the video: a <video> element and a download link, from the short-lived signed link
+    const link = await api.getVideoLink(one.job.job_id);
+    const v = $("player"); v.src = link.download_url;
+    const meta = await new Promise((res) => { v.onloadedmetadata = () => res({ w: v.videoWidth, h: v.videoHeight, d: v.duration }); v.onerror = () => res(null); setTimeout(() => res(null), 15000); });
+    log("the browser decodes the video from the signed link (video element)", !!meta && meta.w > 0 && meta.d > 0, meta ? `${meta.w}x${meta.h}, ${meta.d.toFixed(1)}s` : "no metadata");
+    const blob = await (await fetch(link.download_url)).blob();                    // cross-origin download as a Blob (needs CORS on the media/bucket host)
+    $("download").innerHTML = `<a id="dl" href="${URL.createObjectURL(blob)}" download="mytrend-video.mp4">Download the video (${Math.round(blob.size / 1024)} KB)</a>`;
+    log("the video can be fetched as a Blob for a download button", blob.size > 1000 && blob.type === "video/mp4", `${blob.size} bytes, ${blob.type}`);
+
+    // 4. A two-person job: two slots in the order the API expects (slot 0 = photo, slot 1 = photo_2)
+    const slots = api.slotsFor(duo);
+    const two = await api.createJob({ templateId: duo.id, photo: await fakePhoto(2), photo2: await fakePhoto(3), ageConfirmed: true, ageConfirmed2: true });
+    log("two-person job created; slots are photo then photo_2 with the template's labels", two.created && slots[0].field === "photo" && slots[1].field === "photo_2" && slots[0].label === duo.slot_labels[0], slots.map((s) => s.label).join(" / "));
+
+    // 5. Error screens
+    try { await api.createJob({ templateId: solo.id, photo: await fakePhoto(4), ageConfirmed: false }); log("unticked 18+ box is refused", false); }
+    catch (e) { log("unticked 18+ box is refused with a readable message and an action", e instanceof MytrendApiError && e.code === "AGE_NOT_CONFIRMED" && describeError(e).action === "confirm_age", e.message); }
+    const isMock = (await (await fetch(API_BASE_URL + "/v1/health")).json()).mode === "MOCK";          // only the mock says so; the real API never does
+    if (isMock) log("a bad token is refused (skipped: the MOCK accepts any token by design)", true);
+    else {
+      try { await new MytrendClient({ baseUrl: API_BASE_URL, getToken: () => "not-a-valid-token" }).listTemplates(); log("a bad token is refused", false); }
+      catch (e) { log("a bad token gives UNAUTHENTICATED (the browser can read the error: CORS works on errors)", e instanceof MytrendApiError && e.code === "UNAUTHENTICATED" && describeError(e).action === "sign_in"); }
+    }
+
+    // 6. History
+    const ids = []; for await (const j of api.listAllJobs(1)) ids.push(j.job_id);
+    log("history lists the jobs, newest first, page by page", ids.length >= 2 && ids.indexOf(two.job.job_id) < ids.indexOf(one.job.job_id));
+  } catch (e) {
+    log("the flow ran to the end without an unexpected error", false, String(e && e.message || e));
+  }
+  const pass = checks.length > 0 && checks.every((c) => c.ok);
+  $("result").textContent = JSON.stringify({ pass, checks });
+  document.title = pass ? "DONE PASS" : "DONE FAIL";
+</script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+# syntax=docker/dockerfile:1
+# Mytrend_AI Serverless WORKER image (Gate 2B-local). Layers the worker code on top of a runtime base. NEW file: the Pod image (Dockerfile) is unchanged.
+#
+# Production base (NOT pulled or built locally in Gate 2B-local): the pinned FaceFusion runtime image, which already holds FaceFusion 3.9.2 at the pinned
+# commit, the CUDA venv /opt/ffenv and ffmpeg:
+#   docker build -f infra/docker/Dockerfile.worker \
+#     --build-arg BASE=ghcr.io/vinayaksahajanand-cell/mytrend-facefusion-runtime:3.9.2-cuda13.2.1@sha256:5594bebdaede27c9a92ed530611794eef469c62d859060a72cb674d24b8ca900 \
+#     --build-arg INSTALL_RUNPOD=1 --build-arg RUNPOD_VERSION=2.2.1 --build-arg PSYCOPG_VERSION=3.3.9 -t mytrend-worker .
+# PSYCOPG_VERSION (optional) adds the PostgreSQL driver for STORE_BACKEND=postgres to the same venv; unset = SQLite-only worker. It is imported only when that backend is selected.
+# runpod goes into its OWN venv /opt/workerenv (worker_boot.sh uses it automatically). Installing it into the FaceFusion venv /opt/ffenv upgraded tomlkit
+# and added about 75 packages (found 2026-11-30), so /opt/ffenv is never touched. On Windows Git Bash set MSYS_NO_PATHCONV=1 for docker commands.
+# Local startup test: any small Python base, no `runpod` package (see scripts/test_worker_image.ps1).
+#
+# NOT in this image (added in a later, separately approved step): models (must be baked in: /opt/facefusion/.assets/models + the two MANIFEST files
+# under /opt/mytrend/models/), the template videos and templates.json, verify_swap.py is included. No selfies, outputs, keys or credentials, ever.
+ARG BASE=python:3.12-slim
+FROM ${BASE}
+ARG INSTALL_RUNPOD=0
+ARG RUNPOD_VERSION=
+ARG PSYCOPG_VERSION=
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 WORKER_HOME=/opt/mytrend
+WORKDIR /opt/mytrend
+# `runpod` is the Serverless SDK (needed only for `serve`). Pin the exact version you test with; empty/0 = not installed (local startup test).
+RUN if [ "$INSTALL_RUNPOD" = "1" ]; then python3 -m venv /opt/workerenv && /opt/workerenv/bin/pip install --no-cache-dir "runpod==${RUNPOD_VERSION:?set RUNPOD_VERSION}" ${PSYCOPG_VERSION:+"psycopg[binary]==${PSYCOPG_VERSION}"}; fi
+COPY worker/*.py /opt/mytrend/worker/
+COPY scripts/verify_swap.py /opt/mytrend/verify_swap.py
+COPY infra/docker/worker_boot.sh /opt/mytrend/worker_boot.sh
+RUN sed -i 's/\r$//' /opt/mytrend/worker_boot.sh && chmod +x /opt/mytrend/worker_boot.sh && mkdir -p /tmp/mytrend
+ENTRYPOINT ["/opt/mytrend/worker_boot.sh"]
+CMD ["serve"]

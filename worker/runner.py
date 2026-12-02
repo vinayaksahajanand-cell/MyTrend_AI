@@ -1,0 +1,283 @@
+"""Runner interface, the real FaceFusion command builder, and a hard-timeout process runner.
+
+The command is the approved pipeline of scripts/pod_experiments/run_movie.sh: swapper only (no enhancer), hyperswap_1a_256, largest face first,
+cuda, libx264 quality 90; mask per template ("occlusion" adds the occlusion mask with xseg_1, "box" is the box mask only). No --face-swapper-weight and no
+other tuning flag (the identity-dominance work is deferred). The command is a list (never a shell string), built only from paths the worker itself
+created. It NEVER downloads a model: the worker must make sure the models exist (the image + verified fetch do that).
+
+PIXEL BOOST 512 IS MANDATORY (owner requirement, 2026-12-02): every render, both passes of a two-person job, carries `--face-swapper-pixel-boost 512x512`. It is a
+module constant, not a RunSpec field and not an environment setting, so no job, template or configuration can switch it off; the tests fail if it is missing.
+NOTE FOR THE RECORD: before this change the worker command did NOT contain it (Gate 2A and the Pod runs D1 / quick session were rendered without it). Measured elsewhere
+(Session 6 E3, three-source test): about +2 to +5 % processing time and +1.8 to +2.6 GiB GPU memory for 512x512; NOT yet measured through the worker on a GPU."""
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from typing import Callable, List, Optional, Sequence, Tuple
+
+from .config import FaceSlot
+from .errors import Code, JobError
+from .gpu import GpuSampler
+
+
+@dataclass(frozen=True)
+class RunSpec:
+    job_id: str
+    source_path: str
+    template_path: str
+    output_path: str
+    mask: str            # "occlusion" | "box"
+    timeout_s: float
+    temp_path: Optional[str] = None   # FaceFusion --temp-path: a per-job folder INSIDE the worker work folder (removed with it)
+    source_path_2: Optional[str] = None            # a two-person template: the second person's photo (pass 2); None = the usual one-person job
+    slots: Optional[Tuple[FaceSlot, ...]] = None   # a two-person template: which face each photo goes on (two slots)
+
+
+@dataclass
+class RunResult:
+    processing_seconds: Optional[float] = None
+    log_tail: str = ""   # internal only
+    gpu_mem_peak_mib: Optional[float] = None
+    gpu_util_peak_pct: Optional[float] = None
+
+
+class RunnerTimeout(Exception):
+    pass
+
+
+class RunnerFailure(Exception):
+    def __init__(self, code: Code = Code.RUNNER_FAILED, detail: str = "") -> None:
+        super().__init__(detail)
+        self.code = code
+        self.detail = detail
+
+
+class Runner(ABC):
+    cancel: Optional[threading.Event] = None   # set by the serverless runtime: when set, a running render is killed (worker shutdown)
+
+    @abstractmethod
+    def run(self, spec: RunSpec) -> RunResult: ...
+
+
+PIXEL_BOOST = "512x512"        # mandatory in the standard rendering configuration (see the module docstring); never configurable per job
+
+
+def build_facefusion_command(spec: RunSpec, python: str = "python") -> List[str]:
+    if spec.mask not in ("occlusion", "box"):
+        raise ValueError("mask must be 'occlusion' or 'box'")
+    cmd = [python, "facefusion.py", "headless-run", "-s", spec.source_path, "-t", spec.template_path, "-o", spec.output_path,
+           "--processors", "face_swapper", "--face-swapper-model", "hyperswap_1a_256", "--face-swapper-pixel-boost", PIXEL_BOOST,
+           "--face-selector-mode", "one", "--face-selector-order", "large-small",
+           "--execution-providers", "cuda", "--output-video-encoder", "libx264", "--output-video-quality", "90"]
+    if spec.mask == "occlusion":
+        cmd += ["--face-mask-types", "box", "occlusion", "--face-occluder-model", "xseg_1"]
+    else:
+        cmd += ["--face-mask-types", "box"]
+    if spec.temp_path:
+        cmd += ["--temp-path", spec.temp_path]
+    return cmd
+
+
+def _selector_flags(slot: FaceSlot) -> List[str]:
+    return ["--face-selector-mode", "reference", "--face-selector-order", slot.order, "--reference-face-position", str(slot.position),
+            "--reference-frame-number", str(slot.reference_frame), "--reference-face-distance", "%g" % slot.distance]
+
+
+def build_duo_commands(spec: RunSpec, python: str = "python", intermediate: Optional[str] = None) -> List[List[str]]:
+    """The two passes of a two-person job: pass 1 swaps photo 1 onto the face of slot 1 of the TEMPLATE and writes an intermediate video; pass 2 swaps photo 2 onto the face of slot 2
+    of that intermediate video and writes the final output. Everything but the face selection (swapper, model, mask, encoder, quality) is identical to the one-person command, which
+    is untouched. The intermediate path is a per-job file inside the work folder."""
+    if spec.source_path_2 is None or spec.slots is None or len(spec.slots) != 2:
+        raise ValueError("a two-person job needs a second photo and two face slots")
+    inter = intermediate or (spec.output_path + ".pass1.mp4")
+    tmp = (lambda n: os.path.join(spec.temp_path, n)) if spec.temp_path else (lambda n: None)
+    one = RunSpec(spec.job_id, spec.source_path, spec.template_path, inter, spec.mask, spec.timeout_s, tmp("pass1"))
+    two = RunSpec(spec.job_id, spec.source_path_2, inter, spec.output_path, spec.mask, spec.timeout_s, tmp("pass2"))
+    out = []
+    for sp, slot in ((one, spec.slots[0]), (two, spec.slots[1])):
+        c = build_facefusion_command(sp, python)
+        i = c.index("--face-selector-mode")
+        assert c[i:i + 4] == ["--face-selector-mode", "one", "--face-selector-order", "large-small"]
+        out.append(c[:i] + _selector_flags(slot) + c[i + 4:])
+    return out
+
+
+def _kill_tree(proc: subprocess.Popen, grace_s: float = 10.0) -> None:
+    """Terminate the process and everything it started (FaceFusion starts ffmpeg children)."""
+    if os.name == "posix":
+        try:
+            pgid = os.getpgid(proc.pid)
+        except OSError:
+            return
+        try:
+            os.killpg(pgid, signal.SIGTERM)
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=grace_s)
+        except subprocess.TimeoutExpired:
+            pass
+        try:
+            os.killpg(pgid, signal.SIGKILL)
+        except OSError:
+            pass
+    else:
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
+    try:
+        proc.wait(timeout=grace_s)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+
+
+class RunnerCancelled(Exception):
+    """The worker is shutting down: the render was stopped on purpose (the process tree was killed)."""
+
+
+def run_command_with_timeout(cmd: Sequence[str], cwd: Optional[str], timeout_s: float, grace_s: float = 10.0, cancel: Optional[threading.Event] = None) -> Tuple[int, str, bool]:
+    """Run cmd (no shell) and return (returncode, last 4000 chars of output, timed_out). On timeout the whole process tree is killed.
+    Output goes to a temp file (no pipe that could fill and block the child)."""
+    fd, log_path = tempfile.mkstemp(prefix="worker_log_")
+    try:
+        with os.fdopen(fd, "wb") as log:
+            kwargs = {}
+            if os.name == "posix":
+                kwargs["start_new_session"] = True
+            else:
+                kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+            proc = subprocess.Popen(list(cmd), cwd=cwd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **kwargs)
+            timed_out = cancelled = False
+            deadline = time.monotonic() + max(0.0, timeout_s)
+            while True:                                        # short slices so a shutdown request (cancel event) is noticed within about half a second
+                left = deadline - time.monotonic()
+                try:
+                    proc.wait(timeout=max(0.0, min(0.5, left)) if cancel is not None else max(0.0, left))
+                    break
+                except subprocess.TimeoutExpired:
+                    if cancel is not None and cancel.is_set():
+                        cancelled = True
+                    elif time.monotonic() >= deadline:
+                        timed_out = True
+                    else:
+                        continue
+                    _kill_tree(proc, grace_s)
+                    break
+            if cancelled:
+                raise RunnerCancelled()
+        with open(log_path, "rb") as fh:
+            data = fh.read()
+        tail = data[-4000:].decode("utf-8", "replace").replace("\r", "\n")
+        return (proc.returncode if proc.returncode is not None else -1), tail, timed_out
+    finally:
+        try:
+            os.remove(log_path)
+        except OSError:
+            pass
+
+
+_PROC_RE = re.compile(r"succeeded in ([0-9.]+) seconds")
+# From the FaceFusion 3.9.2 source (second-hand reading, NOT yet confirmed on a real run): the swapper's pre_process logs "no source face detected!"
+# (exit 1, before any frame extraction). Confirm the exact text in the approved Gate 2A test before relying on it.
+DEFAULT_NO_FACE_MARKERS = ("no source face detected",)
+# Model validation failures (FaceFusion then DELETES the corrupt file and a later run would download again): fatal, never retried, operator alert.
+MODEL_FAILURE_MARKERS = ("validating hash", "validating source", "deleting corrupt source")
+
+
+class FaceFusionRunner(Runner):
+    """Runs the real command (python = the FaceFusion venv interpreter, for example /opt/ffenv/bin/python; cwd = the FaceFusion folder).
+    exec_fn is injectable so tests never start FaceFusion. Classification of a failed run, in this order: model-validation text -> MODEL_INVALID;
+    no-face marker -> NO_FACE; exit code 2 (FaceFusion argument/pre-check failure) -> INTERNAL; anything else -> RUNNER_FAILED (retryable).
+    The per-job temp folder (spec.temp_path) and any partial output are removed after success, failure and kill."""
+
+    def __init__(self, ff_dir: str, python: str = "python", exec_fn: Callable = run_command_with_timeout,
+                 no_face_markers: Sequence[str] = DEFAULT_NO_FACE_MARKERS, sampler_factory: Callable[[], GpuSampler] = GpuSampler) -> None:
+        self.ff_dir, self.python, self.exec_fn, self.no_face_markers = ff_dir, python, exec_fn, tuple(no_face_markers)
+        self.sampler_factory = sampler_factory
+
+    def command(self, spec: RunSpec) -> List[str]:
+        return build_facefusion_command(spec, self.python)
+
+    def commands(self, spec: RunSpec) -> List[List[str]]:
+        return build_duo_commands(spec, self.python, self._intermediate(spec)) if spec.source_path_2 is not None else [self.command(spec)]
+
+    @staticmethod
+    def _intermediate(spec: RunSpec) -> str:
+        return os.path.join(spec.temp_path, "pass1.mp4") if spec.temp_path else spec.output_path + ".pass1.mp4"
+
+    def _one_pass(self, cmd: List[str], timeout_s: float, out_path: str, no_face_code: Code) -> str:
+        """Run ONE FaceFusion command and classify its end. Returns the log tail; raises RunnerTimeout / RunnerFailure (the partial output is discarded first)."""
+        try:
+            if self.cancel is not None:
+                rc, tail, timed_out = self.exec_fn(cmd, self.ff_dir, timeout_s, cancel=self.cancel)
+            else:
+                rc, tail, timed_out = self.exec_fn(cmd, self.ff_dir, timeout_s)
+        except RunnerCancelled:
+            self._discard_partial(out_path)
+            raise RunnerFailure(Code.WORKER_LOST, "worker shutting down, render stopped")      # retryable: the job goes back to the queue
+        if timed_out:
+            self._discard_partial(out_path)
+            raise RunnerTimeout("render exceeded %.0f s" % timeout_s)
+        if rc != 0:
+            self._discard_partial(out_path)
+            low = tail.lower()
+            if any(m in low for m in MODEL_FAILURE_MARKERS):
+                raise RunnerFailure(Code.MODEL_INVALID, "FaceFusion rejected a model file: " + tail[-300:])
+            if any(m.lower() in low for m in self.no_face_markers):
+                raise RunnerFailure(no_face_code, tail[-300:])
+            if rc == 2:
+                raise RunnerFailure(Code.INTERNAL, "FaceFusion argument or pre-check failure (exit 2): " + tail[-300:])
+            raise RunnerFailure(Code.RUNNER_FAILED, "exit code %s: %s" % (rc, tail[-300:]))
+        if not os.path.isfile(out_path) or os.path.getsize(out_path) == 0:
+            raise RunnerFailure(Code.OUTPUT_INVALID, "no output file")
+        return tail
+
+    def run(self, spec: RunSpec) -> RunResult:
+        duo = spec.source_path_2 is not None
+        for p in (spec.source_path, spec.template_path) + ((spec.source_path_2,) if duo else ()):
+            if not os.path.isfile(p):
+                raise RunnerFailure(Code.INPUT_MISSING, "missing input file")
+        if os.path.exists(spec.output_path):
+            raise RunnerFailure(Code.INTERNAL, "output path already exists")        # never overwrite
+        if spec.temp_path:
+            os.makedirs(spec.temp_path, exist_ok=True)
+        cmds = self.commands(spec)
+        inter = self._intermediate(spec) if duo else None
+        if inter and os.path.exists(inter):
+            raise RunnerFailure(Code.INTERNAL, "intermediate path already exists")
+        sampler = self.sampler_factory().start()
+        deadline = time.monotonic() + spec.timeout_s
+        try:
+            seconds = []
+            tail = ""
+            for n, cmd in enumerate(cmds):
+                out_path = inter if (duo and n == 0) else spec.output_path
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise RunnerTimeout("render exceeded %.0f s" % spec.timeout_s)
+                tail = self._one_pass(cmd, left, out_path, Code.NO_FACE_2 if n == 1 else Code.NO_FACE)    # pass 2 = the SECOND photo: its own error code
+                m = _PROC_RE.findall(tail)
+                if m:
+                    seconds.append(float(m[-1]))
+            peak_mem, peak_util = sampler.stop()
+            return RunResult(processing_seconds=sum(seconds) if seconds else None, log_tail=tail[-500:], gpu_mem_peak_mib=peak_mem, gpu_util_peak_pct=peak_util)
+        finally:
+            sampler.stop()
+            if inter:
+                self._discard_partial(inter)
+            if spec.temp_path:
+                shutil.rmtree(spec.temp_path, ignore_errors=True)
+
+    @staticmethod
+    def _discard_partial(path: str) -> None:
+        try:
+            os.remove(path)
+        except OSError:
+            pass

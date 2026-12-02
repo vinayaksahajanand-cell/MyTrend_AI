@@ -1,0 +1,496 @@
+openapi: 3.1.0
+info:
+  title: "Mytrend_AI API (v0.2, implemented in web/, tested locally, NOT DEPLOYED)"
+  version: 0.2.0
+  summary: Selfie in, template chosen, AI video out. One-person and two-person templates.
+  description: |
+    # READ THIS FIRST: what is real and what is not
+
+    **The HTTP API is implemented** (Next.js route handlers in `web/`, on top of the existing job database, storage keys and rules of the Python GPU worker) and **tested locally**
+    (unit, parity-with-the-worker, contract and real-PostgreSQL tests). **It is NOT deployed: there is no staging or production URL yet.** Until there is, build against the mock
+    server (`mock_server/`), which answers the same contract with fake data, or run the real API locally (`web/README.md`).
+
+    Every operation carries two extension fields:
+
+    | Field | Meaning |
+    |---|---|
+    | `x-implementation-status` | `implemented` = the route exists in `web/` and passes the contract tests locally (not deployed). `proposed` / `proposed-needs-new-backend-work` = does not exist yet. |
+    | `x-backed-by` | What REAL code the behaviour comes from (`implemented`), or what is missing. |
+
+    Schemas are tagged the same way in their descriptions: **IMPLEMENTED shape** = copied from code that runs today; **PROPOSED** = new.
+
+    **The mock server** (`mock_server/mock_server.py`) still implements the same contract with fake data. **The mock is not the product, swaps no faces, accepts any token,
+    and is not production-ready.** Its responses carry the header `X-Mytrend-Mode: MOCK-NOT-PRODUCTION`. The real API never accepts an unverified token.
+
+    # Job lifecycle (IMPLEMENTED in the worker)
+
+    `queued` -> `processing` -> `completed` | `failed`. A job is created by `POST /v1/jobs`; the app polls `GET /v1/jobs/{job_id}` every 2 to 3 seconds
+    (back off to 5 s after a minute). Typical GPU time is under a minute; with queueing and a cold GPU worker allow several minutes and show a patience message after 2 minutes.
+    A job that does not finish within 24 hours is failed automatically (code `EXPIRED`). Photos are **deleted after the job** (success or failure), so a retry means uploading again:
+    keep the user's captured photo on the device until the video is delivered if you want a one-tap retry.
+
+    # Authentication (IMPLEMENTED in `web/lib/auth.ts`, not deployed)
+
+    `Authorization: Bearer <access token>`: a Supabase Auth access token (Google or email login). The API verifies the signature, expiry, issuer, audience and algorithm and uses the
+    user id (`sub`) as the owner of every job; it accepts only signed-in users (not the anon key, not anonymous sign-ins). The worker accepts user ids matching `^[A-Za-z0-9_-]{1,64}$`
+    (a UUID fits). A user can only ever see their own jobs (every query is filtered by the user, and the database role adds row-level security): another user's job id answers 404.
+    A refused token always answers the same `401 UNAUTHENTICATED`; the reason is never revealed.
+    The scheme name `Bearer` is accepted in any letter case (RFC 7235); never send the token in a URL. A trailing slash on any path (`/v1/jobs/`) is accepted.
+
+    # Rules the app must enforce and the API enforces (IMPLEMENTED in `worker/service.py`, `worker/validation.py`)
+
+    * **18+ only.** `age_confirmed` must be exactly `true` for each person whose face is used. A two-person template needs `age_confirmed_2: true` as well.
+    * Photos: JPEG or PNG only (decided from the file bytes, not the name), at most 10 MB each, 256 to 4096 px per side.
+    * Two-person template: exactly two **different** photos (photo 1 goes on the first person of the template, photo 2 on the second). Identical photos are refused (`SAME_PHOTO`).
+    * At most **2 active (queued or processing) jobs per user** (`TOO_MANY_JOBS`).
+    * Sending the exact same request again (same user, template, photo bytes) while the first job is live returns that job with `created: false` instead of creating another (no second GPU job).
+    * Product rules for the app (not enforced by the API): selfies are captured with the camera in v1 (no gallery upload), every output carries a visible "AI Generated" label and provenance
+      metadata (never remove or hide it), and the app must never log or analytics-track photos.
+
+    # Errors
+
+    Every error is `{"error": {"code", "message", "category"}}`. `message` is a fixed, user-safe sentence you may show as is (the strings of `worker/errors.py`); `code` is stable and
+    machine-readable; `category` is `photo` (the user can fix it) or `service` (our side; retry later). Every response also carries an `X-Request-Id` header: quote it when reporting a problem.
+  contact:
+    name: Mytrend_AI project owner (API questions go through the owner)
+servers:
+  - url: http://localhost:8787
+    description: MOCK server on your own machine (MOCK ONLY, no real processing)
+  - url: https://STAGING_BASE_URL_TO_BE_PROVIDED
+    description: Staging API. DOES NOT EXIST YET. The owner will provide the URL once a staging backend is deployed.
+tags:
+  - name: Health
+  - name: Templates
+  - name: Jobs
+security:
+  - bearerAuth: []
+paths:
+  /v1/health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Liveness check (no authentication)
+      x-implementation-status: implemented
+      x-backed-by: "web/app/v1/health/route.ts: answers ok only when the database answers. No internal detail in the response."
+      security: []
+      responses:
+        "200":
+          description: The API is up and the database answers.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Health"}
+              example: {status: ok}
+        "503":
+          description: The database does not answer.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Health"}
+              example: {status: unavailable}
+  /v1/templates:
+    get:
+      tags: [Templates]
+      operationId: listTemplates
+      summary: List the templates a user can pick
+      description: |
+        Returns only active templates. `faces` tells the app how many photos to ask for: **1 = one person (single photo), 2 = two people (two photos, two 18+ confirmations)**.
+        For a two-person template `slot_labels` names the two people in the order of `photo` and `photo_2` (for example left and right). `preview_url` is null until a preview exists.
+      x-implementation-status: implemented
+      x-backed-by: "web/lib/catalog.ts: facts (faces, size, duration, active) come from the SAME registry file the GPU worker loads (worker/templates.py); display data (title, description, preview_url, slot_labels, order) from a catalog file. A template is listed only if it is active in the registry AND in the catalog. The real catalog content still has to be authored (web/data/dev is sample data)."
+      responses:
+        "200":
+          description: Active templates.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TemplateList"}
+              example:
+                templates:
+                  - {id: mock_solo_1, title: Mock solo dance 1, faces: 1, duration_s: 5.4, width: 720, height: 1280, preview_url: null}
+                  - {id: mock_duo_1, title: Mock duo scene (two people), faces: 2, duration_s: 10.0, width: 1440, height: 768, preview_url: null}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/templates/{template_id}:
+    get:
+      tags: [Templates]
+      operationId: getTemplate
+      summary: One template
+      x-implementation-status: implemented
+      x-backed-by: "web/app/v1/templates/[id]/route.ts + web/lib/catalog.ts. An unknown, unlisted or inactive id is the same 404 UNKNOWN_TEMPLATE."
+      parameters:
+        - {name: template_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: The template.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Template"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/UnknownTemplate"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/jobs:
+    post:
+      tags: [Jobs]
+      operationId: createJob
+      summary: Upload photo(s) and start a video (one-person AND two-person templates)
+      description: |
+        `multipart/form-data`. The template decides how many photos are needed (see `faces` in the template list).
+
+        **One-person template:** send `template_id`, `age_confirmed=true`, `photo`. Do not send `photo_2` or `age_confirmed_2` (that is refused).
+
+        **Two-person template:** send `template_id`, `photo` (person 1), `age_confirmed=true`, `photo_2` (person 2, a different photo), `age_confirmed_2=true`.
+        Photo 1 goes on the first person of the template and photo 2 on the second (for a left/right template: left and right). The template list does not yet say which person is
+        "first"; the catalog must add that label (`slot_labels`) before the app can show it (see API_STATUS.md).
+
+        Answers **202** with the new job, or **200** with `created: false` when an identical live job already exists (nothing new was started).
+        The photos are stored privately, used by the GPU worker and **deleted after the job**. Processing is asynchronous: poll `GET /v1/jobs/{job_id}`.
+      x-implementation-status: implemented
+      x-backed-by: "web/lib/service.ts submitJob, a port of worker/service.py JobService.submit (same checks in the same ORDER, same messages; proven by web/test/parity.test.ts against fixtures generated from the Python code). Photos go to private storage under the worker's keys (uploads/<job_id>.<jpg|png>, uploads/<job_id>_2.<jpg|png>); the job row is inserted queued; the GPU worker is started by the database dispatch (pg_cron + pg_net, designed, not applied yet), not by this route."
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: {$ref: "#/components/schemas/CreateJobForm"}
+            encoding:
+              photo: {contentType: "image/jpeg, image/png"}
+              photo_2: {contentType: "image/jpeg, image/png"}
+      responses:
+        "202":
+          description: Job created and queued.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/JobCreated"}
+              example:
+                created: true
+                job: {job_id: 9f3a1c0e5b7d4a2c8e6f1b30, template_id: mock_solo_1, state: queued, progress: 0, message: Your video is waiting in line., created_at: 1796130000.25, finished_at: null}
+        "200":
+          description: An identical live job already exists; it is returned and nothing new was started.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/JobCreated"}
+              example:
+                created: false
+                job: {job_id: 9f3a1c0e5b7d4a2c8e6f1b30, template_id: mock_solo_1, state: processing, progress: 40, message: Creating your video., created_at: 1796130000.25, finished_at: null}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/UnknownTemplate"}
+        "413":
+          description: A photo is larger than 10 MB (`IMAGE_TOO_LARGE`).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+              example: {error: {code: IMAGE_TOO_LARGE, message: "That photo is too large. Please upload a photo of 10 MB or less.", category: photo}}
+        "422":
+          description: "The request is understood but a rule failed: `AGE_NOT_CONFIRMED`, `BAD_IMAGE`, `UNSUPPORTED_TYPE`, `IMAGE_DIMENSIONS`, `SAME_PHOTO`. Show `error.message`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+              examples:
+                age:
+                  summary: 18+ not confirmed
+                  value: {error: {code: AGE_NOT_CONFIRMED, message: "Please confirm that you are 18 or older and that the photo shows you.", category: photo}}
+                samePhoto:
+                  summary: Two-person template with identical photos
+                  value: {error: {code: SAME_PHOTO, message: "Please upload two different photos, one for each person.", category: photo}}
+                size:
+                  summary: Photo too small or too large in pixels
+                  value: {error: {code: IMAGE_DIMENSIONS, message: "That photo's size is not supported. Please use a photo between 256 and 4096 pixels on each side.", category: photo}}
+        "429":
+          description: "Either the user already has 2 videos in progress (`TOO_MANY_JOBS`: tell them to wait for one to finish) or they are sending requests too fast (`RATE_LIMITED`: wait for the `Retry-After` seconds, then retry)."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+              example: {error: {code: TOO_MANY_JOBS, message: "You already have videos in progress. Please wait for one to finish.", category: photo}}
+        "415":
+          description: The body is not `multipart/form-data` (`INVALID_REQUEST`).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+              example: {error: {code: INVALID_REQUEST, message: We couldn't process that request., category: photo}}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+    get:
+      tags: [Jobs]
+      operationId: listJobs
+      summary: My videos (history), newest first
+      description: |
+        The signed-in user's jobs, newest first, cursor-paginated. Use it for "My Videos". Note: finished videos are not kept forever; the retention period is **UNKNOWN** (not decided yet),
+        so a completed job may later lose its video (see `GET /v1/jobs/{job_id}/video`).
+      x-implementation-status: implemented
+      x-backed-by: "web/lib/db_pg.ts listForUser (keyset pagination on created_at, id) and the (user_id, created_at DESC, id DESC) index of infra/sql/007_api.sql. The database role can see only the signed-in user's rows."
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 20}}
+        - {name: cursor, in: query, description: Opaque value from the previous page's next_cursor., schema: {type: string}}
+      responses:
+        "200":
+          description: A page of jobs.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/JobList"}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/jobs/{job_id}:
+    get:
+      tags: [Jobs]
+      operationId: getJob
+      summary: Job status (poll this)
+      description: Returns the job. Poll every 2 to 3 seconds while `state` is `queued` or `processing`; stop at `completed` or `failed`. Another user's job id, or an unknown id, answers 404.
+      x-implementation-status: implemented
+      x-backed-by: "web/lib/service.ts jobStatus + web/lib/jobs.ts publicView (a port of worker/jobs.py public_view, parity-tested)."
+      parameters:
+        - {$ref: "#/components/parameters/JobId"}
+      responses:
+        "200":
+          description: The job.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Job"}
+              examples:
+                processing:
+                  value: {job_id: 9f3a1c0e5b7d4a2c8e6f1b30, template_id: mock_solo_1, state: processing, progress: 40, message: Creating your video., created_at: 1796130000.25, finished_at: null}
+                completed:
+                  value: {job_id: 9f3a1c0e5b7d4a2c8e6f1b30, template_id: mock_solo_1, state: completed, progress: 100, message: Your video is ready., created_at: 1796130000.25, finished_at: 1796130052.9}
+                failedPhoto:
+                  summary: A photo problem the user can fix
+                  value: {job_id: 9f3a1c0e5b7d4a2c8e6f1b30, template_id: mock_solo_1, state: failed, progress: 30, message: "We couldn't find a clear face in your photo. Please try a front-facing photo with good light.", created_at: 1796130000.25, finished_at: 1796130020.1, category: photo, can_retry: true}
+                failedService:
+                  summary: Our side failed
+                  value: {job_id: 9f3a1c0e5b7d4a2c8e6f1b30, template_id: mock_solo_1, state: failed, progress: 30, message: "We couldn't create your video this time. Please try again in a little while.", created_at: 1796130000.25, finished_at: 1796130020.1, category: service, can_retry: true}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/jobs/{job_id}/video:
+    get:
+      tags: [Jobs]
+      operationId: getJobVideo
+      summary: Get a short-lived link to download the finished video
+      description: |
+        Only for `completed` jobs; otherwise **409** `JOB_NOT_COMPLETED`. Returns a time-limited URL (for example a presigned object-storage link) that the app downloads or plays.
+        The video has the visible "AI Generated" label and provenance metadata baked in; do not re-encode, crop or cover the label. Do not store the URL; ask again when needed.
+      x-implementation-status: implemented
+      x-backed-by: "web/lib/service.ts videoLink: only for the owner of a completed job whose output key is exactly outputs/<job_id>.mp4 and whose object exists; the link comes from the storage driver (a SigV4 presigned URL for S3/R2, a signed local token for development). Presigning against a real bucket has NOT been run (no bucket exists)."
+      parameters:
+        - {$ref: "#/components/parameters/JobId"}
+      responses:
+        "200":
+          description: A temporary download link.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/VideoLink"}
+              example: {download_url: "https://example.invalid/outputs/9f3a1c0e5b7d4a2c8e6f1b30.mp4?signature=REDACTED", expires_at: 1796130652.9, content_type: video/mp4}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+        "409":
+          description: The job is not completed (still running, or failed).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+              example: {error: {code: JOB_NOT_COMPLETED, message: The video is not ready yet., category: service}}
+        "410":
+          description: The job is completed but its video is no longer available (`VIDEO_UNAVAILABLE`), for example after the retention period. Show a friendly "expired" state.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+              example: {error: {code: VIDEO_UNAVAILABLE, message: This video is no longer available., category: service}}
+  /v1/jobs/{job_id}/report:
+    post:
+      tags: [Jobs]
+      operationId: reportJob
+      summary: Report a video (the in-app report button)
+      x-implementation-status: implemented
+      x-backed-by: "web/lib/service.ts reportJob + infra/sql/008_reports.sql (table job_reports, row-level security: a user can only report a job of their own; one report per user per job, a repeat is accepted and changes nothing). Reports are reviewed by an operator; there is no moderation endpoint yet."
+      parameters:
+        - {$ref: "#/components/parameters/JobId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ReportRequest"}
+            example: {reason: "This video shows someone I did not consent to."}
+      responses:
+        "202":
+          description: The report was received.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {status: {type: string, enum: [received]}}
+                required: [status]
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: "Supabase Auth access token (Google or email login), verified by the real API (signature, expiry, issuer, audience, algorithm). The MOCK accepts ANY non-empty token. Never put tokens or keys in this file, in Postman exports or in source control."
+  parameters:
+    JobId:
+      name: job_id
+      in: path
+      required: true
+      description: 24 lowercase hex characters (IMPLEMENTED format, worker/jobs.py new_job_id).
+      schema: {type: string, pattern: "^[0-9a-f]{24}$"}
+  responses:
+    Unauthenticated:
+      description: Missing, expired or invalid bearer token (`UNAUTHENTICATED`). The reason is never revealed.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {error: {code: UNAUTHENTICATED, message: Please sign in again., category: service}}
+    ServerError:
+      description: An unexpected error (`INTERNAL`). Nothing internal is shown; quote the `X-Request-Id` header when reporting it.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {error: {code: INTERNAL, message: "We couldn't create your video this time. Please try again in a little while.", category: service}}
+    RateLimited:
+      description: "Too many requests (`RATE_LIMITED`). Wait for the number of seconds in the `Retry-After` header, then retry. Normal use never reaches the limit (default: 240 reads and 10 job submissions per user per minute)."
+      headers:
+        Retry-After: {description: Seconds to wait before retrying, schema: {type: integer, minimum: 1}}
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {error: {code: RATE_LIMITED, message: Too many requests. Please wait a moment and try again., category: service}}
+    ServiceUnavailable:
+      description: "A dependency is unavailable (`SERVICE_UNAVAILABLE`, for example the database) or a photo could not be stored (`STORAGE_ERROR`). Safe to retry later."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {error: {code: SERVICE_UNAVAILABLE, message: The service is temporarily unavailable. Please try again in a little while., category: service}}
+    NotFound:
+      description: No such job for this user (a job of another user looks exactly the same).
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {error: {code: NOT_FOUND, message: Job not found., category: service}}
+    UnknownTemplate:
+      description: That template does not exist or is not active (`UNKNOWN_TEMPLATE`).
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {error: {code: UNKNOWN_TEMPLATE, message: That template is not available., category: photo}}
+    InvalidRequest:
+      description: "The request could not be processed (`INVALID_REQUEST`): a missing photo, a second photo on a one-person template, a missing second photo on a two-person template, a bad parameter."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {error: {code: INVALID_REQUEST, message: We couldn't process that request., category: photo}}
+  schemas:
+    Health:
+      type: object
+      properties:
+        status: {type: string, enum: [ok, unavailable]}
+        mode: {type: string, description: "Only the MOCK sends this (value MOCK). The real API never includes it."}
+      required: [status]
+    Template:
+      type: object
+      description: "Catalog entry. id, faces, width, height and duration_s come from the worker's registry; title, description, preview_url and slot_labels from the catalog file."
+      properties:
+        id: {type: string}
+        title: {type: string, description: Display name.}
+        description: {type: string, description: Optional short text.}
+        faces: {type: integer, enum: [1, 2], description: "IMPLEMENTED (worker/templates.py). 1 = one person, 2 = two people."}
+        duration_s: {type: number, description: "IMPLEMENTED (frames / fps). At most 10 s."}
+        width: {type: integer}
+        height: {type: integer}
+        preview_url: {type: [string, "null"], description: "An https preview image or clip; null until one exists."}
+        slot_labels:
+          type: array
+          description: "Two-person templates only: who is person 1 and person 2, in the order of photo and photo_2."
+          items: {type: string}
+          minItems: 2
+          maxItems: 2
+      required: [id, faces, duration_s, width, height]
+    TemplateList:
+      type: object
+      properties:
+        templates: {type: array, items: {$ref: "#/components/schemas/Template"}}
+      required: [templates]
+    CreateJobForm:
+      type: object
+      properties:
+        template_id: {type: string}
+        age_confirmed: {type: string, enum: ["true"], description: "Must be exactly the text true (anything else is AGE_NOT_CONFIRMED). The user confirms they are 18 or older and the photo shows them."}
+        photo: {type: string, format: binary, description: "JPEG or PNG, at most 10 MB, 256 to 4096 px per side. Person 1 (or the only person)."}
+        age_confirmed_2: {type: string, enum: ["true"], description: Two-person templates ONLY. The second person is 18 or older and consents.}
+        photo_2: {type: string, format: binary, description: "Two-person templates ONLY. A DIFFERENT photo for person 2."}
+      required: [template_id, age_confirmed, photo]
+    JobState:
+      type: string
+      enum: [queued, processing, completed, failed]
+      description: IMPLEMENTED (worker/jobs.py states).
+    Job:
+      type: object
+      description: |
+        IMPLEMENTED shape: exactly the fields of worker/jobs.py `public_view`. It deliberately contains no storage keys, worker ids, attempt counts or internal error codes.
+        `created_at` / `finished_at` are Unix seconds (a decimal number), as the worker stores them; a different format would be a deliberate change.
+      properties:
+        job_id: {type: string, pattern: "^[0-9a-f]{24}$"}
+        template_id: {type: string}
+        state: {$ref: "#/components/schemas/JobState"}
+        progress: {type: integer, minimum: 0, maximum: 100}
+        message: {type: string, description: "Fixed user-safe text you can show as is."}
+        created_at: {type: number}
+        finished_at: {type: [number, "null"]}
+        category: {type: string, enum: [photo, service], description: "Only when state is failed. photo = ask the user for a better photo; service = our side, retry later."}
+        can_retry: {type: boolean, description: "Only when state is failed. Always true today; retrying means submitting again (the photos were deleted)."}
+      required: [job_id, template_id, state, progress, message, created_at, finished_at]
+    JobCreated:
+      type: object
+      description: "Envelope around the worker's SubmitResult (job_id, created, status)."
+      properties:
+        created: {type: boolean, description: "false = an identical live job already existed and is returned."}
+        job: {$ref: "#/components/schemas/Job"}
+      required: [created, job]
+    JobList:
+      type: object
+      properties:
+        jobs: {type: array, items: {$ref: "#/components/schemas/Job"}}
+        next_cursor: {type: [string, "null"], description: Pass it as cursor to get the next page; null on the last page.}
+      required: [jobs, next_cursor]
+    VideoLink:
+      type: object
+      properties:
+        download_url: {type: string, format: uri, description: Temporary link. Do not store or share it.}
+        expires_at: {type: number, description: Unix seconds.}
+        content_type: {type: string, enum: [video/mp4]}
+      required: [download_url, expires_at, content_type]
+    ReportRequest:
+      type: object
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 200}
+      required: [reason]
+    ErrorCode:
+      type: string
+      description: |
+        IMPLEMENTED codes (worker/errors.py): BAD_IMAGE, IMAGE_TOO_LARGE, IMAGE_DIMENSIONS, UNSUPPORTED_TYPE, AGE_NOT_CONFIRMED, UNKNOWN_TEMPLATE, TOO_MANY_JOBS, INVALID_REQUEST, SAME_PHOTO, STORAGE_ERROR
+        (can be returned when submitting); NO_FACE, NO_FACE_2, TIMEOUT, RUNNER_FAILED, OUTPUT_INVALID, PROVENANCE_FAILED, WORKER_LOST, TEMPLATE_INVALID, INPUT_MISSING, EXPIRED, INTERNAL, MODEL_INVALID,
+        DISPATCH_FAILED (a job ends `failed` for these; the app sees only the job's `message` and `category`, never these raw codes).
+        HTTP-layer codes: UNAUTHENTICATED, NOT_FOUND, JOB_NOT_COMPLETED, VIDEO_UNAVAILABLE, SERVICE_UNAVAILABLE, RATE_LIMITED.
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: {$ref: "#/components/schemas/ErrorCode"}
+            message: {type: string, description: Fixed user-safe sentence. Safe to display.}
+            category: {type: string, enum: [photo, service]}
+          required: [code, message, category]
+      required: [error]

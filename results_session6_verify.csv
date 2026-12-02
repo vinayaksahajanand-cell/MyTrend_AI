@@ -1,0 +1,9 @@
+file,selfie,variant,segment,present,structure,checker_v2,frames,face_frames,excluded_no_face,unswapped_face_frames,longest_unswapped_run,no_face_frames_changed,mean_changed_pct,sha256_local,hash_vs_pod,pod_rc,pod_status,notes
+s2_B_male02_seg150-230_1080.mp4,2,B,male02_seg150-230_1080,True,OK,PASS,80,77,3,0,0,0,1.7253,d124c5efac506d757170418b01bdb314a5c97ecc6654a8ebb3a6995379a8a203,MATCH,0,OK,
+s2_E1_male02_seg150-230_1080.mp4,2,E1,male02_seg150-230_1080,True,OK,PASS,80,77,3,0,0,0,1.3453,0065d0fc89a799ab2276dde83d707b9f0474dfcf24656ceff100e12b7017b7b3,MATCH,0,OK,
+s28_B_male02_seg150-230_1080.mp4,28,B,male02_seg150-230_1080,True,OK,PASS,80,77,3,0,0,0,1.8001,1e35e3b068e18a4f2f13de157d069be7ef2ec067dea4878e27a43b14e204688c,MATCH,0,OK,
+s28_E1_male02_seg150-230_1080.mp4,28,E1,male02_seg150-230_1080,True,OK,PASS,80,77,3,0,0,0,1.3855,78969ffd219fd2959dae0fd0b96f28e58858be279e192786a3ea8cd23f41a934,MATCH,0,OK,
+s6_B_female02_seg030-095_1080.mp4,6,B,female02_seg030-095_1080,True,OK,PASS,65,65,0,0,0,0,0.8152,296f3d42999d69f675f8522b2004921e80a8bdb51039149a1b63c15039e87b0c,MATCH,0,OK,
+s6_E3_female02_seg030-095_1080.mp4,6,E3,female02_seg030-095_1080,True,OK,PASS,65,65,0,0,0,0,0.8198,aaa347d266b977aff675e37dd417aa681165507c57da95eb9cb6e87b45ee7b2a,MATCH,0,OK,
+s17_B_female02_seg030-095_1080.mp4,17,B,female02_seg030-095_1080,True,OK,PASS,65,65,0,0,0,0,0.7503,27336eb601927fca678332cd268f9915a9b54211371d5b9bb6bdb84ddbba5e96,MATCH,0,OK,
+s17_E3_female02_seg030-095_1080.mp4,17,E3,female02_seg030-095_1080,True,OK,PASS,65,65,0,0,0,0,0.7495,4d14af2c567ff263af6ee28eea4b6cbd3b971a952215e13b956dfb1d152da9c9,MATCH,0,OK,

@@ -1,0 +1,6 @@
+{
+  "_note": "Registry used by the Gate 2A test: the M3 cut with the AI label baked in (Option B). THIRD-PARTY footage: private technical testing only. files_root on the Pod is /workspace/lab/templates; sha256 and label_region come from worker/prep_template.py (out/gate2a_prep/M3_bake_info.json).",
+  "templates": [
+    {"id": "m3_ironman_labelled", "file": "M3_ironman_seg0.6-5.2_sq496_labelled.mp4", "sha256": "ff8c33481f1b1f8ae09edaa4d8232e451032790eda03a57d67eeb6f580dbca87", "frames": 138, "fps": 30, "width": 496, "height": 496, "mask": "box", "label_region": [307, 425, 174, 56], "note": "occlusion mask off; label baked bottom-right"}
+  ]
+}

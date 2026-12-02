@@ -1,0 +1,9 @@
+config,run,seconds,output_mb
+A,2,52.0,
+B,1,53.0,
+B,2,53.0,
+C,1,53.0,
+C,2,53.0,
+D,1,53.0,
+D,2,53.0,
+ALL_DONE

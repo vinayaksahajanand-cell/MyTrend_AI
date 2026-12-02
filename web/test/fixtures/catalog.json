@@ -1,0 +1,9 @@
+{
+  "_note": "TEST catalog. hidden_x is in the registry but NOT here (must stay invisible); off_y is listed here but inactive in the registry (must stay invisible).",
+  "templates": {
+    "solo_b": {"title": "Solo B", "sort": 20},
+    "solo_a": {"title": "Solo A", "description": "A one-person test template.", "preview_url": "https://example.invalid/previews/solo_a.jpg", "sort": 10},
+    "duo_a": {"title": "Duo A", "slot_labels": ["Person on the left", "Person on the right"], "sort": 30},
+    "off_y": {"title": "Off Y"}
+  }
+}

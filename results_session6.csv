@@ -1,0 +1,9 @@
+date,gpu,variant,selfie,segment,run_order,start_utc,end_utc,seconds_total,seconds_processing_logged,gpu_mem_peak_mib,gpu_util_peak_pct,output_bytes,rc,pod_status,checker_v2,hourly_rate_usd,processing_only_cost_usd,render_wall_cost_usd,rating_identity_1to5,rating_artifacts_1to5,notes
+2026-11-27,A40 (RunPod Pod ps5kgq72hxzyo1),B,selfie2,male02_seg150-230_1080,1,2026-11-27T08:47:32Z,2026-11-27T08:48:24Z,51.8,29.9,8233,71,13264210,0,OK,PASS,0.6,0.00498,0.00863,,,"cold first render (model load, possible downloads): timing not comparable"
+2026-11-27,A40 (RunPod Pod ps5kgq72hxzyo1),E1,selfie2,male02_seg150-230_1080,2,2026-11-27T08:48:24Z,2026-11-27T08:49:37Z,73.4,65.21,9313,76,11709157,0,OK,PASS,0.6,0.01087,0.01223,,,
+2026-11-27,A40 (RunPod Pod ps5kgq72hxzyo1),B,selfie28,male02_seg150-230_1080,3,2026-11-27T08:49:37Z,2026-11-27T08:50:15Z,37.3,30.26,7755,80,13221297,0,OK,PASS,0.6,0.00504,0.00622,,,
+2026-11-27,A40 (RunPod Pod ps5kgq72hxzyo1),E1,selfie28,male02_seg150-230_1080,4,2026-11-27T08:50:15Z,2026-11-27T08:51:23Z,67.8,60.52,8893,48,11636512,0,OK,PASS,0.6,0.01009,0.01130,,,
+2026-11-27,A40 (RunPod Pod ps5kgq72hxzyo1),B,selfie6,female02_seg030-095_1080,5,2026-11-27T08:51:23Z,2026-11-27T08:51:58Z,35.6,28.74,7631,63,17262303,0,OK,PASS,0.6,0.00479,0.00593,,,
+2026-11-27,A40 (RunPod Pod ps5kgq72hxzyo1),E3,selfie6,female02_seg030-095_1080,6,2026-11-27T08:51:58Z,2026-11-27T08:52:35Z,36.3,29.38,10197,99,17119412,0,OK,PASS,0.6,0.00490,0.00605,,,
+2026-11-27,A40 (RunPod Pod ps5kgq72hxzyo1),B,selfie17,female02_seg030-095_1080,7,2026-11-27T08:52:35Z,2026-11-27T08:53:11Z,36.0,29.05,8141,80,17103264,0,OK,PASS,0.6,0.00484,0.00600,,,
+2026-11-27,A40 (RunPod Pod ps5kgq72hxzyo1),E3,selfie17,female02_seg030-095_1080,8,2026-11-27T08:53:11Z,2026-11-27T08:53:48Z,37.2,29.83,9937,85,17110730,0,OK,PASS,0.6,0.00497,0.00620,,,

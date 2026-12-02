@@ -1,0 +1,7 @@
+mode,repeat,seconds,verdict_line
+default,1,20.7,label=perf_timing status=FAIL mode=all-frames (no face map) frames=300 counted=300 excluded_no_face=0 unswapped_face_frames=22 (7.3%) longest_unswapped_run=14 (starts frame 286) mean_changed=1.0849%
+default,2,21.6,label=perf_timing status=FAIL mode=all-frames (no face map) frames=300 counted=300 excluded_no_face=0 unswapped_face_frames=22 (7.3%) longest_unswapped_run=14 (starts frame 286) mean_changed=1.0849%
+default,3,20.7,label=perf_timing status=FAIL mode=all-frames (no face map) frames=300 counted=300 excluded_no_face=0 unswapped_face_frames=22 (7.3%) longest_unswapped_run=14 (starts frame 286) mean_changed=1.0849%
+fast,1,12.2,label=perf_timing status=FAIL mode=all-frames (no face map) frames=300 counted=300 excluded_no_face=0 unswapped_face_frames=22 (7.3%) longest_unswapped_run=14 (starts frame 286) mean_changed=1.0849%
+fast,2,13.0,label=perf_timing status=FAIL mode=all-frames (no face map) frames=300 counted=300 excluded_no_face=0 unswapped_face_frames=22 (7.3%) longest_unswapped_run=14 (starts frame 286) mean_changed=1.0849%
+fast,3,11.6,label=perf_timing status=FAIL mode=all-frames (no face map) frames=300 counted=300 excluded_no_face=0 unswapped_face_frames=22 (7.3%) longest_unswapped_run=14 (starts frame 286) mean_changed=1.0849%

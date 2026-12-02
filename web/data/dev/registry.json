@@ -1,0 +1,67 @@
+{
+  "_note": "DEV sample in the worker's registry format (worker/templates.py). The ids match the mock server so a frontend can switch between them. NOT real templates: no video files exist behind them. The three mock_fail_* entries exist only so a frontend can see failed-job screens: with DEV_SIMULATE_FAILURES (see .env.local) they always fail with a chosen worker error. Production uses the real registry the GPU worker loads (TEMPLATE_REGISTRY_PATH).",
+  "templates": [
+    {
+      "id": "mock_solo_1",
+      "file": "dev/mock_solo_1.mp4",
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "frames": 135,
+      "fps": 25,
+      "width": 720,
+      "height": 1280,
+      "mask": "box"
+    },
+    {
+      "id": "mock_solo_2",
+      "file": "dev/mock_solo_2.mp4",
+      "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "frames": 138,
+      "fps": 30,
+      "width": 496,
+      "height": 496,
+      "mask": "box"
+    },
+    {
+      "id": "mock_duo_1",
+      "file": "dev/mock_duo_1.mp4",
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "frames": 300,
+      "fps": 30,
+      "width": 1440,
+      "height": 768,
+      "mask": "box",
+      "faces": 2
+    },
+    {
+      "id": "mock_fail_no_face",
+      "file": "dev/mock_fail_no_face.mp4",
+      "sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+      "frames": 135,
+      "fps": 25,
+      "width": 720,
+      "height": 1280,
+      "mask": "box"
+    },
+    {
+      "id": "mock_fail_duo",
+      "file": "dev/mock_fail_duo.mp4",
+      "sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+      "frames": 300,
+      "fps": 30,
+      "width": 1440,
+      "height": 768,
+      "mask": "box",
+      "faces": 2
+    },
+    {
+      "id": "mock_fail_service",
+      "file": "dev/mock_fail_service.mp4",
+      "sha256": "6666666666666666666666666666666666666666666666666666666666666666",
+      "frames": 135,
+      "fps": 25,
+      "width": 720,
+      "height": 1280,
+      "mask": "box"
+    }
+  ]
+}

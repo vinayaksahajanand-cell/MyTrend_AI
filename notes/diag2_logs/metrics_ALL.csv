@@ -1,0 +1,4 @@
+run,selfie,segment,start_utc,end_utc,seconds_total,seconds_processing_logged,output_bytes,gpu_mem_peak_mib,gpu_util_peak_pct,rc,status,sha256
+Y0,P002_virat.jpg,male02_1080.mp4,2026-11-28T12:51:13Z,2026-11-28T12:53:19Z,125.6,119.06,45471872,9083,76,0,OK,1a05f4123061f6df2fd8948c35b178e9e7232e32d363cb545d8e6e87bfb63e57
+Y2,P002_virat.jpg,male02_1080.mp4,2026-11-28T12:53:19Z,2026-11-28T12:54:44Z,85.2,80.17,43680467,8515,62,0,OK,f2e0f54dee33de585c54c4bb13a5452ef7203d68d49e2d827cbb6694eee53812
+run,selfie,segment,start_utc,end_utc,seconds_total,seconds_processing_logged,output_bytes,gpu_mem_peak_mib,gpu_util_peak_pct,rc,status,sha256

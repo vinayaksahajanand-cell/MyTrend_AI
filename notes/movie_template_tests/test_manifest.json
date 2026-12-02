@@ -1,0 +1,51 @@
+{
+  "created": "2026-11-30",
+  "purpose": "first three-template technical test (movie scenes); inspection only, nothing cut, rendered or converted yet",
+  "rules": "private technical test only; do not modify the originals; one continuous shot of 5-10 s; face at least 200 px (source) pass, 150-199 borderline, below 150 fail; no glasses, no hand across the face, no cut or dissolve inside the window",
+  "templates": [
+    {
+      "id": "T1_iron_man",
+      "original": "templates/source/I am Iron Man Iron Man (2008) Marvel Scene.mp4",
+      "sha256": "82a3ecd130691d62757003e1f7583edec82afec7a383395a0229ce624a437c07",
+      "bytes": 7433000,
+      "video": {"width": 1080, "height": 1350, "aspect": "4:5", "fps": 60, "duration_s": 21.48, "bitrate_mbps": 2.6},
+      "what_it_is": "fan montage edit; letterboxed strip y 300-840 inside a blurred 4:5 canvas; CTA banner 10-17 s; suits after 5.3 s",
+      "window": {"start_s": 0.6, "end_s": 5.2, "duration_s": 4.6},
+      "face": {"visible": "frontal, goatee, no glasses", "height_px_source": "340-390", "head_movement": "small", "camera_movement": "none (glitch-slice backgrounds)", "hand_occlusion": "none", "lighting": "even, front-lit"},
+      "prep_needed": {"crop": "496:496:302:304 (strip only, excludes the collar watermark)", "fps": "60 to 30", "scale": "optional 1080x1080 (output is square)"},
+      "difficulty": 2,
+      "decision": "CONDITIONAL PASS (4.6 s, edit artifacts, soft source); product needs the clean original scene",
+      "report": "01_iron_man_report.md"
+    },
+    {
+      "id": "T2_dangal",
+      "original": "templates/source/Dangal Dil Chhota Mat Kar - Promo Aamir Khan In cinemas December 23.mp4",
+      "sha256": "b9fc39f7f3e7ca4fd785021a52b584b4ef56401005f3dfcfbbc674cceca96eba",
+      "bytes": 10780000,
+      "video": {"width": 1920, "height": 1080, "aspect": "16:9", "fps": 25, "duration_s": 30.12, "bitrate_mbps": 2.7},
+      "what_it_is": "official song promo montage (not a dialogue scene); letterbox bars about 130 px; credit and callertune overlays",
+      "window": null,
+      "face": {"visible": "close-up only about 8-10.7 s (2.5 s), face about 540 px; other shots tiny or fight action", "height_px_source": "540 (close-up) / under 100 (wide)", "head_movement": "turn in the close-up", "camera_movement": "pushes, pans, fast cuts, dissolves", "hand_occlusion": "bodies and holds cross faces in fight shots", "lighting": "dim, warm, low-key"},
+      "prep_needed": {"crop": "n/a (no usable window)", "fps": "25 (keep or convert)", "scale": "n/a"},
+      "difficulty": 4,
+      "decision": "FAIL (no single-shot 5 s window); replacement: the real Dangal dialogue-scene clip, else Gladiator 'Are you not entertained?', then DDLJ 'palat'",
+      "report": "02_dangal_report.md"
+    },
+    {
+      "id": "T3_hera_pheri",
+      "original": "templates/source/Eh Haas Re Halkat Haas😂 Phir Hera Pheri Edit REBOLATON #Shorts.mp4",
+      "sha256": "1913b78867d91d6141ca4a1bff41b4a7b0b96c17c54ef839616d9aabefc2dbd0",
+      "bytes": 17680000,
+      "video": {"width": 1080, "height": 1080, "aspect": "1:1", "fps": 60, "duration_s": 42.0, "bitrate_mbps": 3.2},
+      "what_it_is": "fan edit with lyric captions, a lovsedits watermark, a corner logo, a flash around 19-20 s and an end card",
+      "window": {"start_s": 8.2, "end_s": 12.3, "duration_s": 4.15, "subject": "Akshay Kumar (right), Baburao with glasses at the left edge"},
+      "face": {"visible": "Akshay frontal, laughing, no glasses", "height_px_source": "about 320", "head_movement": "laughing, turning", "camera_movement": "handheld pans between speakers", "hand_occlusion": "none in the window (hand gestures elsewhere)", "lighting": "bright daylight, strongly graded"},
+      "prep_needed": {"crop": "450:800:565:0 (right part: Akshay only, excludes Baburao and the watermark)", "fps": "60 to 30", "scale": "optional 720x1280"},
+      "difficulty": 4,
+      "decision": "CONDITIONAL PASS for a short tooling test only (4.15 s, second face, captions); Baburao's shots fail because of glasses",
+      "report": "03_hera_pheri_report.md"
+    }
+  ],
+  "ready_for_first_technical_test": {"T1_iron_man": "conditional", "T2_dangal": "no", "T3_hera_pheri": "conditional (short window)"},
+  "next_action": "replace Dangal with the real dialogue-scene clip (or Gladiator), then decide whether a 4-5 s window is acceptable for the first test"
+}

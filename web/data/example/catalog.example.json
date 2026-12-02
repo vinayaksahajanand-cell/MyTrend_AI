@@ -1,0 +1,18 @@
+{
+  "_note": "EXAMPLE ONLY: the DISPLAY data the app needs per template (the registry has the technical facts). Every title, description and URL below is a placeholder. A template appears in the API only if it is active in the registry AND listed here; the owner decides what is listed. Never use unapproved images or footage for previews.",
+  "templates": {
+    "example_solo_dance": {
+      "title": "EXAMPLE ONLY - replace with the template's real name",
+      "description": "EXAMPLE ONLY - one or two sentences that tell the user what this template looks like.",
+      "preview_url": "https://example.invalid/previews/example_solo_dance.jpg",
+      "sort": 10
+    },
+    "example_duo_scene": {
+      "title": "EXAMPLE ONLY - a two-person template",
+      "description": "EXAMPLE ONLY - two people share this scene; the user adds one photo for each.",
+      "preview_url": "https://example.invalid/previews/example_duo_scene.jpg",
+      "slot_labels": ["Person on the left", "Person on the right"],
+      "sort": 20
+    }
+  }
+}

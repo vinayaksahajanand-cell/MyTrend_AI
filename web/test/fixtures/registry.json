@@ -1,0 +1,10 @@
+{
+  "_note": "TEST fixture in the worker's registry format (worker/templates.py). Synthetic ids; no real footage.",
+  "templates": [
+    {"id": "solo_a", "file": "x/solo_a.mp4", "sha256": "1111111111111111111111111111111111111111111111111111111111111111", "frames": 135, "fps": 25, "width": 720, "height": 1280, "mask": "box"},
+    {"id": "solo_b", "file": "x/solo_b.mp4", "sha256": "2222222222222222222222222222222222222222222222222222222222222222", "frames": 138, "fps": 30, "width": 496, "height": 496, "mask": "occlusion"},
+    {"id": "duo_a", "file": "x/duo_a.mp4", "sha256": "3333333333333333333333333333333333333333333333333333333333333333", "frames": 300, "fps": 30, "width": 1440, "height": 768, "mask": "box", "faces": 2},
+    {"id": "hidden_x", "file": "x/hidden_x.mp4", "sha256": "4444444444444444444444444444444444444444444444444444444444444444", "frames": 100, "fps": 25, "width": 720, "height": 1280, "mask": "box"},
+    {"id": "off_y", "file": "x/off_y.mp4", "sha256": "5555555555555555555555555555555555555555555555555555555555555555", "frames": 100, "fps": 25, "width": 720, "height": 1280, "mask": "box", "active": false}
+  ]
+}

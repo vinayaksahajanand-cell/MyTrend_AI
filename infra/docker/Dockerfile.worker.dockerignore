@@ -1,0 +1,5 @@
+# Allowlist: only what Dockerfile.worker COPYs enters the build context. Selfies, templates, outputs, music, notes, .env and models never do.
+*
+!worker/*.py
+!scripts/verify_swap.py
+!infra/docker/worker_boot.sh

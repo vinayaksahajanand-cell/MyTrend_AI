@@ -1,0 +1,492 @@
+{
+  "info": {
+    "name": "Mytrend_AI API (v0.2 - implemented in web/, not deployed)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "READ FIRST: the HTTP API is IMPLEMENTED in web/ (Next.js route handlers) and tested locally, but NOT DEPLOYED: there is no staging or production URL yet. Requests labelled [IMPLEMENTED] exist in the real API; the report endpoint does not yet. Until a staging URL exists, run the real API locally (web/README.md, environment 'Mytrend_AI - local REAL API') or use the MOCK server (environment 'Mytrend_AI - local MOCK'): the mock returns fake data, accepts any token and is NOT production-ready. The real API needs a signed token (Supabase Auth; for a local run: node web/scripts/mint-dev-token.mjs). Never store real tokens or keys in this collection or in exports; keep tokens in your own environment as a secret variable. Contract: openapi.yaml."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{access_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8787"
+    },
+    {
+      "key": "access_token",
+      "value": ""
+    },
+    {
+      "key": "template_solo",
+      "value": "mock_solo_1"
+    },
+    {
+      "key": "template_duo",
+      "value": "mock_duo_1"
+    },
+    {
+      "key": "job_id",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Health",
+      "item": [
+        {
+          "name": "Health [IMPLEMENTED]",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/health",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "health"
+              ]
+            },
+            "description": "Liveness and database check, no token. Implemented in web/ (not deployed); the mock answers it too.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 ok', () => pm.response.to.have.status(200));",
+                  "pm.test('status ok', () => pm.expect(pm.response.json().status).to.eql('ok'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Templates",
+      "item": [
+        {
+          "name": "List templates [IMPLEMENTED]",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/templates",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "templates"
+              ]
+            },
+            "description": "Active templates. `faces` = 1 -> one photo; `faces` = 2 -> two photos and two 18+ confirmations. slot_labels names the two people of a two-person template, in the order of photo and photo_2."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().templates; pm.test('has templates', () => pm.expect(t.length).to.be.above(0));",
+                  "const solo = t.find(x => x.faces === 1), duo = t.find(x => x.faces === 2);",
+                  "if (solo) pm.collectionVariables.set('template_solo', solo.id); if (duo) pm.collectionVariables.set('template_duo', duo.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get one template [IMPLEMENTED]",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/templates/{{template_duo}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "templates",
+                "{{template_duo}}"
+              ]
+            },
+            "description": "One template by id."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Create a video",
+      "item": [
+        {
+          "name": "Create job - ONE person [IMPLEMENTED]",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/jobs",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "jobs"
+              ]
+            },
+            "description": "Implemented in web/ (a port of worker/service.py JobService.submit, parity-tested). Pick a JPEG/PNG photo (<= 10 MB, 256-4096 px) in the `photo` field. `age_confirmed` must be exactly `true`. 202 = created, 200 with created=false = identical live job returned.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "template_id",
+                  "value": "{{template_solo}}",
+                  "type": "text",
+                  "description": ""
+                },
+                {
+                  "key": "age_confirmed",
+                  "value": "true",
+                  "type": "text",
+                  "description": "must be exactly true"
+                },
+                {
+                  "key": "photo",
+                  "type": "file",
+                  "src": [],
+                  "description": "JPEG or PNG, person 1"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 or 200', () => pm.expect([200, 202]).to.include(pm.response.code));",
+                  "pm.test('job returned', () => pm.expect(pm.response.json().job.job_id).to.match(/^[0-9a-f]{24}$/));",
+                  "pm.collectionVariables.set('job_id', pm.response.json().job.job_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create job - TWO people [IMPLEMENTED]",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/jobs",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "jobs"
+              ]
+            },
+            "description": "Two-person template: two DIFFERENT photos, and an 18+ confirmation for EACH person. Photo 1 goes on the template's first person, photo 2 on the second.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "template_id",
+                  "value": "{{template_duo}}",
+                  "type": "text",
+                  "description": ""
+                },
+                {
+                  "key": "age_confirmed",
+                  "value": "true",
+                  "type": "text",
+                  "description": ""
+                },
+                {
+                  "key": "photo",
+                  "type": "file",
+                  "src": [],
+                  "description": "person 1"
+                },
+                {
+                  "key": "age_confirmed_2",
+                  "value": "true",
+                  "type": "text",
+                  "description": "second person is 18+"
+                },
+                {
+                  "key": "photo_2",
+                  "type": "file",
+                  "src": [],
+                  "description": "person 2, a different photo"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 or 200', () => pm.expect([200, 202]).to.include(pm.response.code));",
+                  "pm.collectionVariables.set('job_id', pm.response.json().job.job_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MOCK ONLY: create job that fails with NO_FACE",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Mock-Outcome",
+                "value": "no_face",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/jobs",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "jobs"
+              ]
+            },
+            "description": "Works ONLY on the mock server: the header X-Mock-Outcome forces a failure (no_face | no_face_2 | service_error) so you can build the error screens. The real API ignores or rejects it.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "template_id",
+                  "value": "{{template_solo}}",
+                  "type": "text",
+                  "description": ""
+                },
+                {
+                  "key": "age_confirmed",
+                  "value": "true",
+                  "type": "text",
+                  "description": ""
+                },
+                {
+                  "key": "photo",
+                  "type": "file",
+                  "src": [],
+                  "description": "any valid JPEG/PNG"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('job_id', pm.response.json().job.job_id);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Status, history, video",
+      "item": [
+        {
+          "name": "Get job status (poll) [IMPLEMENTED]",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/jobs/{{job_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "jobs",
+                "{{job_id}}"
+              ]
+            },
+            "description": "Poll every 2-3 s while state is queued/processing. Implemented in web/. Fields: job_id, template_id, state, progress, message, created_at, finished_at (+ category, can_retry when failed)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('known state', () => pm.expect(['queued','processing','completed','failed']).to.include(pm.response.json().state));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "My videos (history) [IMPLEMENTED]",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/jobs?limit=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "jobs"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "Your jobs, newest first. next_cursor is opaque: pass it back as cursor for the next page."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('has jobs array', () => pm.expect(pm.response.json().jobs).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get video download link [IMPLEMENTED]",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/jobs/{{job_id}}/video",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "jobs",
+                "{{job_id}}",
+                "video"
+              ]
+            },
+            "description": "Only when the job is completed (409 JOB_NOT_COMPLETED otherwise). Returns a temporary URL (a presigned link for S3/R2; a signed local link in development). 410 VIDEO_UNAVAILABLE if the video is gone."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 409 or 410', () => pm.expect([200, 409, 410]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Report",
+      "item": [
+        {
+          "name": "Report a video [NOT IMPLEMENTED]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/jobs/{{job_id}}/report",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "jobs",
+                "{{job_id}}",
+                "report"
+              ]
+            },
+            "description": "The in-app report button (a v1 scope item). NOT IMPLEMENTED in the real API yet (it answers 404 NOT_FOUND); only the mock answers it.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Test report from Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 on the mock, 404 on the real API for now', () => pm.expect([202, 404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

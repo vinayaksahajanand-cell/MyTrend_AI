@@ -1,0 +1,56 @@
+{
+  "created": "2026-11-30",
+  "supersedes": "test_manifest.json (first batch: Dangal promo failed, Hera Pheri edit no longer in the folder)",
+  "status": "PLANNED ONLY: nothing has been cut, converted or rendered; the originals are untouched",
+  "rules": "private technical test only; never modify the originals; write cut files to a NEW folder; one continuous shot; face 200 px or more (source) pass",
+  "output_folder": "templates/movie_tests/ (to be created when the cuts are approved)",
+  "encode_for_cuts": "libx264 -crf 12 -preset slow -pix_fmt yuv420p -an (silent, like the earlier test templates); one re-encode only",
+  "templates": [
+    {
+      "id": "M1_dangal",
+      "original": "templates/source/National Level Champion #amirkhan #dangal.mp4",
+      "sha256": "f8eafec0411b133b8e8dc7007c0eade4f6e29986c6269db3bccd12ce7eae64b8",
+      "source_video": {"width": 1080, "height": 1920, "fps": 30, "duration_s": 10.91},
+      "window": {"start_s": 5.0, "end_s": 9.9, "duration_s": 4.9, "frames": 147, "why": "hard cut at 4.93 s (frame 148); face reaches the right frame edge from about 10.0 s"},
+      "subject": "Aamir Khan (moustache, no glasses), face about 450-550 px, frontal to slight 3/4",
+      "prep": {"crop": "optional 1080:1786:0:64 (removes the black bars of about 62 px top and 70 px bottom; verify visually)", "fps": "keep 30", "scale": "none"},
+      "planned_command_NOT_RUN": "ffmpeg -ss 5.0 -to 9.9 -i <original> -vf \"crop=1080:1786:0:64\" -an -c:v libx264 -crf 12 -preset slow -pix_fmt yuv420p templates/movie_tests/M1_dangal_seg5.0-9.9.mp4",
+      "risks": ["second faces in the background (man in the pink shirt, about 180 px): needs a largest-face-first selection", "window 4.9 s, just under 5 s", "dim warm light"],
+      "difficulty": 2.5,
+      "decision": "FIT"
+    },
+    {
+      "id": "M2_nana_patekar",
+      "original": "templates/source/Video-91661.mp4",
+      "sha256": "c4327ecfe36dbc1d0a8f67f17bf3bf34550f5d2494f0df79434c924ed00c0b14",
+      "source_video": {"width": 720, "height": 1280, "fps": 25, "duration_s": 39.44},
+      "window": {"start_s": 0.0, "end_s": 5.4, "duration_s": 5.4, "frames": 135, "why": "next cut at 5.48 s (frame 137); frontal and expressive before it"},
+      "subject": "Nana Patekar (tilak, moustache, no glasses), face about 360-420 px, frontal",
+      "prep": {"crop": "none (no bars; the Shemaroo logo sits above the hairline, y about 70-140 px, and may touch the hair)", "fps": "keep 25", "scale": "none"},
+      "planned_command_NOT_RUN": "ffmpeg -ss 0 -to 5.4 -i <original> -an -c:v libx264 -crf 12 -preset slow -pix_fmt yuv420p templates/movie_tests/M2_nana_seg0.0-5.4.mp4",
+      "risks": ["hand gestures beside the face at about 1 s and 4 s: confirm none crosses it on the cut frames", "small background faces", "soft, low-bitrate source (1 Mbps)"],
+      "difficulty": 3,
+      "decision": "FIT (conditional on the hand check)"
+    },
+    {
+      "id": "M3_iron_man",
+      "original": "templates/source/I am Iron Man Iron Man (2008) Marvel Scene.mp4",
+      "sha256": "82a3ecd130691d62757003e1f7583edec82afec7a383395a0229ce624a437c07",
+      "source_video": {"width": 1080, "height": 1350, "fps": 60, "duration_s": 21.48},
+      "window": {"start_s": 0.6, "end_s": 5.2, "duration_s": 4.6, "frames_at_30fps": 138, "why": "Tony Stark's face on screen; glitch-slice backgrounds are not real cuts"},
+      "subject": "Tony Stark (goatee, no glasses), face about 340-390 px, frontal",
+      "prep": {"crop": "496:496:302:304 (the letterboxed strip only; excludes the blurred copy and the collar watermark)", "fps": "60 to 30", "scale": "none (output is square)"},
+      "planned_command_NOT_RUN": "ffmpeg -ss 0.6 -to 5.2 -i <original> -vf \"crop=496:496:302:304,fps=30\" -an -c:v libx264 -crf 12 -preset slow -pix_fmt yuv420p templates/movie_tests/M3_ironman_seg0.6-5.2_sq496.mp4",
+      "risks": ["fan edit with glitch transitions behind the head (possible halos)", "4.6 s window", "soft upscaled source", "square output only"],
+      "difficulty": 2,
+      "decision": "CONDITIONAL PASS"
+    }
+  ],
+  "after_cutting_checks_local": ["frame count and duration of each cut equal the plan", "no scene change inside any cut (scene detection)", "the three original hashes are unchanged", "one contact sheet per cut, look at first, middle and last frames"],
+  "then_pod_session_plan_NOT_STARTED": {
+    "step_1": "detection-only pass to build a face map per cut (as in Session 5); the checker and measurement tools need it",
+    "step_2": "one render per cut with one source image and the swapper-only plus occlusion-mask settings (the cheap, most natural option from the experiments); a largest-face-first selection is to be confirmed for M1 and M2",
+    "estimate_labelled_estimate": "about 2 minutes of rendering in total (150 and 135 frames at 1080x1920 and 720x1280, 138 frames at 496x496), session about 10-12 minutes, about $0.10-0.12 at an assumed $0.59/hr; cap and stop time to be set by the owner",
+    "needs_owner": ["name the source image (the allowlist is EXPIRED), with the adult confirmation", "approve the cuts", "a Pod and the cost cap"]
+  }
+}

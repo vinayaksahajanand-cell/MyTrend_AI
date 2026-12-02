@@ -1,0 +1,132 @@
+# ===== PRIVACY: never commit faces, videos, or music =====
+# Folders are kept via .gitkeep; their contents are ignored.
+selfies/*
+!selfies/.gitkeep
+templates/*
+!templates/.gitkeep
+out/*
+!out/.gitkeep
+music/*
+!music/.gitkeep
+
+# Media and model files anywhere in the repo
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.avi
+*.m4v
+*.wmv
+*.mp3
+*.wav
+*.m4a
+*.aac
+*.flac
+*.ogg
+*.onnx
+*.pth
+*.pt
+*.safetensors
+*.ckpt
+# the ONE synthetic test video the mock API serves (a colour-bar test pattern with the text "MOCK - AI Generated", 3 s, 206 KB; no person in it)
+!docs/API_HANDOFF/mock_server/sample_mock_video.mp4
+
+# Images inside notes/: contact sheets, review sheets, zooms and frame grabs of real faces (participants and third-party footage). Keep local only.
+notes/**/*.png
+notes/**/*.jpg
+notes/**/*.jpeg
+notes/**/*.webp
+notes/**/*.gif
+notes/**/*.bmp
+# Blind-review packs and rating sheets (answer keys, blind pairs, images) and the owner's personal test-input statements
+notes/session5_review/
+notes/session6_review/
+notes/sharp_input/
+notes/extra1*/
+# Claude's own pre-edit snapshots (redundant once there is Git history; several are old copies of CLAUDE.md with consent records)
+notes/backup_*
+notes/**/backup_*
+# Raw per-session run logs (FaceFusion output, commands, GPU samples, cost logs, Pod identity, per-run metrics): kept locally. The result CSVs (aggregates) stay.
+notes/*_logs/*
+!notes/*_logs/*.csv
+notes/*_logs/metrics_*_*.csv
+!notes/perf_logs/README_transcribed.txt
+
+# Stray empty npm lockfile in the repo root (no root package.json; web/ and frontend/ have their own)
+/package-lock.json
+
+# ===== SECRETS =====
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.ppk
+id_rsa*
+id_ed25519*
+id_ecdsa*
+.npmrc
+.pypirc
+.netrc
+credentials*.json
+service-account*.json
+secrets/
+*.kdbx
+
+# ===== Python / Node / OS / editor / tooling caches =====
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.venv*/
+env/
+node_modules/
+.next/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+!.vscode/settings.json
+.idea/
+# Claude Code local settings and git worktrees (a worktree is a whole second copy of the repo)
+.claude/
+.worktrees/
+
+# ===== runtime data, logs, temporary files =====
+*.log
+*.sqlite
+*.sqlite3
+*.db
+*.tmp
+*.temp
+*.swp
+*.bak
+*.part
+*.partial
+tmp/
+temp/
+storage_local/
+
+# Local model backup for the infrastructure project (large, licence-restricted weights): never commit
+infra_models/*
+!infra_models/.gitkeep
+
+# Phase 0 identity-measurement virtual environment (local only)
+.venv_identity/
+
+# frontend dev sign-in store (local test accounts)
+frontend/.devauth/
+.devauth/
+frontend/dist/
+frontend/node_modules/

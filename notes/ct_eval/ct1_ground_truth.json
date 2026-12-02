@@ -1,0 +1,23 @@
+{
+ "template": "ct1_female02_audio_1080.mp4",
+ "source_video": "female02_1080.mp4",
+ "fps": 30,
+ "frames": 300,
+ "duration_s": 10.0,
+ "cut_frames": [],
+ "audio": {
+  "codec": "aac",
+  "sample_rate": 44100,
+  "channels": 2,
+  "click_hz": 2500,
+  "click_ms": 24,
+  "click_times_s": [
+   2.0,
+   4.0,
+   6.0,
+   8.0
+  ],
+  "synthetic": true
+ },
+ "note": "single shot, video stream copied unchanged from the Session 5 template"
+}

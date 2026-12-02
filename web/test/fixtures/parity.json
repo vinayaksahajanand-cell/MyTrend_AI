@@ -1,0 +1,972 @@
+{
+ "errors": {
+  "AGE_NOT_CONFIRMED": [
+   "Please confirm that you are 18 or older and that the photo shows you.",
+   false,
+   "photo"
+  ],
+  "BAD_IMAGE": [
+   "We couldn't read that photo. Please upload a clear JPEG or PNG photo.",
+   false,
+   "photo"
+  ],
+  "DISPATCH_FAILED": [
+   "We couldn't create your video this time. Please try again in a little while.",
+   false,
+   "service"
+  ],
+  "EXPIRED": [
+   "This request took too long and was cancelled. Please try again.",
+   false,
+   "service"
+  ],
+  "IMAGE_DIMENSIONS": [
+   "That photo's size is not supported. Please use a photo between 256 and 4096 pixels on each side.",
+   false,
+   "photo"
+  ],
+  "IMAGE_TOO_LARGE": [
+   "That photo is too large. Please upload a photo of 10 MB or less.",
+   false,
+   "photo"
+  ],
+  "INPUT_MISSING": [
+   "Your photo is no longer available. Please upload it again.",
+   false,
+   "photo"
+  ],
+  "INTERNAL": [
+   "We couldn't create your video this time. Please try again in a little while.",
+   false,
+   "service"
+  ],
+  "INVALID_REQUEST": [
+   "We couldn't process that request.",
+   false,
+   "photo"
+  ],
+  "MODEL_INVALID": [
+   "We couldn't create your video this time. Please try again in a little while.",
+   false,
+   "service"
+  ],
+  "NO_FACE": [
+   "We couldn't find a clear face in your photo. Please try a front-facing photo with good light.",
+   false,
+   "photo"
+  ],
+  "NO_FACE_2": [
+   "We couldn't find a clear face in the second photo. Please try a front-facing photo with good light.",
+   false,
+   "photo"
+  ],
+  "OUTPUT_INVALID": [
+   "We couldn't create your video this time. Please try again in a little while.",
+   false,
+   "service"
+  ],
+  "PROVENANCE_FAILED": [
+   "We couldn't create your video this time. Please try again in a little while.",
+   false,
+   "service"
+  ],
+  "RUNNER_FAILED": [
+   "We couldn't create your video this time. Please try again in a little while.",
+   true,
+   "service"
+  ],
+  "SAME_PHOTO": [
+   "Please upload two different photos, one for each person.",
+   false,
+   "photo"
+  ],
+  "STORAGE_ERROR": [
+   "We couldn't create your video this time. Please try again in a little while.",
+   true,
+   "service"
+  ],
+  "TEMPLATE_INVALID": [
+   "We couldn't create your video this time. Please try again in a little while.",
+   false,
+   "service"
+  ],
+  "TIMEOUT": [
+   "We couldn't create your video this time. Please try again in a little while.",
+   true,
+   "service"
+  ],
+  "TOO_MANY_JOBS": [
+   "You already have videos in progress. Please wait for one to finish.",
+   false,
+   "photo"
+  ],
+  "UNKNOWN_TEMPLATE": [
+   "That template is not available.",
+   false,
+   "photo"
+  ],
+  "UNSUPPORTED_TYPE": [
+   "Only JPEG and PNG photos are supported.",
+   false,
+   "photo"
+  ],
+  "WORKER_LOST": [
+   "We couldn't create your video this time. Please try again in a little while.",
+   true,
+   "service"
+  ]
+ },
+ "idem_keys": [
+  {
+   "key": "00002944ce19c51eeb88848ad62b3a0e67ae16b1a5be6c4410b59782c6d3acef",
+   "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "sha2": null,
+   "template": "tpl_solo",
+   "user": "user_1"
+  },
+  {
+   "key": "c47b190cf4f34317fc9d1968c65a692140d015e1e9c3d7e111390be9afc9b6c9",
+   "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "sha2": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "template": "tpl_duo",
+   "user": "u-2_X"
+  },
+  {
+   "key": "d66d3cb0d10a58de6ea09c0cddd38a1001e3e38d148d71a73e29cab46b8cbf08",
+   "sha": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "sha2": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "template": "tpl_duo",
+   "user": "u-2_X"
+  },
+  {
+   "key": "227b9e6191a0197f733f58ec70a996e55dbac72f37dbb79f4bc84c261748b5bd",
+   "sha": "0000000000000000000000000000000000000000000000000000000000000000",
+   "sha2": null,
+   "template": "tpl_solo",
+   "user": "user_1"
+  }
+ ],
+ "limits": {
+  "max_active_per_user": 2,
+  "max_image_bytes": 10485760,
+  "max_side_px": 4096,
+  "min_side_px": 256
+ },
+ "validation": [
+  {
+   "b64": "/9j/4AAQSkZJRgABAQAAAQABAAD/wAALCAH0AZABAREA/9k=",
+   "expect": {
+    "ext": "jpg",
+    "ok": [
+     "jpeg",
+     400,
+     500
+    ]
+   },
+   "name": "jpeg 400x500"
+  },
+  {
+   "b64": "/9j/4AAQSkZJRgABAQAAAQABAAD/wAALCAHgAoABAREA/9lNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEVNQUtFUk5PVEU=",
+   "expect": {
+    "ext": "jpg",
+    "ok": [
+     "jpeg",
+     640,
+     480
+    ]
+   },
+   "name": "jpeg with a trailer after the end marker (real phone photos)"
+  },
+  {
+   "b64": "/9j/4AAQSkZJRgABAQAAAQABAAD/wAALCAEAAQABAREA/9k=",
+   "expect": {
+    "ext": "jpg",
+    "ok": [
+     "jpeg",
+     256,
+     256
+    ]
+   },
+   "name": "jpeg 256x256 (minimum)"
+  },
+  {
+   "b64": "/9j/4AAQSkZJRgABAQAAAQABAAD/wAALCBAAEAABAREA/9k=",
+   "expect": {
+    "ext": "jpg",
+    "ok": [
+     "jpeg",
+     4096,
+     4096
+    ]
+   },
+   "name": "jpeg 4096x4096 (maximum)"
+  },
+  {
+   "b64": "/9j/4AAQSkZJRgABAQAAAQABAAD/wAALCAGQAP8BAREA/9k=",
+   "expect": {
+    "error": "IMAGE_DIMENSIONS"
+   },
+   "name": "jpeg 255x400 (too small)"
+  },
+  {
+   "b64": "/9j/4AAQSkZJRgABAQAAAQABAAD/wAALCBABAZABAREA/9k=",
+   "expect": {
+    "error": "IMAGE_DIMENSIONS"
+   },
+   "name": "jpeg 400x4097 (too large)"
+  },
+  {
+   "b64": "/9j/4AAQSkZJRgABAQAAAQABAAD/wAALCABkAGQBAREA/9k=",
+   "expect": {
+    "error": "IMAGE_DIMENSIONS"
+   },
+   "name": "jpeg 100x100"
+  },
+  {
+   "b64": "/9j/4AAQSkZJRgABAQAAAQABAAD/wAALCAGQAZABAREA",
+   "expect": {
+    "error": "BAD_IMAGE"
+   },
+   "name": "jpeg without an end marker (truncated)"
+  },
+  {
+   "b64": "/9j/4AAQSkZJRgABAQAAAQABAAD/4QAG/9kAAP/AAAsIAZABkAEBEQA=",
+   "expect": {
+    "error": "BAD_IMAGE"
+   },
+   "name": "jpeg whose only end marker is an embedded thumbnail's"
+  },
+  {
+   "b64": "/9j/4AAQSkZJRgABAQAAAQABAAD/4QAG/9kAAP/AAAsIAZABkAEBEQD/2Q==",
+   "expect": {
+    "ext": "jpg",
+    "ok": [
+     "jpeg",
+     400,
+     400
+    ]
+   },
+   "name": "jpeg with a thumbnail end marker AND a real one"
+  },
+  {
+   "b64": "/9g=",
+   "expect": {
+    "error": "BAD_IMAGE"
+   },
+   "name": "jpeg start marker only"
+  },
+  {
+   "b64": "/9hnYXJiYWdlLWJ5dGVzLWhlcmU=",
+   "expect": {
+    "error": "BAD_IMAGE"
+   },
+   "name": "jpeg with garbage after the start marker"
+  },
+  {
+   "b64": "/9j/4AABAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+   "expect": {
+    "error": "BAD_IMAGE"
+   },
+   "name": "jpeg with a zero-length segment"
+  },
+  {
+   "b64": "iVBORw0KGgoAAAANSUhEUgAAASwAAAEsCAIAAAD2HxkiAAAJ4ElEQVR4nO3RAxIAgIHF0F/btm3btm3btrtb27Zt27Zt2zxGM5PcIG+yHeCABzrwQQ56sIMf4pCHOvRhDnu4wx/hiEc68lGOerSjH+OYxzr2cY57vOOf4IQnOvFJTnqyk5/ilKc69WlOe7rTn+GMZzrzWc56trOf45znOvd5znu+81/gghe68EUuerGLX+KSl7r0ZS57uctf4YpXuvJVrnq1q1/jmte69nWue73r3+CGN7rxTW56s5vf4pa3uvVtbnu729/hjne6813uere73+Oe97r3fe57v/s/4IEPevBDHvp///+whz/ikY969GMe+7jHP+GJT3ryU576tKc/45nPevZznvu857/ghS968Ute+rKXv+KVr3r1a177ute/4Y1vevNb3vq2t7/jne9693ve+773f+CDH/rwRz76sY9/4pOf+vRnPvu5z3/hi1/68le++rWvf+Ob3/r2d777ve//4Ic/+vFPfvqzn//il7/69W9++7vf/+GPf/rzX/76t7//45//+vd/8uf/X/sJDfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yG/3ExrsD/K7/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7ic02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7h+gwf4gv9w/QIP9QX65f4AG+4P8cv8ADfYH+eX+ARrsD/LL/QM02B/kl/sHaLA/yC/3D9Bgf5Bf7v8v083QWJf+iyUAAAAASUVORK5CYII=",
+   "expect": {
+    "ext": "png",
+    "ok": [
+     "png",
+     300,
+     300
+    ]
+   },
+   "name": "png 300x300"
+  },
+  {
+   "b64": "iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAIAAADTED8xAAAGrElEQVR4nO3Rg7oAhAGA0T/btrFs23atZdu2bduupdW2bNu2bbsHOfcRzndqkEEHG3yIIYcaephhhxt+hBFHGnmUUUcbfYwxxxp7nHHHG3+CCSeaeJJJJ5t8iimnmvof00w73fQzzDjTzLPMOtvsc8w519zzzDvf/AssuNDCiyy62OJLLLnU0sssu9zyK6y40sqrrLra6mv8c81/rbX2Ouuut/4GG2608Sabbrb5FltutfU22263/Q477rTzLrvutvsee+619z777rf/AQcedPAhhx52+BFHHnX0Mcced/wJJ5508imnnnb6GWeedfY55553/gUXXnTxJZdedvkVV17176uvufa66/9zw43//d//b7r5lltvu/2OO++6+55777v/gQcfeviRRx97/Iknn3r6mWefe/6FF196+ZVXX3v9jTffevudd997/4MPP/r4k08/+/yLL7/6+ptvv/v+hx9/+vmXX3/7/Y8//xrwD/gH/AN+1h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f94X79n/eH+/V/3h/u1/95f7hf/+f9fwNu8pZj/h6IAwAAAABJRU5ErkJggg==",
+   "expect": {
+    "ext": "png",
+    "ok": [
+     "png",
+     256,
+     256
+    ]
+   },
+   "name": "png 256x256"
+  },
+  {
+   "b64": "iVBORw0KGgoAAAANSUhEUgAAASwAABABCAIAAACMhJiwAABzlElEQVR4nOzRAxIAgIHF0F/btm3btm3bSUVORAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+   "expect": {
+    "error": "IMAGE_DIMENSIONS"
+   },
+   "name": "png 300x4097 header (dimension check)"
+  },
+  {
+   "b64": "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",
+   "expect": {
+    "error": "BAD_IMAGE"
+   },
+   "name": "png without IEND (truncated)"
+  },
+  {
+   "b64": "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",
+   "expect": {
+    "error": "BAD_IMAGE"
+   },
+   "name": "png with a wrong IHDR length"
+  },
+  {
+   "b64": "iVBOR//YAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+   "expect": {
+    "error": "UNSUPPORTED_TYPE"
+   },
+   "name": "png with only 4 signature bytes then jpeg magic"
+  },
+  {
+   "b64": "",
+   "expect": {
+    "error": "BAD_IMAGE"
+   },
+   "name": "empty upload"
+  },
+  {
+   "b64": "R0lGODlhAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+   "expect": {
+    "error": "UNSUPPORTED_TYPE"
+   },
+   "name": "gif"
+  },
+  {
+   "b64": "aGVsbG8sIHRoaXMgaXMgbm90IGFuIGltYWdlaGVsbG8sIHRoaXMgaXMgbm90IGFuIGltYWdlaGVsbG8sIHRoaXMgaXMgbm90IGFuIGltYWdlaGVsbG8sIHRoaXMgaXMgbm90IGFuIGltYWdlaGVsbG8sIHRoaXMgaXMgbm90IGFuIGltYWdlaGVsbG8sIHRoaXMgaXMgbm90IGFuIGltYWdlaGVsbG8sIHRoaXMgaXMgbm90IGFuIGltYWdlaGVsbG8sIHRoaXMgaXMgbm90IGFuIGltYWdlaGVsbG8sIHRoaXMgaXMgbm90IGFuIGltYWdlaGVsbG8sIHRoaXMgaXMgbm90IGFuIGltYWdl",
+   "expect": {
+    "error": "UNSUPPORTED_TYPE"
+   },
+   "name": "plain text"
+  },
+  {
+   "b64": "/w==",
+   "expect": {
+    "error": "UNSUPPORTED_TYPE"
+   },
+   "name": "single byte"
+  },
+  {
+   "b64": "UklGRgAAAABXRUJQVlA4IAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+   "expect": {
+    "error": "UNSUPPORTED_TYPE"
+   },
+   "name": "webp-like"
+  }
+ ],
+ "views": [
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": null,
+    "finished_at": null,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 0,
+    "state": "queued",
+    "template_id": "tpl"
+   },
+   "view": {
+    "created_at": 1796130000.25,
+    "finished_at": null,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "Your video is waiting in line.",
+    "progress": 0,
+    "state": "queued",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": null,
+    "finished_at": null,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 40,
+    "state": "processing",
+    "template_id": "tpl"
+   },
+   "view": {
+    "created_at": 1796130000.25,
+    "finished_at": null,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "Creating your video.",
+    "progress": 40,
+    "state": "processing",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": null,
+    "finished_at": 1796130052.9,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 100,
+    "state": "completed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "created_at": 1796130000.25,
+    "finished_at": 1796130052.9,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "Your video is ready.",
+    "progress": 100,
+    "state": "completed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "BAD_IMAGE",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "photo",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "We couldn't read that photo. Please upload a clear JPEG or PNG photo.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "IMAGE_TOO_LARGE",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "photo",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "That photo is too large. Please upload a photo of 10 MB or less.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "IMAGE_DIMENSIONS",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "photo",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "That photo's size is not supported. Please use a photo between 256 and 4096 pixels on each side.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "UNSUPPORTED_TYPE",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "photo",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "Only JPEG and PNG photos are supported.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "AGE_NOT_CONFIRMED",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "photo",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "Please confirm that you are 18 or older and that the photo shows you.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "UNKNOWN_TEMPLATE",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "photo",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "That template is not available.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "TOO_MANY_JOBS",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "photo",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "You already have videos in progress. Please wait for one to finish.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "INVALID_REQUEST",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "photo",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "We couldn't process that request.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "NO_FACE",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "photo",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "We couldn't find a clear face in your photo. Please try a front-facing photo with good light.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "TIMEOUT",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "service",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "We couldn't create your video this time. Please try again in a little while.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "RUNNER_FAILED",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "service",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "We couldn't create your video this time. Please try again in a little while.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "OUTPUT_INVALID",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "service",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "We couldn't create your video this time. Please try again in a little while.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "PROVENANCE_FAILED",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "service",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "We couldn't create your video this time. Please try again in a little while.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "STORAGE_ERROR",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "service",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "We couldn't create your video this time. Please try again in a little while.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "WORKER_LOST",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "service",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "We couldn't create your video this time. Please try again in a little while.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "TEMPLATE_INVALID",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "service",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "We couldn't create your video this time. Please try again in a little while.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "INPUT_MISSING",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "photo",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "Your photo is no longer available. Please upload it again.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "EXPIRED",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "service",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "This request took too long and was cancelled. Please try again.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "INTERNAL",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "service",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "We couldn't create your video this time. Please try again in a little while.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "MODEL_INVALID",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "service",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "We couldn't create your video this time. Please try again in a little while.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "DISPATCH_FAILED",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "service",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "We couldn't create your video this time. Please try again in a little while.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "NO_FACE_2",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "photo",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "We couldn't find a clear face in the second photo. Please try a front-facing photo with good light.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "SAME_PHOTO",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "photo",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "Please upload two different photos, one for each person.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "NOT_A_REAL_CODE",
+    "finished_at": 1.5,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 0,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "service",
+    "created_at": 1796130000.25,
+    "finished_at": 1.5,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "We couldn't create your video this time. Please try again in a little while.",
+    "progress": 0,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": null,
+    "finished_at": 1.5,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 0,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "service",
+    "created_at": 1796130000.25,
+    "finished_at": 1.5,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "We couldn't create your video this time. Please try again in a little while.",
+    "progress": 0,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  }
+ ]
+}
