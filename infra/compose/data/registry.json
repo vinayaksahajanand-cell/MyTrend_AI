@@ -1,0 +1,67 @@
+{
+ "_note": "DEMO registry for the Docker Compose stack (infra/compose): the stand-in worker renders a sample clip for every template; NOT real templates. The sha256 values here are placeholders for the API's display review only: the mock worker computes the real hashes of its generated placeholder clips at start-up. The demo_fail_* entries use the stand-in's mock_fail_* file names so that jobs on them always fail with the named error (failed-job screens).",
+ "templates": [
+  {
+   "id": "demo_solo_1",
+   "file": "demo_solo_1.mp4",
+   "sha256": "19af1138a301b35b2e4d78ac4396088e9203dda4c5b06ab56b65a91923e0e64f",
+   "frames": 135,
+   "fps": 25,
+   "width": 720,
+   "height": 1280,
+   "mask": "box"
+  },
+  {
+   "id": "demo_solo_2",
+   "file": "demo_solo_2.mp4",
+   "sha256": "e7da63d1b28fca7cae9879184e05e76921e5669ddd2b50c40a6050f01a0be84a",
+   "frames": 138,
+   "fps": 30,
+   "width": 496,
+   "height": 496,
+   "mask": "box"
+  },
+  {
+   "id": "demo_duo_1",
+   "file": "demo_duo_1.mp4",
+   "sha256": "2fc00e36b4fe4a5ca3ac093e0085c57a90bd8a65509d0f10f993d37586082a39",
+   "frames": 300,
+   "fps": 30,
+   "width": 1440,
+   "height": 768,
+   "mask": "box",
+   "faces": 2
+  },
+  {
+   "id": "demo_fail_no_face",
+   "file": "mock_fail_no_face.mp4",
+   "sha256": "d887d12dc3593382a0f2185a6ddf5d196c09074eca348ae415e9898622aee5b7",
+   "frames": 135,
+   "fps": 25,
+   "width": 720,
+   "height": 1280,
+   "mask": "box"
+  },
+  {
+   "id": "demo_fail_duo",
+   "file": "mock_fail_duo.mp4",
+   "sha256": "6ea1e0251fdbd5831cdfea3a1ba471b786615334528c0ce5013f76a13c3aa0cf",
+   "frames": 300,
+   "fps": 30,
+   "width": 1440,
+   "height": 768,
+   "mask": "box",
+   "faces": 2
+  },
+  {
+   "id": "demo_fail_service",
+   "file": "mock_fail_service.mp4",
+   "sha256": "f0ee28739a2f8308a306ad2039f0b424fdef2e8f5d4fe33211b102aa8bb69c17",
+   "frames": 135,
+   "fps": 25,
+   "width": 720,
+   "height": 1280,
+   "mask": "box"
+  }
+ ]
+}

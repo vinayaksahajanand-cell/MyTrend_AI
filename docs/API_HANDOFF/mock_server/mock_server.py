@@ -13,8 +13,11 @@ What is only PROPOSED (the real code has no such thing yet): the HTTP routes the
 Privacy: uploaded photos are validated in memory and DISCARDED immediately; nothing is written to disk and nothing is logged about faces.
 
 Run:   py -3.12 mock_server.py [--port 8787] [--host 127.0.0.1]        (Python 3.9+ standard library only, no installation)
+Retention: MOCK_RETENTION_S=<seconds> (default 0 = off) makes completed jobs carry video_expires_at and their video link answer 410 after that many seconds (UI testing).
 Speed: MOCK_SPEED=1 (default: a job takes about 13 s; the REAL service takes tens of seconds to a few minutes) - MOCK_SPEED=5 makes it 5x faster.
 Force an outcome for UI testing with the request header  X-Mock-Outcome: no_face | no_face_2 | service_error  (default: success) on POST /v1/jobs.
+Force a deletion failure with the request header  X-Mock-Delete-Failure: storage | database  on DELETE /v1/jobs/{id} and DELETE /v1/jobs (all my videos; same effect on the first job) (storage: 503, nothing deleted; database: 503 AFTER the video is gone, the job stays
+listed and its video link answers 410) and  storage  on DELETE /v1/jobs/{id}/video (503, nothing deleted). `database` has no effect on DELETE .../video (the real route writes nothing to the database).
 """
 import argparse
 import hashlib
@@ -59,7 +62,8 @@ USER_SAFE = {                                    # copied from worker/errors.py 
     "SERVICE_UNAVAILABLE": ("The service is temporarily unavailable. Please try again in a little while.", "service"),
 }
 # PROPOSED HTTP status per code (the real code raises exceptions, not HTTP statuses)
-HTTP_FOR = {"IMAGE_TOO_LARGE": 413, "TOO_MANY_JOBS": 429, "STORAGE_ERROR": 503, "INTERNAL": 500}
+HTTP_FOR = {"IMAGE_TOO_LARGE": 413, "TOO_MANY_JOBS": 429, "STORAGE_ERROR": 503, "INTERNAL": 500, "JOB_NOT_COMPLETED": 409, "VIDEO_UNAVAILABLE": 410, "SERVICE_UNAVAILABLE": 503}
+STILL_RUNNING = "This video is still being created. Please try again when it has finished."          # the message of the real API (web/lib/service.ts)
 TEMPLATES = [   # MOCK catalog with the same fields as the real GET /v1/templates (web/lib/catalog.ts); the ids match web/data/dev
     {"id": "mock_solo_1", "title": "Mock solo dance 1", "description": "Sample one-person template (development data).", "faces": 1, "duration_s": 5.4, "width": 720, "height": 1280, "preview_url": None},
     {"id": "mock_solo_2", "title": "Mock solo scene 2", "faces": 1, "duration_s": 4.6, "width": 496, "height": 496, "preview_url": None},
@@ -125,6 +129,7 @@ class State:
         self.jobs = {}                                   # job_id -> record (NO photo data is ever stored)
         self.reports = []
         self.speed = max(0.1, float(os.environ.get("MOCK_SPEED", "1")))
+        self.retention = max(0.0, float(os.environ.get("MOCK_RETENTION_S", "0")))     # 0 = no retention (default); >0: videos expire this many SECONDS after the job finished (UI testing of "available until" / Expired)
 
     def view(self, j):
         """The job view: same fields and same fixed messages as worker/jobs.py public_view (IMPLEMENTED shape). Timestamps are Unix seconds (float), like the real view."""
@@ -145,6 +150,8 @@ class State:
             v["message"] = "Creating your video."
         elif state == "completed":
             v["message"] = "Your video is ready."; v["finished_at"] = j["created_at"] + 13 / self.speed
+            if self.retention:
+                v["video_expires_at"] = v["finished_at"] + self.retention
         else:
             code = {"no_face": "NO_FACE", "no_face_2": "NO_FACE_2"}.get(j["outcome"], "INTERNAL")
             v["message"], v["category"] = USER_SAFE[code]; v["can_retry"] = True; v["finished_at"] = j["created_at"] + 13 / self.speed
@@ -228,8 +235,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(data)))
         self.send_header("X-Mytrend-Mode", "MOCK-NOT-PRODUCTION")
-        self.send_header("Access-Control-Allow-Origin", "*"); self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Mock-Outcome")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Origin", "*"); self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Mock-Outcome, X-Mock-Delete-Failure")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -254,6 +261,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         self._route("POST")
+
+    def do_DELETE(self):
+        self._route("DELETE")
 
     def _route(self, method):
         try:
@@ -288,6 +298,26 @@ class Handler(BaseHTTPRequestHandler):
                     mine = sorted((j for j in S.jobs.values() if j["user"] == user), key=lambda j: -j["created_at"])
                     page = [S.view(j) for j in mine[off:off + limit]]
                 return self._send(200, {"jobs": page, "next_cursor": str(off + limit) if off + limit < len(mine) else None})
+            if method == "DELETE" and path == "/v1/jobs":              # delete ALL my finished videos: same rules as the real API (web/lib/service.ts deleteAllJobs)
+                fail = (self.headers.get("X-Mock-Delete-Failure") or "").lower()
+                if fail not in ("", "storage", "database"):
+                    raise ApiError("INVALID_REQUEST")
+                with S.lock:
+                    mine = sorted((j for j in S.jobs.values() if j["user"] == user), key=lambda j: -j["created_at"])
+                    views = [(j, S.view(j)) for j in mine]
+                    if any(v["state"] in ("queued", "processing") for _, v in views):
+                        raise ApiError("JOB_NOT_COMPLETED", 409, STILL_RUNNING)          # nothing is deleted
+                    deleted = 0
+                    for j, v in views[:100]:
+                        if v["state"] == "completed":
+                            if fail == "storage":
+                                raise ApiError("SERVICE_UNAVAILABLE")
+                            j["video_deleted"] = True
+                        if fail == "database":
+                            raise ApiError("SERVICE_UNAVAILABLE")                          # this job's video is gone, the job stays listed
+                        S.jobs.pop(j["id"], None); deleted += 1
+                    remaining = len(views) > 100
+                return self._send(200, {"deleted": deleted, "remaining": remaining})
             parts = path.split("/")
             if len(parts) >= 4 and parts[1] == "v1" and parts[2] == "jobs":
                 with S.lock:
@@ -297,9 +327,31 @@ class Handler(BaseHTTPRequestHandler):
                     view = S.view(j)
                 if len(parts) == 4 and method == "GET":
                     return self._send(200, view)
+                if method == "DELETE" and (len(parts) == 4 or (len(parts) == 5 and parts[4] == "video")):
+                    fail = (self.headers.get("X-Mock-Delete-Failure") or "").lower()
+                    if fail not in ("", "storage", "database"):
+                        raise ApiError("INVALID_REQUEST")
+                    with S.lock:                                      # same rules and order as web/lib/service.ts deleteJob / deleteVideo: the video first, the job second
+                        if view["state"] in ("queued", "processing"):
+                            raise ApiError("JOB_NOT_COMPLETED", 409, STILL_RUNNING)
+                        if len(parts) == 5 and view["state"] == "failed":
+                            raise ApiError("JOB_NOT_COMPLETED", 409, "This job failed; there is no video.")
+                        if view["state"] == "completed":
+                            if fail == "storage":
+                                raise ApiError("SERVICE_UNAVAILABLE")
+                            j["video_deleted"] = True                 # idempotent: deleting a video that is already gone is fine
+                        if len(parts) == 4:
+                            if fail == "database":
+                                raise ApiError("SERVICE_UNAVAILABLE")        # the video is already gone, the job stays listed (a retry finishes it)
+                            S.jobs.pop(j["id"], None)
+                    return self._send(204, raw=b"")
                 if len(parts) == 5 and parts[4] == "video" and method == "GET":
                     if view["state"] != "completed":
                         raise ApiError("JOB_NOT_COMPLETED", 409, "The video is not ready yet." if view["state"] != "failed" else "This job failed; there is no video.")
+                    if S.retention and time.time() > view["finished_at"] + S.retention:        # past the retention period: gone for the user, exactly like the real API
+                        raise ApiError("VIDEO_UNAVAILABLE", 410)
+                    if j.get("video_deleted"):                        # deleted by the user (or expired): the job stays, the video is gone
+                        raise ApiError("VIDEO_UNAVAILABLE", 410)
                     host = self.headers.get("Host", "localhost")
                     return self._send(200, {"download_url": "http://%s/mock-media/%s.mp4" % (host, view["job_id"]), "expires_at": time.time() + 600, "content_type": "video/mp4"})
                 if len(parts) == 5 and parts[4] == "report" and method == "POST":

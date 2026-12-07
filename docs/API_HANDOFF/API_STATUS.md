@@ -1,4 +1,4 @@
-# Mytrend_AI API status (2026-12-02, v0.2)
+# Mytrend_AI API status (updated 2026-12-04; contract `openapi.yaml` v0.2.0, no route or schema change in this update)
 
 **The HTTP API is implemented and tested locally. It is NOT deployed: there is no staging or production URL yet.** It lives in `web/` (Next.js route handlers) on top of the existing job database, storage layout and Python GPU worker, which are unchanged. The package from 2026-12-02 (v0.1, contract only) was upgraded in place; the mock server still works for building without a backend. Nothing was deployed, uploaded or paid for.
 
@@ -17,8 +17,10 @@ Legend: **IMPLEMENTED** = code exists and passes the tests listed below (local o
 | 7 | `GET /v1/jobs/{id}/video` (download link) | IMPLEMENTED, MOCK | S3/R2 presigned link or signed local link; **presigning against a real bucket was never run** (no bucket exists) |
 | 8 | `GET /v1/media/{token}` | IMPLEMENTED (development / no-GPU staging only) | disabled with the S3/R2 driver; not part of the app's contract |
 | 9 | `POST /v1/jobs/{id}/report` | IMPLEMENTED, MOCK | `202 {status: received}`; own jobs only (another user's job is the same 404); one report per user per job; stored in `public.job_reports` (migration 008, row-level security). Reviewing reports is an operator task: no moderation endpoint yet |
+| 9a | `DELETE /v1/jobs/{id}` and `DELETE /v1/jobs/{id}/video` | IMPLEMENTED (local, fake S3, throwaway PostgreSQL; not deployed, no real bucket) | `204` empty body; owner only (another user's or unknown job = 404); active job `409 JOB_NOT_COMPLETED`; the video object is deleted FIRST, the job row SECOND, `204` only when both are done, storage or database failure `503` (safe to repeat); `.../video` deletes only the file (job stays, link then `410`) and is idempotent. Needs `infra/sql/009_delete.sql` on a real database (the API role may delete only a finished job of the bound user). Photos, reports and account deletion: not touched here. Client: `deleteJob`, `deleteJobVideo` (`examples/mytrend_client.ts`, `.mjs`, `frontend/src/api/`); mock server: same routes, messages and order, plus the failure header `X-Mock-Delete-Failure`; app: delete buttons with a confirmation step on My videos and on the video screen. |
+| 9c | `DELETE /v1/jobs` (delete ALL my finished videos) and `video_expires_at` on completed jobs | IMPLEMENTED (local, fake S3; not deployed) | `200 {deleted, remaining}`, at most 100 per call; any running job: `409`, nothing deleted; failures `503` after the jobs already done (repeat is safe); reports kept; the sign-in account is NOT touched (identity provider). `video_expires_at` = `finished_at` + retention, only for completed jobs when `VIDEO_RETENTION_DAYS` is set; the app shows 'available until' and an Expired label. Client `deleteAllJobs()`, mock (`MOCK_RETENTION_S` for expiry), app: Delete all my videos on My videos. |
 | 9b | `GET /v1/openapi.yaml`, `GET /v1/docs` | IMPLEMENTED (not part of the app contract) | the contract and Swagger UI served by the API itself; public; `API_DOCS=0` switches them off |
-| 10 | Credits, Razorpay, delete-my-data, admin | **MISSING** | deliberately not built yet; the job cap is not tied to credits |
+| 10 | Credits, Razorpay, delete-MY-ACCOUNT (the per-job delete above exists), admin | **MISSING** | deliberately not built yet; the job cap is not tied to credits |
 
 New since v0.1 (the spec `openapi.yaml` v0.2 documents them): `410 VIDEO_UNAVAILABLE` on the video link, `slot_labels` and `description` on templates, `415` for a non-multipart upload, `503 SERVICE_UNAVAILABLE` and `500 INTERNAL` on every route, and the `X-Request-Id` response header.
 
@@ -64,11 +66,29 @@ Reviewed on the running real server (about 20 probes: unusual methods, trailing 
 | Addition | Evidence |
 |---|---|
 | Rate limiting (`429 RATE_LIMITED`, `Retry-After`, per user and per trusted address; writes stricter than reads) | `web/test/ratelimit.test.ts` (10) |
+| Postman collection + REST guide | `web/test/postman_collection.test.ts` (static validation and the whole collection executed on the real handlers and on the mock: all embedded Postman tests pass) |
+| Client + mock + app deletion | `web/test/client_delete.test.ts` (7: typed errors 401/404/409/503, history after delete, video-only keeps the job, refresh-once on 401, and ONE scenario run on the real handlers AND the real mock server with identical traces), `mock_server/test_mock_server.py` TestDelete (7), `test_contract.py` (needs pyyaml/jsonschema: not run here), `web/test/contract.test.ts` (delete responses vs the spec), `frontend/test/e2e_delete.mjs` (20 browser checks) |
+| `DELETE /v1/jobs/{id}`, `DELETE /v1/jobs/{id}/video` + `infra/sql/009_delete.sql` | `web/test/delete.test.ts` (32: both storage drivers, ownership, idempotency, ordering, storage and database failures, links and history afterwards), `web/test/delete_sqlite.test.ts`, `web/test/integration/pg_delete.test.ts` (4, real PostgreSQL: the database itself deletes only the bound user's finished rows) |
 | `POST /v1/jobs/{id}/report` + `infra/sql/008_reports.sql` | `web/test/report.test.ts` (7), `web/test/integration/pg_report.test.ts` (5, real PostgreSQL: the database itself refuses a report about another user's job, a forged user id, an update, a delete, and reading other users' reports); the contract test covers the 202/400/401/404 answers |
 | `GET /v1/openapi.yaml` and `GET /v1/docs` (Swagger UI 5.17.14, subresource-integrity hashes, strict CSP; "Try it out" calls the same server) | `web/test/docs.test.ts` (6) |
 | Video retention (`VIDEO_RETENTION_DAYS`, 410 after it) and the operator sweep `npm run sweep` (dry run by default; only `outputs/<id>.mp4`; never photos or templates; refuses a retention under one day) | `web/test/retention.test.ts` (12) |
 | Strict template availability in production: a LISTED template that is restricted, a placeholder, an example/mock id, longer than 10 s, or with a bad or missing video file is withheld (logged by id and field only); no template content was added | `web/test/catalog_strict.test.ts` (10) |
 | Worker notification port (`web/lib/worker_port.ts`) and `WORKER_INTEGRATION.md` | `web/test/worker_port.test.ts` (5) |
+
+## 2e. Handoff completion, 2026-12-04 (documentation, specification and tests only; no route, worker, template, consent or Session 2 change)
+
+| Item | Result |
+|---|---|
+| `npm run docs:check` was failing | **Cause: the API was not running** (the check needs it; it printed five confusing FAILs). Nothing was wrong in the docs page. With `npm run dev` running it passes 6/6. The script now stops with a clear message and exit code 2 when the API does not answer, and no check was weakened |
+| Idempotency was under-specified | Verified in code and tests: an identical request returns `200` + `created: false` while the existing job is queued, processing **or completed**; a failed or deleted job does not block (`202`). Spec (both copies), `FRONTEND_GUIDE.md` and `API_LIFECYCLE.md` now say so; new test `web/test/job_idempotency.test.ts` (3 tests) covers the completed and delete cases that were missing |
+| 24 h expiry was described as automatic | It is implemented in SQL and the worker janitor but **runs nowhere yet**; the spec and guide now say so |
+| `video_expires_at`, `Retry-After` | Already implemented and documented; checked again. `X-RateLimit-*` headers and an `Idempotency-Key` header do **not** exist and are listed as future requirements |
+| New documents | `API_LIFECYCLE.md` (states, transitions, timeouts, retries, stale-job rules), `PRODUCTION_BLOCKERS.md` (one list), `TEMPLATE_CATEGORY_PROPOSAL.md` (proposal for the catalogue owner; nothing implemented) |
+| Updated | `README.md` (accurate intro, run modes, how to test), `FRONTEND_GUIDE.md`, `.env.example` (`DEV_SIMULATE_FAILURES` added, no values), `openapi.yaml` (both copies identical) |
+| Test run | `npm run typecheck` clean; `npm run test:unit`: 500 passed, 1 skipped (36 files); mock server and contract tests (Python): 41 run, OK, 4 skipped; `npm run docs:check`: OK |
+| Not re-run in this update | the PostgreSQL integration tests and the real-worker integration tests (they need a Docker engine: `py -3.12 scripts/run_web_tests.py`), `browser:check`, `container:smoke`, `compose:smoke` |
+
+Behaviour worth knowing that the old text did not say: asking again for a **completed** video with the same photo and template returns that video (`200`, `created: false`) until the user deletes it.
 
 ## 3. Caveats the developer must know
 
@@ -77,12 +97,13 @@ Reviewed on the running real server (about 20 probes: unusual methods, trailing 
 * **Product quality is not signed off** (the project's 80%-acceptable-on-50-adult-selfies gate is not met); measured GPU time is roughly 20 to 55 s per video; end-to-end time through the production queue is UNKNOWN.
 * **Video retention: the mechanism exists, the number is the owner's decision.** `VIDEO_RETENTION_DAYS` (placeholder 30): after it the link answers `410 VIDEO_UNAVAILABLE` even if the file is still stored; `npm run sweep` (dry run by default) or an R2 lifecycle rule reclaims the storage. Photos are deleted after every job. Plan for `410 VIDEO_UNAVAILABLE`.
 * **Authentication** expects Supabase Auth tokens. A real login flow cannot be tested until a Supabase project exists; locally use `web/scripts/mint-dev-token.mjs`.
+* **Container:** `web/Dockerfile` builds the API as a plain Node container and `npm run container:smoke` proves it locally (18/18: health, auth, fail-closed configuration, graceful shutdown): `docs/CONTAINER.md`. Not pushed or deployed.
 * **Hosting is an open decision:** a two-photo upload is about 20 MB and serverless hosts such as Vercel cap request bodies at about 4.5 MB, so host the API on a plain Node server/container (recommended) or switch to direct-to-R2 uploads (`web/README.md`).
 * **Browser downloads from R2** need a CORS rule on the bucket.
 * **Rate limiting is per API instance** (defaults: 240 reads and 10 job submissions per user per minute, 600 requests per address per minute behind a trusted proxy; `429 RATE_LIMITED` with `Retry-After`). With several instances, also put a global limit at the edge. The per-user cap of 2 active jobs (`TOO_MANY_JOBS`) is separate.
 * **Policy rules the app must follow:** an 18+ tick for every person whose face is used, camera-only capture in v1, the "AI Generated" label baked into every video and never hidden, no photos in logs or analytics.
 
-## 4. What it takes to go live (owner steps; none done)
+## 4. What it takes to go live (owner steps; none done). The consolidated, up-to-date list is `PRODUCTION_BLOCKERS.md`.
 
 1. Supabase project: apply `infra/sql/001, 003, 006, 007`, set role passwords, run the owner's verification runbook.
 2. Storage bucket (R2) and credentials; test a presigned link against it.

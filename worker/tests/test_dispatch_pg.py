@@ -82,7 +82,7 @@ class TestMigrationAndRoles(DbCase):
         self.mk(1)
         self.adm.execute(sql)
         self.assertEqual(self.row(jid(1))["dispatch_count"], 0)
-        self.assertEqual([r["version"] for r in self.adm.execute("SELECT version FROM public.mytrend_schema_version ORDER BY version").fetchall()], [1, 2, 4, 5])   # 4 = migration 006 (duo), 5 = migration 007 (HTTP API role), both applied by the test runner too
+        self.assertEqual([r["version"] for r in self.adm.execute("SELECT version FROM public.mytrend_schema_version ORDER BY version").fetchall()], [1, 2, 4, 5, 8, 9, 10, 11, 12, 13])   # 13 = migration 015 (photo consent); 4 = migration 006 (duo), 5 = migration 007 (HTTP API role), 8..12 = migrations 010..014 (GPU ledger, demand, claim gate, durable pause, ready gate): all applied by the test runner too
 
     def test_functions_are_security_definer_with_a_fixed_search_path(self):
         rows = self.adm.execute("SELECT proname, prosecdef, proconfig FROM pg_proc WHERE proname LIKE 'mytrend_dispatch_%'").fetchall()

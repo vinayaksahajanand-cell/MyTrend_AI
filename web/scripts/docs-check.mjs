@@ -18,6 +18,10 @@ if (!browserPath) { console.error("No Edge/Chrome found. Set BROWSER=<path to a 
 if (typeof WebSocket === "undefined") { console.error("Node 22+ is needed (global WebSocket)."); process.exit(2); }
 const token = process.env.MYTREND_TOKEN || spawnSync(process.execPath, ["--env-file=.env.local", path.join(here, "mint-dev-token.mjs")], { cwd: path.join(here, ".."), encoding: "utf8" }).stdout.trim();
 
+// Precondition (not a check): the API must be running. Without this, an API that is down shows up as five confusing FAILs ("0 operations", "no response").
+try { if (!(await fetch(`${api}/v1/health`, { signal: AbortSignal.timeout(5000) })).ok) throw new Error("not ok"); }
+catch { console.error(`The API is not answering at ${api}/v1/health. Start it first (in web/: npm run dev), then run this again. No check was run.`); process.exit(2); }
+
 const profile = mkdtempSync(path.join(tmpdir(), "mytrend-docs-"));
 const browser = spawn(browserPath, ["--headless=new", "--disable-gpu", "--no-first-run", `--user-data-dir=${profile}`, `--remote-debugging-port=${debugPort}`, "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

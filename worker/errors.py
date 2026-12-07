@@ -30,6 +30,7 @@ class Code(str, Enum):
     DISPATCH_FAILED = "DISPATCH_FAILED"
     NO_FACE_2 = "NO_FACE_2"
     SAME_PHOTO = "SAME_PHOTO"
+    CONSENT_NOT_CONFIRMED = "CONSENT_NOT_CONFIRMED"
 
 
 _GENERIC = "We couldn't create your video this time. Please try again in a little while."
@@ -57,6 +58,7 @@ _TABLE = {
     Code.MODEL_INVALID: (_GENERIC, False, "service"),
     Code.NO_FACE_2: ("We couldn't find a clear face in the second photo. Please try a front-facing photo with good light.", False, "photo"),
     Code.SAME_PHOTO: ("Please upload two different photos, one for each person.", False, "photo"),
+    Code.CONSENT_NOT_CONFIRMED: ("Please confirm that you are 18 or older and that you own this photo or have permission from the person shown.", False, "photo"),
     Code.DISPATCH_FAILED: (_GENERIC, False, "service"),      # no worker claimed the job after every dispatch (see worker/dispatch.py)
 }
 

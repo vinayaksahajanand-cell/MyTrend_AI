@@ -107,8 +107,11 @@ class PgConnection:
 class PostgresJobStore(PgConnection, JobStoreBase):
     backend = "postgres"
 
-    def __init__(self, dsn: str, limits: Optional[Limits] = None, **kw) -> None:
+    def __init__(self, dsn: str, limits: Optional[Limits] = None, claim_gate: bool = False, **kw) -> None:
         self.limits = limits or Limits()
+        # claim_gate=True (migration 012 applied): a claim returns nothing while the hosted GPU controller is DRAINING or STOPPING a Pod (public.gpu_claims_blocked()). Off by default: the
+        # function does not exist until the owner applies 012. Once on, an error of that check fails the claim (no job is claimed on an unreadable gate).
+        self.claim_gate = bool(claim_gate)
         super().__init__(dsn, **kw)
 
     # ------------------------------------------------------------------ create / read
@@ -143,6 +146,15 @@ class PostgresJobStore(PgConnection, JobStoreBase):
         r = self.get(job_id)
         return r if r and r["user_id"] == user_id else None
 
+    def queued_ids(self, limit: int = 20) -> List[str]:
+        """Oldest queued job ids (read-only, no lock, nothing claimed). The hosted Pod worker uses it to know which job to ask for; the claim itself stays `claim_job`."""
+        rows = self._run(lambda c: c.execute("SELECT id FROM public.jobs WHERE state = 'queued' ORDER BY created_at, id LIMIT %s", (int(limit),)).fetchall())
+        return [r["id"] for r in rows]
+
+    def consents(self, job_id: str) -> List[dict]:
+        """The stored photo declarations of one job (worker role: SELECT on public.photo_consent)."""
+        return self._run(lambda c: c.execute("SELECT slot, photo_sha256, adult_confirmed, rights_confirmed, wording_version FROM public.photo_consent WHERE job_id = %s ORDER BY slot", (job_id,)).fetchall())
+
     def counts(self) -> Dict[str, int]:
         rows = self._run(lambda c: c.execute("SELECT state, count(*)::int AS c FROM public.jobs GROUP BY state").fetchall())
         out = {"queued": 0, "processing": 0, "completed": 0, "failed": 0}
@@ -150,38 +162,59 @@ class PostgresJobStore(PgConnection, JobStoreBase):
         return out
 
     # ------------------------------------------------------------------ worker side
+    def _guard_refused(self, exc) -> bool:
+        """True for the database claim guard (migration 014, SQLSTATE MT001): a claim was refused because the GPU is not ready or is draining/stopping. The transaction was rolled back:
+        nothing was claimed and no attempt was used. Works with or without claim_gate: the guard protects every worker, whatever its configuration."""
+        return getattr(exc, "sqlstate", None) == "MT001"
+
     def claim(self, worker_id: str) -> Optional[Dict]:
         def fn(c):
-            with c.transaction():
-                now = c.execute("SELECT public.mytrend_now() AS n").fetchone()["n"]
-                if c.execute("SELECT 1 FROM public.jobs WHERE worker_id = %s AND state = 'processing' AND lease_until > %s LIMIT 1", (worker_id, now)).fetchone():
-                    return None                                                   # one live lease per worker
-                r = c.execute("SELECT id FROM public.jobs WHERE state = 'queued' ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT 1").fetchone()
-                if not r:
+            try:
+                with c.transaction():
+                    now = c.execute("SELECT public.mytrend_now() AS n").fetchone()["n"]
+                    if self.claim_gate and c.execute("SELECT public.gpu_claims_blocked() AS b").fetchone()["b"]:
+                        return None                                               # the GPU is not ready, or draining or stopping: leave the job queued
+                    if c.execute("SELECT 1 FROM public.jobs WHERE worker_id = %s AND state = 'processing' AND lease_until > %s LIMIT 1", (worker_id, now)).fetchone():
+                        return None                                               # one live lease per worker
+                    r = c.execute("SELECT id FROM public.jobs WHERE state = 'queued' ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT 1").fetchone()
+                    if not r:
+                        return None
+                    return c.execute("UPDATE public.jobs SET state = 'processing', attempts = attempts + 1, worker_id = %s, lease_until = %s, started_at = %s, updated_at = %s, "
+                                     "progress = 0 WHERE id = %s RETURNING *", (worker_id, now + self.limits.lease_s, now, now, r["id"])).fetchone()
+            except self._pg.Error as e:
+                if self._guard_refused(e):
                     return None
-                return c.execute("UPDATE public.jobs SET state = 'processing', attempts = attempts + 1, worker_id = %s, lease_until = %s, started_at = %s, updated_at = %s, "
-                                 "progress = 0 WHERE id = %s RETURNING *", (worker_id, now + self.limits.lease_s, now, now, r["id"])).fetchone()
+                raise
         return self._run(fn)
 
     def claim_job(self, job_id: str, worker_id: str) -> Tuple[str, Optional[Dict]]:
         """Same statuses as the SQLite store: claimed | missing | completed | failed | in_progress | worker_busy | not_ready."""
         def fn(c):
-            with c.transaction():
-                r = c.execute("SELECT * FROM public.jobs WHERE id = %s FOR UPDATE", (job_id,)).fetchone()      # the row lock serialises racing workers
-                if not r:
-                    return "missing", None
-                if r["state"] in ("completed", "failed"):
-                    return r["state"], r
-                if r["state"] == "processing":
-                    return "in_progress", r
-                if r["attempts"] >= self.limits.max_attempts:
-                    return "not_ready", r
-                now = c.execute("SELECT public.mytrend_now() AS n").fetchone()["n"]
-                if c.execute("SELECT 1 FROM public.jobs WHERE worker_id = %s AND state = 'processing' AND lease_until > %s LIMIT 1", (worker_id, now)).fetchone():
-                    return "worker_busy", r
-                row = c.execute("UPDATE public.jobs SET state = 'processing', attempts = attempts + 1, worker_id = %s, lease_until = %s, started_at = %s, updated_at = %s, "
-                                "progress = 0 WHERE id = %s RETURNING *", (worker_id, now + self.limits.lease_s, now, now, job_id)).fetchone()
-                return "claimed", row
+            seen = {}
+            try:
+                with c.transaction():
+                    r = c.execute("SELECT * FROM public.jobs WHERE id = %s FOR UPDATE", (job_id,)).fetchone()      # the row lock serialises racing workers
+                    seen["row"] = r
+                    if not r:
+                        return "missing", None
+                    if r["state"] in ("completed", "failed"):
+                        return r["state"], r
+                    if r["state"] == "processing":
+                        return "in_progress", r
+                    if r["attempts"] >= self.limits.max_attempts:
+                        return "not_ready", r
+                    now = c.execute("SELECT public.mytrend_now() AS n").fetchone()["n"]
+                    if self.claim_gate and c.execute("SELECT public.gpu_claims_blocked() AS b").fetchone()["b"]:
+                        return "not_ready", r                                     # the GPU is not ready, or draining or stopping: the job stays queued
+                    if c.execute("SELECT 1 FROM public.jobs WHERE worker_id = %s AND state = 'processing' AND lease_until > %s LIMIT 1", (worker_id, now)).fetchone():
+                        return "worker_busy", r
+                    row = c.execute("UPDATE public.jobs SET state = 'processing', attempts = attempts + 1, worker_id = %s, lease_until = %s, started_at = %s, updated_at = %s, "
+                                    "progress = 0 WHERE id = %s RETURNING *", (worker_id, now + self.limits.lease_s, now, now, job_id)).fetchone()
+                    return "claimed", row
+            except self._pg.Error as e:
+                if self._guard_refused(e):
+                    return "not_ready", seen.get("row")
+                raise
         return self._run(fn)
 
     def heartbeat(self, job_id: str, worker_id: str) -> bool:

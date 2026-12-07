@@ -1,0 +1,3 @@
+*
+!web/test/helpers_fake_s3.ts
+!infra/compose/fake_s3_server.mjs

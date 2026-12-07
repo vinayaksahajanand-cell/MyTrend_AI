@@ -58,7 +58,16 @@ export function route(handler: Handler, opts: { auth?: boolean } = {}) {
         throw err;
       };
       if (rt.limiter) limited(rt.limiter.checkIp(clientIp(req, rt.trustProxy === true)));       // before authentication: bounds guessing and token-verification load
-      if (auth) userId = (await rt.verify(bearerToken(req))).userId;
+      let partnerKey: string | null = null;
+      if (auth) {
+        const tok = bearerToken(req);
+        if (tok.startsWith("mtk_")) {                                    // a partner API key (server-to-server); a normal user token never starts with mtk_
+          if (!rt.partners) throw new ApiError("UNAUTHENTICATED", "partner keys are not enabled");
+          const p = rt.partners(tok, req.headers.get("x-mytrend-end-user"));
+          userId = p.userId; partnerKey = p.keyId;
+          if (rt.limiter) limited(rt.limiter.checkUser("key" + partnerKey, req.method === "POST"));       // one bucket for the whole key, on top of the per-end-user bucket below
+        } else userId = (await rt.verify(tok)).userId;
+      }
       if (auth && rt.limiter) limited(rt.limiter.checkUser(userId, req.method === "POST"));
       const params = Object.fromEntries(Object.entries((await rc.params) ?? {}).map(([k, v]) => [k, Array.isArray(v) ? v.join("/") : v]));
       res = await handler({ req, rt, userId, params, requestId });
@@ -77,7 +86,7 @@ export const preflight = async (req: Request): Promise<Response> => {
   try { rt = getRuntime(); } catch { /* no CORS without a runtime */ }
   const cors = corsHeaders(req, rt);
   if (!cors["Access-Control-Allow-Origin"]) return new Response(null, { status: 204, headers: BASE_HEADERS });
-  return new Response(null, { status: 204, headers: { ...BASE_HEADERS, ...cors, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Max-Age": "600" } });
+  return new Response(null, { status: 204, headers: { ...BASE_HEADERS, ...cors, "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Max-Age": "600" } });
 };
 
 /** Reads the body with a hard byte limit, even when Content-Length is missing or lies (chunked uploads). */
@@ -98,9 +107,9 @@ export async function readBodyLimited(req: Request, max = LIMITS.maxBodyBytes): 
   return Buffer.concat(chunks);
 }
 
-export interface JobForm { templateId: string | null; ageConfirmed: boolean; ageConfirmed2: boolean | null; photo: Buffer | null; photo2: Buffer | null }
+export interface JobForm { templateId: string | null; ageConfirmed: boolean; ageConfirmed2: boolean | null; rightsConfirmed?: boolean; rightsConfirmed2?: boolean | null; photo: Buffer | null; photo2: Buffer | null }
 
-const TEXT_FIELDS = new Set(["template_id", "age_confirmed", "age_confirmed_2"]);
+const TEXT_FIELDS = new Set(["template_id", "age_confirmed", "age_confirmed_2", "rights_confirmed", "rights_confirmed_2"]);
 const FILE_FIELDS = new Set(["photo", "photo_2"]);
 
 /** Parses the multipart upload strictly: only the documented fields, each once, text where text is expected and a file where a file is expected. */
@@ -128,6 +137,8 @@ export async function parseJobForm(req: Request): Promise<JobForm> {
     templateId: text.template_id ?? null,
     ageConfirmed: text.age_confirmed === "true",                         // strict: only the exact text "true" counts (worker/service.py requires a literal True)
     ageConfirmed2: "age_confirmed_2" in text ? text.age_confirmed_2 === "true" : null,
+    rightsConfirmed: text.rights_confirmed === "true",                   // same strictness as the 18+ field
+    rightsConfirmed2: "rights_confirmed_2" in text ? text.rights_confirmed_2 === "true" : null,
     photo: files.photo ?? null,
     photo2: files.photo_2 ?? null,
   };

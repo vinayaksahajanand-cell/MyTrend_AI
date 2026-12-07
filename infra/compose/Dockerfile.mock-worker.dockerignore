@@ -1,0 +1,5 @@
+*
+!worker/*.py
+!scripts/local_chain_setup.py
+!docs/API_HANDOFF/mock_server/sample_mock_video.mp4
+!infra/compose/mock_worker.py

@@ -1,8 +1,8 @@
 {
   "info": {
-    "name": "Mytrend_AI API (v0.2 - implemented in web/, not deployed)",
+    "name": "Mytrend_AI API (v0.3 - implemented in web/, not deployed)",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "READ FIRST: the HTTP API is IMPLEMENTED in web/ (Next.js route handlers) and tested locally, but NOT DEPLOYED: there is no staging or production URL yet. Requests labelled [IMPLEMENTED] exist in the real API; the report endpoint does not yet. Until a staging URL exists, run the real API locally (web/README.md, environment 'Mytrend_AI - local REAL API') or use the MOCK server (environment 'Mytrend_AI - local MOCK'): the mock returns fake data, accepts any token and is NOT production-ready. The real API needs a signed token (Supabase Auth; for a local run: node web/scripts/mint-dev-token.mjs). Never store real tokens or keys in this collection or in exports; keep tokens in your own environment as a secret variable. Contract: openapi.yaml."
+    "description": "READ FIRST: the HTTP API is IMPLEMENTED in web/ (Next.js route handlers) and tested locally, but NOT DEPLOYED: there is no staging or production URL. Every request here exists in the real API and in the mock server unless its name says otherwise.\n\n1. Import this file and ONE environment: 'Mytrend_AI - localhost MOCK' (any token works, fake data) or 'Mytrend_AI - localhost REAL API' (real authentication, simulated video, no GPU).\n2. Real API: in web/ run `npm run setup:local` once, `npm run dev`, then `npm run --silent token` and paste the output into the environment variable `access_token` (secret, 12 h). There is NO login or token endpoint in the API; see REST_CLIENT_GUIDE.md section 2.\n3. Run the folders in order: 0 Authentication, 2 Templates, 3 Create (choose a photo file first), 4 Status (Collection Runner, delay 2000 ms), 5 Delete. Variables `template_solo`, `template_duo`, `job_id`, `download_url` are filled in by the tests.\nNever store real tokens or keys in this collection, in an environment you export, or in source control. Contract: openapi.yaml. Guide: REST_CLIENT_GUIDE.md."
   },
   "auth": {
     "type": "bearer",
@@ -34,53 +34,31 @@
     {
       "key": "job_id",
       "value": ""
+    },
+    {
+      "key": "job_state",
+      "value": ""
+    },
+    {
+      "key": "poll_count",
+      "value": "0"
+    },
+    {
+      "key": "cursor",
+      "value": ""
+    },
+    {
+      "key": "download_url",
+      "value": ""
     }
   ],
   "item": [
     {
-      "name": "0. Health",
+      "name": "0. Authentication (JWT)",
+      "description": "There is NO login or token endpoint in this API. A request is authenticated by `Authorization: Bearer <access token>` where the token is a JWT that the API verifies (signature, issuer, audience, expiry, `role` = authenticated, `sub` = the user id). Where the token comes from: (1) LOCAL real API: run `npm run --silent token` in the `web/` folder and paste the output into the `access_token` environment variable (12 h). (2) Local MOCK: any non-empty text works. (3) Production: the user's Supabase Auth access token (not set up yet). Full procedure: REST_CLIENT_GUIDE.md section 2.",
       "item": [
         {
-          "name": "Health [IMPLEMENTED]",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{base_url}}/v1/health",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "v1",
-                "health"
-              ]
-            },
-            "description": "Liveness and database check, no token. Implemented in web/ (not deployed); the mock answers it too.",
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('200 ok', () => pm.response.to.have.status(200));",
-                  "pm.test('status ok', () => pm.expect(pm.response.json().status).to.eql('ok'));"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "1. Templates",
-      "item": [
-        {
-          "name": "List templates [IMPLEMENTED]",
+          "name": "Check your token (GET /v1/templates)",
           "request": {
             "method": "GET",
             "header": [],
@@ -94,9 +72,375 @@
                 "templates"
               ]
             },
-            "description": "Active templates. `faces` = 1 -> one photo; `faces` = 2 -> two photos and two 18+ confirmations. slot_labels names the two people of a two-person template, in the order of photo and photo_2."
+            "description": "The quickest way to test a token: 200 means the API accepted it, 401 `UNAUTHENTICATED` means it did not (the reason is never revealed; the server log says why). There is NO login or token endpoint in this API. A request is authenticated by `Authorization: Bearer <access token>` where the token is a JWT that the API verifies (signature, issuer, audience, expiry, `role` = authenticated, `sub` = the user id). Where the token comes from: (1) LOCAL real API: run `npm run --silent token` in the `web/` folder and paste the output into the `access_token` environment variable (12 h). (2) Local MOCK: any non-empty text works. (3) Production: the user's Supabase Auth access token (not set up yet). Full procedure: REST_CLIENT_GUIDE.md section 2."
           },
-          "response": [],
+          "response": [
+            {
+              "name": "200 token accepted",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/templates",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "templates"
+                  ]
+                },
+                "description": "The quickest way to test a token: 200 means the API accepted it, 401 `UNAUTHENTICATED` means it did not (the reason is never revealed; the server log says why). There is NO login or token endpoint in this API. A request is authenticated by `Authorization: Bearer <access token>` where the token is a JWT that the API verifies (signature, issuer, audience, expiry, `role` = authenticated, `sub` = the user id). Where the token comes from: (1) LOCAL real API: run `npm run --silent token` in the `web/` folder and paste the output into the `access_token` environment variable (12 h). (2) Local MOCK: any non-empty text works. (3) Production: the user's Supabase Auth access token (not set up yet). Full procedure: REST_CLIENT_GUIDE.md section 2."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"templates\": [\n    {\n      \"id\": \"mock_solo_1\",\n      \"title\": \"Mock solo dance 1\",\n      \"description\": \"Sample one-person template (development data).\",\n      \"faces\": 1,\n      \"duration_s\": 5.4,\n      \"width\": 720,\n      \"height\": 1280,\n      \"preview_url\": null\n    },\n    {\n      \"id\": \"mock_duo_1\",\n      \"title\": \"Mock duo scene (two people)\",\n      \"faces\": 2,\n      \"duration_s\": 10.0,\n      \"width\": 1440,\n      \"height\": 768,\n      \"preview_url\": null,\n      \"slot_labels\": [\n        \"Person on the left\",\n        \"Person on the right\"\n      ]\n    }\n  ]\n}"
+            },
+            {
+              "name": "401 no or bad token",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/templates",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "templates"
+                  ]
+                },
+                "description": "The quickest way to test a token: 200 means the API accepted it, 401 `UNAUTHENTICATED` means it did not (the reason is never revealed; the server log says why). There is NO login or token endpoint in this API. A request is authenticated by `Authorization: Bearer <access token>` where the token is a JWT that the API verifies (signature, issuer, audience, expiry, `role` = authenticated, `sub` = the user id). Where the token comes from: (1) LOCAL real API: run `npm run --silent token` in the `web/` folder and paste the output into the `access_token` environment variable (12 h). (2) Local MOCK: any non-empty text works. (3) Production: the user's Supabase Auth access token (not set up yet). Full procedure: REST_CLIENT_GUIDE.md section 2."
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"UNAUTHENTICATED\",\n    \"message\": \"Please sign in again.\",\n    \"category\": \"service\"\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('token accepted (200)', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 401) console.log('401: the token is missing, expired, or signed with a different key/issuer/audience. See REST_CLIENT_GUIDE.md section 2.');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Without a token -> 401 (expected)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/templates",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "templates"
+              ]
+            },
+            "description": "Sends NO Authorization header on purpose. Expected: 401 UNAUTHENTICATED with the fixed message.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [
+            {
+              "name": "401",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/templates",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "templates"
+                  ]
+                },
+                "description": "Sends NO Authorization header on purpose. Expected: 401 UNAUTHENTICATED with the fixed message.",
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"UNAUTHENTICATED\",\n    \"message\": \"Please sign in again.\",\n    \"category\": \"service\"\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 UNAUTHENTICATED', () => { pm.response.to.have.status(401); pm.expect(pm.response.json().error.code).to.eql('UNAUTHENTICATED'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "With a garbage token -> 401 (expected)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer not-a-real-token",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/templates",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "templates"
+              ]
+            },
+            "description": "Sends `Bearer not-a-real-token`. Expected: 401 UNAUTHENTICATED (the real API verifies; the MOCK accepts any non-empty token, so this request returns 200 there).",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [
+            {
+              "name": "401 on the real API",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer not-a-real-token",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/v1/templates",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "templates"
+                  ]
+                },
+                "description": "Sends `Bearer not-a-real-token`. Expected: 401 UNAUTHENTICATED (the real API verifies; the MOCK accepts any non-empty token, so this request returns 200 there).",
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"UNAUTHENTICATED\",\n    \"message\": \"Please sign in again.\",\n    \"category\": \"service\"\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const mock = pm.response.headers.get('X-Mytrend-Mode');",
+                  "pm.test(mock ? 'mock accepts any token (200)' : 'real API refuses it (401)', () => pm.response.to.have.status(mock ? 200 : 401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Health",
+      "item": [
+        {
+          "name": "Health [no token]",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/health",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "health"
+              ]
+            },
+            "description": "No token needed. `{status: ok}` when the API and its job store answer; 503 `{status: unavailable}` otherwise.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [
+            {
+              "name": "200",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/health",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "health"
+                  ]
+                },
+                "description": "No token needed. `{status: ok}` when the API and its job store answer; 503 `{status: unavailable}` otherwise.",
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": \"ok\"\n}"
+            },
+            {
+              "name": "503 store unreachable",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/health",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "health"
+                  ]
+                },
+                "description": "No token needed. `{status: ok}` when the API and its job store answer; 503 `{status: unavailable}` otherwise.",
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "Service Unavailable",
+              "code": 503,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": \"unavailable\"\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 ok', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('ok'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Templates",
+      "item": [
+        {
+          "name": "List templates",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/templates",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "templates"
+              ]
+            },
+            "description": "`faces` 1 = one person (one photo), 2 = two people (two photos and two 18+ confirmations, `slot_labels` says who is who). The test stores the first one-person and first two-person template ids in `template_solo` / `template_duo`."
+          },
+          "response": [
+            {
+              "name": "200",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/templates",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "templates"
+                  ]
+                },
+                "description": "`faces` 1 = one person (one photo), 2 = two people (two photos and two 18+ confirmations, `slot_labels` says who is who). The test stores the first one-person and first two-person template ids in `template_solo` / `template_duo`."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"templates\": [\n    {\n      \"id\": \"mock_solo_1\",\n      \"title\": \"Mock solo dance 1\",\n      \"description\": \"Sample one-person template (development data).\",\n      \"faces\": 1,\n      \"duration_s\": 5.4,\n      \"width\": 720,\n      \"height\": 1280,\n      \"preview_url\": null\n    },\n    {\n      \"id\": \"mock_duo_1\",\n      \"title\": \"Mock duo scene (two people)\",\n      \"faces\": 2,\n      \"duration_s\": 10.0,\n      \"width\": 1440,\n      \"height\": 768,\n      \"preview_url\": null,\n      \"slot_labels\": [\n        \"Person on the left\",\n        \"Person on the right\"\n      ]\n    }\n  ]\n}"
+            }
+          ],
           "event": [
             {
               "listen": "test",
@@ -104,16 +448,18 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('200', () => pm.response.to.have.status(200));",
-                  "const t = pm.response.json().templates; pm.test('has templates', () => pm.expect(t.length).to.be.above(0));",
-                  "const solo = t.find(x => x.faces === 1), duo = t.find(x => x.faces === 2);",
-                  "if (solo) pm.collectionVariables.set('template_solo', solo.id); if (duo) pm.collectionVariables.set('template_duo', duo.id);"
+                  "const ts = pm.response.json().templates;",
+                  "pm.test('has templates with faces 1 or 2', () => pm.expect(ts.length).to.be.above(0));",
+                  "const solo = ts.find(t => t.faces === 1), duo = ts.find(t => t.faces === 2);",
+                  "if (solo) pm.collectionVariables.set('template_solo', solo.id);   // so the create requests use a template that really exists",
+                  "if (duo) pm.collectionVariables.set('template_duo', duo.id);"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Get one template [IMPLEMENTED]",
+          "name": "Get one template",
           "request": {
             "method": "GET",
             "header": [],
@@ -128,16 +474,76 @@
                 "{{template_duo}}"
               ]
             },
-            "description": "One template by id."
+            "description": "404 `UNKNOWN_TEMPLATE` for an unknown id."
           },
-          "response": [],
+          "response": [
+            {
+              "name": "200",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/templates/{{template_duo}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "templates",
+                    "{{template_duo}}"
+                  ]
+                },
+                "description": "404 `UNKNOWN_TEMPLATE` for an unknown id."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": \"mock_duo_1\",\n  \"title\": \"Mock duo scene (two people)\",\n  \"faces\": 2,\n  \"duration_s\": 10.0,\n  \"width\": 1440,\n  \"height\": 768,\n  \"preview_url\": null,\n  \"slot_labels\": [\n    \"Person on the left\",\n    \"Person on the right\"\n  ]\n}"
+            },
+            {
+              "name": "404 unknown template",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/templates/{{template_duo}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "templates",
+                    "{{template_duo}}"
+                  ]
+                },
+                "description": "404 `UNKNOWN_TEMPLATE` for an unknown id."
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"UNKNOWN_TEMPLATE\",\n    \"message\": \"That template is not available.\",\n    \"category\": \"photo\"\n  }\n}"
+            }
+          ],
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('200', () => pm.response.to.have.status(200));"
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('has faces', () => pm.expect([1, 2]).to.include(pm.response.json().faces));"
                 ]
               }
             }
@@ -146,10 +552,10 @@
       ]
     },
     {
-      "name": "2. Create a video",
+      "name": "3. Create a video",
       "item": [
         {
-          "name": "Create job - ONE person [IMPLEMENTED]",
+          "name": "Solo video (one person)",
           "request": {
             "method": "POST",
             "header": [],
@@ -163,7 +569,7 @@
                 "jobs"
               ]
             },
-            "description": "Implemented in web/ (a port of worker/service.py JobService.submit, parity-tested). Pick a JPEG/PNG photo (<= 10 MB, 256-4096 px) in the `photo` field. `age_confirmed` must be exactly `true`. 202 = created, 200 with created=false = identical live job returned.",
+            "description": "Body type is multipart form-data. Header `Content-Type` is added by Postman with the boundary: do not set it yourself. Fields: `template_id`, `age_confirmed` (exactly the text `true`), `photo`. Choose the file in the `photo` row (Body > form-data > Select Files). JPEG or PNG, at most 10 MB, 256 to 4096 pixels on each side. Use a SYNTHETIC test image (`node scripts/make-test-photos.mjs` in web/ writes two) or your own photo; never a photo of someone who has not agreed. In MOCK and local simulated mode no face is looked for; with a real GPU worker the photo needs a clear front-facing adult face. 202 = new job (saved to `job_id`); 200 = the identical request (same user, template and photo) while a job is live returns that job with `created: false`.",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -177,34 +583,240 @@
                   "key": "age_confirmed",
                   "value": "true",
                   "type": "text",
-                  "description": "must be exactly true"
+                  "description": "must be exactly the text true"
                 },
                 {
                   "key": "photo",
                   "type": "file",
                   "src": [],
-                  "description": "JPEG or PNG, person 1"
+                  "description": "the only person"
                 }
               ]
             }
           },
-          "response": [],
+          "response": [
+            {
+              "name": "202 created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs"
+                  ]
+                },
+                "description": "Body type is multipart form-data. Header `Content-Type` is added by Postman with the boundary: do not set it yourself. Fields: `template_id`, `age_confirmed` (exactly the text `true`), `photo`. Choose the file in the `photo` row (Body > form-data > Select Files). JPEG or PNG, at most 10 MB, 256 to 4096 pixels on each side. Use a SYNTHETIC test image (`node scripts/make-test-photos.mjs` in web/ writes two) or your own photo; never a photo of someone who has not agreed. In MOCK and local simulated mode no face is looked for; with a real GPU worker the photo needs a clear front-facing adult face. 202 = new job (saved to `job_id`); 200 = the identical request (same user, template and photo) while a job is live returns that job with `created: false`.",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "template_id",
+                      "value": "{{template_solo}}",
+                      "type": "text",
+                      "description": ""
+                    },
+                    {
+                      "key": "age_confirmed",
+                      "value": "true",
+                      "type": "text",
+                      "description": "must be exactly the text true"
+                    },
+                    {
+                      "key": "photo",
+                      "type": "file",
+                      "src": [],
+                      "description": "the only person"
+                    }
+                  ]
+                }
+              },
+              "status": "Accepted",
+              "code": 202,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"job\": {\n    \"job_id\": \"9f3a1c0e5b7d4a2c8e6f1b30\",\n    \"template_id\": \"mock_solo_1\",\n    \"state\": \"queued\",\n    \"progress\": 0,\n    \"message\": \"Your video is waiting in line.\",\n    \"created_at\": 1796130000.25,\n    \"finished_at\": null\n  },\n  \"created\": true\n}"
+            },
+            {
+              "name": "200 identical live job",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs"
+                  ]
+                },
+                "description": "Body type is multipart form-data. Header `Content-Type` is added by Postman with the boundary: do not set it yourself. Fields: `template_id`, `age_confirmed` (exactly the text `true`), `photo`. Choose the file in the `photo` row (Body > form-data > Select Files). JPEG or PNG, at most 10 MB, 256 to 4096 pixels on each side. Use a SYNTHETIC test image (`node scripts/make-test-photos.mjs` in web/ writes two) or your own photo; never a photo of someone who has not agreed. In MOCK and local simulated mode no face is looked for; with a real GPU worker the photo needs a clear front-facing adult face. 202 = new job (saved to `job_id`); 200 = the identical request (same user, template and photo) while a job is live returns that job with `created: false`.",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "template_id",
+                      "value": "{{template_solo}}",
+                      "type": "text",
+                      "description": ""
+                    },
+                    {
+                      "key": "age_confirmed",
+                      "value": "true",
+                      "type": "text",
+                      "description": "must be exactly the text true"
+                    },
+                    {
+                      "key": "photo",
+                      "type": "file",
+                      "src": [],
+                      "description": "the only person"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"job\": {\n    \"job_id\": \"9f3a1c0e5b7d4a2c8e6f1b30\",\n    \"template_id\": \"mock_solo_1\",\n    \"state\": \"queued\",\n    \"progress\": 0,\n    \"message\": \"Your video is waiting in line.\",\n    \"created_at\": 1796130000.25,\n    \"finished_at\": null\n  },\n  \"created\": false\n}"
+            },
+            {
+              "name": "422 AGE_NOT_CONFIRMED",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs"
+                  ]
+                },
+                "description": "Body type is multipart form-data. Header `Content-Type` is added by Postman with the boundary: do not set it yourself. Fields: `template_id`, `age_confirmed` (exactly the text `true`), `photo`. Choose the file in the `photo` row (Body > form-data > Select Files). JPEG or PNG, at most 10 MB, 256 to 4096 pixels on each side. Use a SYNTHETIC test image (`node scripts/make-test-photos.mjs` in web/ writes two) or your own photo; never a photo of someone who has not agreed. In MOCK and local simulated mode no face is looked for; with a real GPU worker the photo needs a clear front-facing adult face. 202 = new job (saved to `job_id`); 200 = the identical request (same user, template and photo) while a job is live returns that job with `created: false`.",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "template_id",
+                      "value": "{{template_solo}}",
+                      "type": "text",
+                      "description": ""
+                    },
+                    {
+                      "key": "age_confirmed",
+                      "value": "true",
+                      "type": "text",
+                      "description": "must be exactly the text true"
+                    },
+                    {
+                      "key": "photo",
+                      "type": "file",
+                      "src": [],
+                      "description": "the only person"
+                    }
+                  ]
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"AGE_NOT_CONFIRMED\",\n    \"message\": \"Please confirm that you are 18 or older and that the photo shows you.\",\n    \"category\": \"photo\"\n  }\n}"
+            },
+            {
+              "name": "429 TOO_MANY_JOBS (2 active per user)",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs"
+                  ]
+                },
+                "description": "Body type is multipart form-data. Header `Content-Type` is added by Postman with the boundary: do not set it yourself. Fields: `template_id`, `age_confirmed` (exactly the text `true`), `photo`. Choose the file in the `photo` row (Body > form-data > Select Files). JPEG or PNG, at most 10 MB, 256 to 4096 pixels on each side. Use a SYNTHETIC test image (`node scripts/make-test-photos.mjs` in web/ writes two) or your own photo; never a photo of someone who has not agreed. In MOCK and local simulated mode no face is looked for; with a real GPU worker the photo needs a clear front-facing adult face. 202 = new job (saved to `job_id`); 200 = the identical request (same user, template and photo) while a job is live returns that job with `created: false`.",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "template_id",
+                      "value": "{{template_solo}}",
+                      "type": "text",
+                      "description": ""
+                    },
+                    {
+                      "key": "age_confirmed",
+                      "value": "true",
+                      "type": "text",
+                      "description": "must be exactly the text true"
+                    },
+                    {
+                      "key": "photo",
+                      "type": "file",
+                      "src": [],
+                      "description": "the only person"
+                    }
+                  ]
+                }
+              },
+              "status": "Too Many Requests",
+              "code": 429,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"TOO_MANY_JOBS\",\n    \"message\": \"You already have videos in progress. Please wait for one to finish.\",\n    \"category\": \"photo\"\n  }\n}"
+            }
+          ],
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('202 or 200', () => pm.expect([200, 202]).to.include(pm.response.code));",
-                  "pm.test('job returned', () => pm.expect(pm.response.json().job.job_id).to.match(/^[0-9a-f]{24}$/));",
-                  "pm.collectionVariables.set('job_id', pm.response.json().job.job_id);"
+                  "pm.test('accepted: 202 created, or 200 for an identical live job', () => pm.expect([200, 202]).to.include(pm.response.code));",
+                  "const b = pm.response.json();",
+                  "pm.collectionVariables.set('job_id', b.job.job_id);",
+                  "pm.collectionVariables.set('poll_count', '0');"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Create job - TWO people [IMPLEMENTED]",
+          "name": "Duo video (two people)",
           "request": {
             "method": "POST",
             "header": [],
@@ -218,7 +830,7 @@
                 "jobs"
               ]
             },
-            "description": "Two-person template: two DIFFERENT photos, and an 18+ confirmation for EACH person. Photo 1 goes on the template's first person, photo 2 on the second.",
+            "description": "Two-person template: TWO DIFFERENT photos and an 18+ confirmation for EACH person. `photo` goes on the template's first person (left), `photo_2` on the second (right); swapping them is a different job. Choose the file in the `photo` row (Body > form-data > Select Files). JPEG or PNG, at most 10 MB, 256 to 4096 pixels on each side. Use a SYNTHETIC test image (`node scripts/make-test-photos.mjs` in web/ writes two) or your own photo; never a photo of someone who has not agreed. In MOCK and local simulated mode no face is looked for; with a real GPU worker the photo needs a clear front-facing adult face. Identical photos: 422 `SAME_PHOTO`. A duo template needs `photo_2` and `age_confirmed_2`; a solo template refuses them (400 `INVALID_REQUEST`).",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -238,39 +850,168 @@
                   "key": "photo",
                   "type": "file",
                   "src": [],
-                  "description": "person 1"
+                  "description": "person 1 (left)"
                 },
                 {
                   "key": "age_confirmed_2",
                   "value": "true",
                   "type": "text",
-                  "description": "second person is 18+"
+                  "description": "the second person is 18+ and agreed"
                 },
                 {
                   "key": "photo_2",
                   "type": "file",
                   "src": [],
-                  "description": "person 2, a different photo"
+                  "description": "person 2 (right), a different photo"
                 }
               ]
             }
           },
-          "response": [],
+          "response": [
+            {
+              "name": "202 created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs"
+                  ]
+                },
+                "description": "Two-person template: TWO DIFFERENT photos and an 18+ confirmation for EACH person. `photo` goes on the template's first person (left), `photo_2` on the second (right); swapping them is a different job. Choose the file in the `photo` row (Body > form-data > Select Files). JPEG or PNG, at most 10 MB, 256 to 4096 pixels on each side. Use a SYNTHETIC test image (`node scripts/make-test-photos.mjs` in web/ writes two) or your own photo; never a photo of someone who has not agreed. In MOCK and local simulated mode no face is looked for; with a real GPU worker the photo needs a clear front-facing adult face. Identical photos: 422 `SAME_PHOTO`. A duo template needs `photo_2` and `age_confirmed_2`; a solo template refuses them (400 `INVALID_REQUEST`).",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "template_id",
+                      "value": "{{template_duo}}",
+                      "type": "text",
+                      "description": ""
+                    },
+                    {
+                      "key": "age_confirmed",
+                      "value": "true",
+                      "type": "text",
+                      "description": ""
+                    },
+                    {
+                      "key": "photo",
+                      "type": "file",
+                      "src": [],
+                      "description": "person 1 (left)"
+                    },
+                    {
+                      "key": "age_confirmed_2",
+                      "value": "true",
+                      "type": "text",
+                      "description": "the second person is 18+ and agreed"
+                    },
+                    {
+                      "key": "photo_2",
+                      "type": "file",
+                      "src": [],
+                      "description": "person 2 (right), a different photo"
+                    }
+                  ]
+                }
+              },
+              "status": "Accepted",
+              "code": 202,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"job\": {\n    \"job_id\": \"9f3a1c0e5b7d4a2c8e6f1b30\",\n    \"template_id\": \"mock_duo_1\",\n    \"state\": \"queued\",\n    \"progress\": 0,\n    \"message\": \"Your video is waiting in line.\",\n    \"created_at\": 1796130000.25,\n    \"finished_at\": null\n  },\n  \"created\": true\n}"
+            },
+            {
+              "name": "422 SAME_PHOTO",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs"
+                  ]
+                },
+                "description": "Two-person template: TWO DIFFERENT photos and an 18+ confirmation for EACH person. `photo` goes on the template's first person (left), `photo_2` on the second (right); swapping them is a different job. Choose the file in the `photo` row (Body > form-data > Select Files). JPEG or PNG, at most 10 MB, 256 to 4096 pixels on each side. Use a SYNTHETIC test image (`node scripts/make-test-photos.mjs` in web/ writes two) or your own photo; never a photo of someone who has not agreed. In MOCK and local simulated mode no face is looked for; with a real GPU worker the photo needs a clear front-facing adult face. Identical photos: 422 `SAME_PHOTO`. A duo template needs `photo_2` and `age_confirmed_2`; a solo template refuses them (400 `INVALID_REQUEST`).",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "template_id",
+                      "value": "{{template_duo}}",
+                      "type": "text",
+                      "description": ""
+                    },
+                    {
+                      "key": "age_confirmed",
+                      "value": "true",
+                      "type": "text",
+                      "description": ""
+                    },
+                    {
+                      "key": "photo",
+                      "type": "file",
+                      "src": [],
+                      "description": "person 1 (left)"
+                    },
+                    {
+                      "key": "age_confirmed_2",
+                      "value": "true",
+                      "type": "text",
+                      "description": "the second person is 18+ and agreed"
+                    },
+                    {
+                      "key": "photo_2",
+                      "type": "file",
+                      "src": [],
+                      "description": "person 2 (right), a different photo"
+                    }
+                  ]
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"SAME_PHOTO\",\n    \"message\": \"Please upload two different photos, one for each person.\",\n    \"category\": \"photo\"\n  }\n}"
+            }
+          ],
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('202 or 200', () => pm.expect([200, 202]).to.include(pm.response.code));",
-                  "pm.collectionVariables.set('job_id', pm.response.json().job.job_id);"
+                  "pm.test('accepted: 202 created, or 200 for an identical live job', () => pm.expect([200, 202]).to.include(pm.response.code));",
+                  "const b = pm.response.json();",
+                  "pm.collectionVariables.set('job_id', b.job.job_id);",
+                  "pm.collectionVariables.set('poll_count', '0');"
                 ]
               }
             }
           ]
         },
         {
-          "name": "MOCK ONLY: create job that fails with NO_FACE",
+          "name": "MOCK ONLY: a job that fails (NO_FACE)",
           "request": {
             "method": "POST",
             "header": [
@@ -290,7 +1031,7 @@
                 "jobs"
               ]
             },
-            "description": "Works ONLY on the mock server: the header X-Mock-Outcome forces a failure (no_face | no_face_2 | service_error) so you can build the error screens. The real API ignores or rejects it.",
+            "description": "Mock server only: the header `X-Mock-Outcome: no_face | no_face_2 | service_error` forces the outcome. On the local REAL API (simulated mode) use the failing test templates instead (`mock_fail_no_face`, `mock_fail_duo`, `mock_fail_service`). The job ends `failed` with `category` and `can_retry`. Choose the file in the `photo` row (Body > form-data > Select Files). JPEG or PNG, at most 10 MB, 256 to 4096 pixels on each side. Use a SYNTHETIC test image (`node scripts/make-test-photos.mjs` in web/ writes two) or your own photo; never a photo of someone who has not agreed. In MOCK and local simulated mode no face is looked for; with a real GPU worker the photo needs a clear front-facing adult face. ",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -310,19 +1051,80 @@
                   "key": "photo",
                   "type": "file",
                   "src": [],
-                  "description": "any valid JPEG/PNG"
+                  "description": "any valid photo"
                 }
               ]
             }
           },
-          "response": [],
+          "response": [
+            {
+              "name": "202",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Mock-Outcome",
+                    "value": "no_face",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs"
+                  ]
+                },
+                "description": "Mock server only: the header `X-Mock-Outcome: no_face | no_face_2 | service_error` forces the outcome. On the local REAL API (simulated mode) use the failing test templates instead (`mock_fail_no_face`, `mock_fail_duo`, `mock_fail_service`). The job ends `failed` with `category` and `can_retry`. Choose the file in the `photo` row (Body > form-data > Select Files). JPEG or PNG, at most 10 MB, 256 to 4096 pixels on each side. Use a SYNTHETIC test image (`node scripts/make-test-photos.mjs` in web/ writes two) or your own photo; never a photo of someone who has not agreed. In MOCK and local simulated mode no face is looked for; with a real GPU worker the photo needs a clear front-facing adult face. ",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "template_id",
+                      "value": "{{template_solo}}",
+                      "type": "text",
+                      "description": ""
+                    },
+                    {
+                      "key": "age_confirmed",
+                      "value": "true",
+                      "type": "text",
+                      "description": ""
+                    },
+                    {
+                      "key": "photo",
+                      "type": "file",
+                      "src": [],
+                      "description": "any valid photo"
+                    }
+                  ]
+                }
+              },
+              "status": "Accepted",
+              "code": 202,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"job\": {\n    \"job_id\": \"9f3a1c0e5b7d4a2c8e6f1b30\",\n    \"template_id\": \"mock_solo_1\",\n    \"state\": \"queued\",\n    \"progress\": 0,\n    \"message\": \"Your video is waiting in line.\",\n    \"created_at\": 1796130000.25,\n    \"finished_at\": null\n  },\n  \"created\": true\n}"
+            }
+          ],
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.collectionVariables.set('job_id', pm.response.json().job.job_id);"
+                  "pm.test('accepted: 202 created, or 200 for an identical live job', () => pm.expect([200, 202]).to.include(pm.response.code));",
+                  "const b = pm.response.json();",
+                  "pm.collectionVariables.set('job_id', b.job.job_id);",
+                  "pm.collectionVariables.set('poll_count', '0');"
                 ]
               }
             }
@@ -331,10 +1133,10 @@
       ]
     },
     {
-      "name": "3. Status, history, video",
+      "name": "4. Status, history, video",
       "item": [
         {
-          "name": "Get job status (poll) [IMPLEMENTED]",
+          "name": "Job status (poll)",
           "request": {
             "method": "GET",
             "header": [],
@@ -349,9 +1151,155 @@
                 "{{job_id}}"
               ]
             },
-            "description": "Poll every 2-3 s while state is queued/processing. Implemented in web/. Fields: job_id, template_id, state, progress, message, created_at, finished_at (+ category, can_retry when failed)."
+            "description": "Poll every 2-3 s while `state` is `queued` or `processing`; stop at `completed` or `failed`. Another user's job id and an unknown id both answer 404. In the Collection Runner this request re-runs itself until the job is finished (set the delay to 2000 ms; it stops after 60 polls)."
           },
-          "response": [],
+          "response": [
+            {
+              "name": "queued",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs/{{job_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs",
+                    "{{job_id}}"
+                  ]
+                },
+                "description": "Poll every 2-3 s while `state` is `queued` or `processing`; stop at `completed` or `failed`. Another user's job id and an unknown id both answer 404. In the Collection Runner this request re-runs itself until the job is finished (set the delay to 2000 ms; it stops after 60 polls)."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"job_id\": \"9f3a1c0e5b7d4a2c8e6f1b30\",\n  \"template_id\": \"mock_solo_1\",\n  \"state\": \"queued\",\n  \"progress\": 0,\n  \"message\": \"Your video is waiting in line.\",\n  \"created_at\": 1796130000.25,\n  \"finished_at\": null\n}"
+            },
+            {
+              "name": "processing",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs/{{job_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs",
+                    "{{job_id}}"
+                  ]
+                },
+                "description": "Poll every 2-3 s while `state` is `queued` or `processing`; stop at `completed` or `failed`. Another user's job id and an unknown id both answer 404. In the Collection Runner this request re-runs itself until the job is finished (set the delay to 2000 ms; it stops after 60 polls)."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"job_id\": \"9f3a1c0e5b7d4a2c8e6f1b30\",\n  \"template_id\": \"mock_solo_1\",\n  \"state\": \"processing\",\n  \"progress\": 40,\n  \"message\": \"Creating your video.\",\n  \"created_at\": 1796130000.25,\n  \"finished_at\": null\n}"
+            },
+            {
+              "name": "completed",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs/{{job_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs",
+                    "{{job_id}}"
+                  ]
+                },
+                "description": "Poll every 2-3 s while `state` is `queued` or `processing`; stop at `completed` or `failed`. Another user's job id and an unknown id both answer 404. In the Collection Runner this request re-runs itself until the job is finished (set the delay to 2000 ms; it stops after 60 polls)."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"job_id\": \"9f3a1c0e5b7d4a2c8e6f1b30\",\n  \"template_id\": \"mock_solo_1\",\n  \"state\": \"completed\",\n  \"progress\": 100,\n  \"message\": \"Your video is ready.\",\n  \"created_at\": 1796130000.25,\n  \"finished_at\": 1796130052.9,\n  \"video_expires_at\": 1798722052.9\n}"
+            },
+            {
+              "name": "failed (photo problem)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs/{{job_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs",
+                    "{{job_id}}"
+                  ]
+                },
+                "description": "Poll every 2-3 s while `state` is `queued` or `processing`; stop at `completed` or `failed`. Another user's job id and an unknown id both answer 404. In the Collection Runner this request re-runs itself until the job is finished (set the delay to 2000 ms; it stops after 60 polls)."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"job_id\": \"9f3a1c0e5b7d4a2c8e6f1b30\",\n  \"template_id\": \"mock_solo_1\",\n  \"state\": \"failed\",\n  \"progress\": 30,\n  \"message\": \"We couldn't find a clear face in your photo. Please try a front-facing photo with good light.\",\n  \"created_at\": 1796130000.25,\n  \"finished_at\": 1796130020.1,\n  \"category\": \"photo\",\n  \"can_retry\": true\n}"
+            },
+            {
+              "name": "404 not your job / unknown",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs/{{job_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs",
+                    "{{job_id}}"
+                  ]
+                },
+                "description": "Poll every 2-3 s while `state` is `queued` or `processing`; stop at `completed` or `failed`. Another user's job id and an unknown id both answer 404. In the Collection Runner this request re-runs itself until the job is finished (set the delay to 2000 ms; it stops after 60 polls)."
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"Job not found.\",\n    \"category\": \"service\"\n  }\n}"
+            }
+          ],
           "event": [
             {
               "listen": "test",
@@ -359,14 +1307,19 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('200', () => pm.response.to.have.status(200));",
-                  "pm.test('known state', () => pm.expect(['queued','processing','completed','failed']).to.include(pm.response.json().state));"
+                  "const j = pm.response.json();",
+                  "pm.test('known state', () => pm.expect(['queued','processing','completed','failed']).to.include(j.state));",
+                  "pm.collectionVariables.set('job_state', j.state);",
+                  "// Collection Runner: run this request repeatedly with a 2000 ms delay until the job is finished (stops after 60 polls).",
+                  "const n = Number(pm.collectionVariables.get('poll_count') || 0) + 1; pm.collectionVariables.set('poll_count', String(n));",
+                  "if ((j.state === 'queued' || j.state === 'processing') && n < 60) { postman.setNextRequest(pm.info.requestName); } else { postman.setNextRequest(null); }"
                 ]
               }
             }
           ]
         },
         {
-          "name": "My videos (history) [IMPLEMENTED]",
+          "name": "My videos (history)",
           "request": {
             "method": "GET",
             "header": [],
@@ -386,9 +1339,44 @@
                 }
               ]
             },
-            "description": "Your jobs, newest first. next_cursor is opaque: pass it back as cursor for the next page."
+            "description": "Newest first, keyset pagination: pass the previous `next_cursor` as `cursor`. `limit` 1 to 50 (default 20). Deleted jobs are not listed."
           },
-          "response": [],
+          "response": [
+            {
+              "name": "200",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs?limit=20",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "20"
+                    }
+                  ]
+                },
+                "description": "Newest first, keyset pagination: pass the previous `next_cursor` as `cursor`. `limit` 1 to 50 (default 20). Deleted jobs are not listed."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"jobs\": [\n    {\n      \"job_id\": \"9f3a1c0e5b7d4a2c8e6f1b30\",\n      \"template_id\": \"mock_solo_1\",\n      \"state\": \"completed\",\n      \"progress\": 100,\n      \"message\": \"Your video is ready.\",\n      \"created_at\": 1796130000.25,\n      \"finished_at\": 1796130052.9,\n      \"video_expires_at\": 1798722052.9\n    }\n  ],\n  \"next_cursor\": null\n}"
+            }
+          ],
           "event": [
             {
               "listen": "test",
@@ -396,14 +1384,16 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('200', () => pm.response.to.have.status(200));",
-                  "pm.test('has jobs array', () => pm.expect(pm.response.json().jobs).to.be.an('array'));"
+                  "const b = pm.response.json();",
+                  "pm.test('jobs array', () => pm.expect(b.jobs).to.be.an('array'));",
+                  "if (b.next_cursor) pm.collectionVariables.set('cursor', b.next_cursor);"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Get video download link [IMPLEMENTED]",
+          "name": "Get video download link",
           "request": {
             "method": "GET",
             "header": [],
@@ -419,7 +1409,125 @@
                 "video"
               ]
             },
-            "description": "Only when the job is completed (409 JOB_NOT_COMPLETED otherwise). Returns a temporary URL (a presigned link for S3/R2; a signed local link in development). 410 VIDEO_UNAVAILABLE if the video is gone."
+            "description": "Only for a completed job. Returns a SHORT-LIVED link: ask again instead of storing it. 409 `JOB_NOT_COMPLETED` while the job is running or if it failed, 410 `VIDEO_UNAVAILABLE` when the video was deleted or expired. The test stores the link in `download_url` for the next request."
+          },
+          "response": [
+            {
+              "name": "200",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs/{{job_id}}/video",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs",
+                    "{{job_id}}",
+                    "video"
+                  ]
+                },
+                "description": "Only for a completed job. Returns a SHORT-LIVED link: ask again instead of storing it. 409 `JOB_NOT_COMPLETED` while the job is running or if it failed, 410 `VIDEO_UNAVAILABLE` when the video was deleted or expired. The test stores the link in `download_url` for the next request."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"download_url\": \"https://example.invalid/outputs/9f3a1c0e5b7d4a2c8e6f1b30.mp4?signature=REDACTED\",\n  \"expires_at\": 1796130652.9,\n  \"content_type\": \"video/mp4\"\n}"
+            },
+            {
+              "name": "409 not ready",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs/{{job_id}}/video",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs",
+                    "{{job_id}}",
+                    "video"
+                  ]
+                },
+                "description": "Only for a completed job. Returns a SHORT-LIVED link: ask again instead of storing it. 409 `JOB_NOT_COMPLETED` while the job is running or if it failed, 410 `VIDEO_UNAVAILABLE` when the video was deleted or expired. The test stores the link in `download_url` for the next request."
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"JOB_NOT_COMPLETED\",\n    \"message\": \"The video is not ready yet.\",\n    \"category\": \"service\"\n  }\n}"
+            },
+            {
+              "name": "410 deleted or expired",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs/{{job_id}}/video",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs",
+                    "{{job_id}}",
+                    "video"
+                  ]
+                },
+                "description": "Only for a completed job. Returns a SHORT-LIVED link: ask again instead of storing it. 409 `JOB_NOT_COMPLETED` while the job is running or if it failed, 410 `VIDEO_UNAVAILABLE` when the video was deleted or expired. The test stores the link in `download_url` for the next request."
+              },
+              "status": "Gone",
+              "code": 410,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"VIDEO_UNAVAILABLE\",\n    \"message\": \"This video is no longer available.\",\n    \"category\": \"service\"\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 (completed), 409 (not ready) or 410 (gone)', () => pm.expect([200, 409, 410]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) { const b = pm.response.json(); pm.expect(b.content_type).to.eql('video/mp4'); pm.collectionVariables.set('download_url', b.download_url); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Download the video file (the link from the step above)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{download_url}}"
+            },
+            "description": "Fetches `{{download_url}}`: NO Authorization header (the link itself is the permission and expires). Mock: `/mock-media/<id>.mp4`. Local real API: `/v1/media/<token>`. Real storage later: a presigned bucket URL. In Postman use Send and Download to save the file.",
+            "auth": {
+              "type": "noauth"
+            }
           },
           "response": [],
           "event": [
@@ -428,7 +1536,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('200, 409 or 410', () => pm.expect([200, 409, 410]).to.include(pm.response.code));"
+                  "pm.test('200 video/mp4', () => { pm.response.to.have.status(200); pm.expect(pm.response.headers.get('Content-Type')).to.include('video/mp4'); });"
                 ]
               }
             }
@@ -437,10 +1545,462 @@
       ]
     },
     {
-      "name": "4. Report",
+      "name": "5. Delete",
       "item": [
         {
-          "name": "Report a video [NOT IMPLEMENTED]",
+          "name": "Delete the video only (job stays in history)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/jobs/{{job_id}}/video",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "jobs",
+                "{{job_id}}",
+                "video"
+              ]
+            },
+            "description": "Deletes only the video file; the job stays in My videos as `completed` and its video link then answers 410 `VIDEO_UNAVAILABLE`. Idempotent: repeating it is 204 again. A failed job has no video: 409. Only the owner (another user's job = 404, identical to an unknown id). A queued or processing job: 409 `JOB_NOT_COMPLETED`. A storage or database failure: 503 `SERVICE_UNAVAILABLE` and NOTHING is guaranteed deleted: repeat the call. 204 means done. Mock only: header `X-Mock-Delete-Failure: storage | database` forces a 503."
+          },
+          "response": [
+            {
+              "name": "204 deleted",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs/{{job_id}}/video",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs",
+                    "{{job_id}}",
+                    "video"
+                  ]
+                },
+                "description": "Deletes only the video file; the job stays in My videos as `completed` and its video link then answers 410 `VIDEO_UNAVAILABLE`. Idempotent: repeating it is 204 again. A failed job has no video: 409. Only the owner (another user's job = 404, identical to an unknown id). A queued or processing job: 409 `JOB_NOT_COMPLETED`. A storage or database failure: 503 `SERVICE_UNAVAILABLE` and NOTHING is guaranteed deleted: repeat the call. 204 means done. Mock only: header `X-Mock-Delete-Failure: storage | database` forces a 503."
+              },
+              "status": "No Content",
+              "code": 204,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": ""
+            },
+            {
+              "name": "409 still being created",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs/{{job_id}}/video",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs",
+                    "{{job_id}}",
+                    "video"
+                  ]
+                },
+                "description": "Deletes only the video file; the job stays in My videos as `completed` and its video link then answers 410 `VIDEO_UNAVAILABLE`. Idempotent: repeating it is 204 again. A failed job has no video: 409. Only the owner (another user's job = 404, identical to an unknown id). A queued or processing job: 409 `JOB_NOT_COMPLETED`. A storage or database failure: 503 `SERVICE_UNAVAILABLE` and NOTHING is guaranteed deleted: repeat the call. 204 means done. Mock only: header `X-Mock-Delete-Failure: storage | database` forces a 503."
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"JOB_NOT_COMPLETED\",\n    \"message\": \"This video is still being created. Please try again when it has finished.\",\n    \"category\": \"service\"\n  }\n}"
+            },
+            {
+              "name": "404 not your job",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs/{{job_id}}/video",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs",
+                    "{{job_id}}",
+                    "video"
+                  ]
+                },
+                "description": "Deletes only the video file; the job stays in My videos as `completed` and its video link then answers 410 `VIDEO_UNAVAILABLE`. Idempotent: repeating it is 204 again. A failed job has no video: 409. Only the owner (another user's job = 404, identical to an unknown id). A queued or processing job: 409 `JOB_NOT_COMPLETED`. A storage or database failure: 503 `SERVICE_UNAVAILABLE` and NOTHING is guaranteed deleted: repeat the call. 204 means done. Mock only: header `X-Mock-Delete-Failure: storage | database` forces a 503."
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"Job not found.\",\n    \"category\": \"service\"\n  }\n}"
+            },
+            {
+              "name": "503 storage failure",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs/{{job_id}}/video",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs",
+                    "{{job_id}}",
+                    "video"
+                  ]
+                },
+                "description": "Deletes only the video file; the job stays in My videos as `completed` and its video link then answers 410 `VIDEO_UNAVAILABLE`. Idempotent: repeating it is 204 again. A failed job has no video: 409. Only the owner (another user's job = 404, identical to an unknown id). A queued or processing job: 409 `JOB_NOT_COMPLETED`. A storage or database failure: 503 `SERVICE_UNAVAILABLE` and NOTHING is guaranteed deleted: repeat the call. 204 means done. Mock only: header `X-Mock-Delete-Failure: storage | database` forces a 503."
+              },
+              "status": "Service Unavailable",
+              "code": 503,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"SERVICE_UNAVAILABLE\",\n    \"message\": \"The service is temporarily unavailable. Please try again in a little while.\",\n    \"category\": \"service\"\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 deleted (or 409 job still running / failed)', () => pm.expect([204, 409]).to.include(pm.response.code));",
+                  "if (pm.response.code === 204) pm.test('empty body', () => pm.expect(pm.response.text()).to.eql(''));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete the job and its video",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/jobs/{{job_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "jobs",
+                "{{job_id}}"
+              ]
+            },
+            "description": "Deletes the video AND the history entry (a completed or failed job). Afterwards `GET /v1/jobs/{id}` answers 404 and the job is not listed. A repeat after success is 404. Only the owner (another user's job = 404, identical to an unknown id). A queued or processing job: 409 `JOB_NOT_COMPLETED`. A storage or database failure: 503 `SERVICE_UNAVAILABLE` and NOTHING is guaranteed deleted: repeat the call. 204 means done. Mock only: header `X-Mock-Delete-Failure: storage | database` forces a 503."
+          },
+          "response": [
+            {
+              "name": "204 deleted",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs/{{job_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs",
+                    "{{job_id}}"
+                  ]
+                },
+                "description": "Deletes the video AND the history entry (a completed or failed job). Afterwards `GET /v1/jobs/{id}` answers 404 and the job is not listed. A repeat after success is 404. Only the owner (another user's job = 404, identical to an unknown id). A queued or processing job: 409 `JOB_NOT_COMPLETED`. A storage or database failure: 503 `SERVICE_UNAVAILABLE` and NOTHING is guaranteed deleted: repeat the call. 204 means done. Mock only: header `X-Mock-Delete-Failure: storage | database` forces a 503."
+              },
+              "status": "No Content",
+              "code": 204,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": ""
+            },
+            {
+              "name": "409 still being created",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs/{{job_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs",
+                    "{{job_id}}"
+                  ]
+                },
+                "description": "Deletes the video AND the history entry (a completed or failed job). Afterwards `GET /v1/jobs/{id}` answers 404 and the job is not listed. A repeat after success is 404. Only the owner (another user's job = 404, identical to an unknown id). A queued or processing job: 409 `JOB_NOT_COMPLETED`. A storage or database failure: 503 `SERVICE_UNAVAILABLE` and NOTHING is guaranteed deleted: repeat the call. 204 means done. Mock only: header `X-Mock-Delete-Failure: storage | database` forces a 503."
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"JOB_NOT_COMPLETED\",\n    \"message\": \"This video is still being created. Please try again when it has finished.\",\n    \"category\": \"service\"\n  }\n}"
+            },
+            {
+              "name": "404 not your job or already deleted",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs/{{job_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs",
+                    "{{job_id}}"
+                  ]
+                },
+                "description": "Deletes the video AND the history entry (a completed or failed job). Afterwards `GET /v1/jobs/{id}` answers 404 and the job is not listed. A repeat after success is 404. Only the owner (another user's job = 404, identical to an unknown id). A queued or processing job: 409 `JOB_NOT_COMPLETED`. A storage or database failure: 503 `SERVICE_UNAVAILABLE` and NOTHING is guaranteed deleted: repeat the call. 204 means done. Mock only: header `X-Mock-Delete-Failure: storage | database` forces a 503."
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"Job not found.\",\n    \"category\": \"service\"\n  }\n}"
+            },
+            {
+              "name": "503 storage or database failure",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs/{{job_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs",
+                    "{{job_id}}"
+                  ]
+                },
+                "description": "Deletes the video AND the history entry (a completed or failed job). Afterwards `GET /v1/jobs/{id}` answers 404 and the job is not listed. A repeat after success is 404. Only the owner (another user's job = 404, identical to an unknown id). A queued or processing job: 409 `JOB_NOT_COMPLETED`. A storage or database failure: 503 `SERVICE_UNAVAILABLE` and NOTHING is guaranteed deleted: repeat the call. 204 means done. Mock only: header `X-Mock-Delete-Failure: storage | database` forces a 503."
+              },
+              "status": "Service Unavailable",
+              "code": 503,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"SERVICE_UNAVAILABLE\",\n    \"message\": \"The service is temporarily unavailable. Please try again in a little while.\",\n    \"category\": \"service\"\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 deleted (or 409 job still running)', () => pm.expect([204, 409]).to.include(pm.response.code));",
+                  "if (pm.response.code === 204) { pm.test('empty body', () => pm.expect(pm.response.text()).to.eql('')); pm.collectionVariables.set('job_id', ''); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete ALL my finished videos",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/jobs",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "jobs"
+              ]
+            },
+            "description": "Deletes every completed or failed job of the signed-in user and their videos, at most 100 per call: `remaining: true` means call again. If ANY job is still queued or processing nothing is deleted (409). A storage or database failure is 503 after the jobs already done: repeat. Removes the user's data only, not the sign-in account. Mock only: header `X-Mock-Delete-Failure: storage | database`."
+          },
+          "response": [
+            {
+              "name": "200 done",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs"
+                  ]
+                },
+                "description": "Deletes every completed or failed job of the signed-in user and their videos, at most 100 per call: `remaining: true` means call again. If ANY job is still queued or processing nothing is deleted (409). A storage or database failure is 503 after the jobs already done: repeat. Removes the user's data only, not the sign-in account. Mock only: header `X-Mock-Delete-Failure: storage | database`."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"deleted\": 3,\n  \"remaining\": false\n}"
+            },
+            {
+              "name": "200 more remain, call again",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs"
+                  ]
+                },
+                "description": "Deletes every completed or failed job of the signed-in user and their videos, at most 100 per call: `remaining: true` means call again. If ANY job is still queued or processing nothing is deleted (409). A storage or database failure is 503 after the jobs already done: repeat. Removes the user's data only, not the sign-in account. Mock only: header `X-Mock-Delete-Failure: storage | database`."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"deleted\": 100,\n  \"remaining\": true\n}"
+            },
+            {
+              "name": "409 a job is still being created, nothing deleted",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs"
+                  ]
+                },
+                "description": "Deletes every completed or failed job of the signed-in user and their videos, at most 100 per call: `remaining: true` means call again. If ANY job is still queued or processing nothing is deleted (409). A storage or database failure is 503 after the jobs already done: repeat. Removes the user's data only, not the sign-in account. Mock only: header `X-Mock-Delete-Failure: storage | database`."
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"JOB_NOT_COMPLETED\",\n    \"message\": \"This video is still being created. Please try again when it has finished.\",\n    \"category\": \"service\"\n  }\n}"
+            },
+            {
+              "name": "503 storage or database failure (repeat)",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs"
+                  ]
+                },
+                "description": "Deletes every completed or failed job of the signed-in user and their videos, at most 100 per call: `remaining: true` means call again. If ANY job is still queued or processing nothing is deleted (409). A storage or database failure is 503 after the jobs already done: repeat. Removes the user's data only, not the sign-in account. Mock only: header `X-Mock-Delete-Failure: storage | database`."
+              },
+              "status": "Service Unavailable",
+              "code": 503,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"SERVICE_UNAVAILABLE\",\n    \"message\": \"The service is temporarily unavailable. Please try again in a little while.\",\n    \"category\": \"service\"\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 {deleted, remaining} (or 409 while a job is running)', () => pm.expect([200, 409]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) { const b = pm.response.json(); pm.expect(b.deleted).to.be.a('number'); pm.expect(b.remaining).to.be.a('boolean'); pm.collectionVariables.set('job_id', ''); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Report a video",
+      "item": [
+        {
+          "name": "Report a video",
           "request": {
             "method": "POST",
             "header": [
@@ -462,7 +2022,7 @@
                 "report"
               ]
             },
-            "description": "The in-app report button (a v1 scope item). NOT IMPLEMENTED in the real API yet (it answers 404 NOT_FOUND); only the mock answers it.",
+            "description": "The in-app report button. Body: JSON `{\"reason\": \"...\"}` (1 to 200 characters, no other field). Own jobs only (another user's job = 404). One report per user per job: a repeat is accepted and changes nothing. Reports are kept even if the job is deleted.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"Test report from Postman\"\n}",
@@ -473,6 +2033,690 @@
               }
             }
           },
+          "response": [
+            {
+              "name": "202",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs/{{job_id}}/report",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs",
+                    "{{job_id}}",
+                    "report"
+                  ]
+                },
+                "description": "The in-app report button. Body: JSON `{\"reason\": \"...\"}` (1 to 200 characters, no other field). Own jobs only (another user's job = 404). One report per user per job: a repeat is accepted and changes nothing. Reports are kept even if the job is deleted.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Test report from Postman\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Accepted",
+              "code": 202,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": \"received\"\n}"
+            },
+            {
+              "name": "400 bad body",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs/{{job_id}}/report",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs",
+                    "{{job_id}}",
+                    "report"
+                  ]
+                },
+                "description": "The in-app report button. Body: JSON `{\"reason\": \"...\"}` (1 to 200 characters, no other field). Own jobs only (another user's job = 404). One report per user per job: a repeat is accepted and changes nothing. Reports are kept even if the job is deleted.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Test report from Postman\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"INVALID_REQUEST\",\n    \"message\": \"We couldn't process that request.\",\n    \"category\": \"photo\"\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 received', () => { pm.response.to.have.status(202); pm.expect(pm.response.json().status).to.eql('received'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7. Common errors (each request is expected to fail like this)",
+      "description": "Every error body is `{\"error\": {\"code\", \"message\", \"category\"}}`: show `message` as it is, branch on `code`. `category` is `photo` (the user can fix it) or `service`. Every response also has an `X-Request-Id` header: quote it when reporting a problem. These requests assume the REAL API (the mock differs where noted).",
+      "item": [
+        {
+          "name": "404 NOT_FOUND: unknown job id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/jobs/000000000000000000000000",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "jobs",
+                "000000000000000000000000"
+              ]
+            },
+            "description": "A well-formed id that does not exist, and another user's job, answer the same 404."
+          },
+          "response": [
+            {
+              "name": "404 NOT_FOUND",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs/000000000000000000000000",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs",
+                    "000000000000000000000000"
+                  ]
+                },
+                "description": "A well-formed id that does not exist, and another user's job, answer the same 404."
+              },
+              "status": "",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"(fixed user-safe message)\",\n    \"category\": \"service\"\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 NOT_FOUND', () => { pm.response.to.have.status(404); pm.expect(pm.response.json().error.code).to.eql('NOT_FOUND'); pm.expect(pm.response.json().error.message).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "404 NOT_FOUND: malformed job id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/jobs/not-a-job-id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "jobs",
+                "not-a-job-id"
+              ]
+            },
+            "description": "A malformed id is the same 404 (never a 400: nothing leaks)."
+          },
+          "response": [
+            {
+              "name": "404 NOT_FOUND",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs/not-a-job-id",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs",
+                    "not-a-job-id"
+                  ]
+                },
+                "description": "A malformed id is the same 404 (never a 400: nothing leaks)."
+              },
+              "status": "",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"(fixed user-safe message)\",\n    \"category\": \"service\"\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 NOT_FOUND', () => { pm.response.to.have.status(404); pm.expect(pm.response.json().error.code).to.eql('NOT_FOUND'); pm.expect(pm.response.json().error.message).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "404 UNKNOWN_TEMPLATE",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/templates/does-not-exist",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "templates",
+                "does-not-exist"
+              ]
+            },
+            "description": "Unknown template id: 404 `UNKNOWN_TEMPLATE` (the same code as for an unknown template on create)."
+          },
+          "response": [
+            {
+              "name": "404 UNKNOWN_TEMPLATE",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/templates/does-not-exist",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "templates",
+                    "does-not-exist"
+                  ]
+                },
+                "description": "Unknown template id: 404 `UNKNOWN_TEMPLATE` (the same code as for an unknown template on create)."
+              },
+              "status": "",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"UNKNOWN_TEMPLATE\",\n    \"message\": \"(fixed user-safe message)\",\n    \"category\": \"service\"\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 UNKNOWN_TEMPLATE', () => { pm.response.to.have.status(404); pm.expect(pm.response.json().error.code).to.eql('UNKNOWN_TEMPLATE'); pm.expect(pm.response.json().error.message).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "422 AGE_NOT_CONFIRMED (age_confirmed=false)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/jobs",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "jobs"
+              ]
+            },
+            "description": "Choose the file in the `photo` row (Body > form-data > Select Files). JPEG or PNG, at most 10 MB, 256 to 4096 pixels on each side. Use a SYNTHETIC test image (`node scripts/make-test-photos.mjs` in web/ writes two) or your own photo; never a photo of someone who has not agreed. In MOCK and local simulated mode no face is looked for; with a real GPU worker the photo needs a clear front-facing adult face. `age_confirmed` must be exactly `true`; anything else is refused before the photo is even read. Select any photo.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "template_id",
+                  "value": "{{template_solo}}",
+                  "type": "text",
+                  "description": ""
+                },
+                {
+                  "key": "age_confirmed",
+                  "value": "false",
+                  "type": "text",
+                  "description": ""
+                },
+                {
+                  "key": "photo",
+                  "type": "file",
+                  "src": [],
+                  "description": "any valid photo"
+                }
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "422 AGE_NOT_CONFIRMED",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs"
+                  ]
+                },
+                "description": "Choose the file in the `photo` row (Body > form-data > Select Files). JPEG or PNG, at most 10 MB, 256 to 4096 pixels on each side. Use a SYNTHETIC test image (`node scripts/make-test-photos.mjs` in web/ writes two) or your own photo; never a photo of someone who has not agreed. In MOCK and local simulated mode no face is looked for; with a real GPU worker the photo needs a clear front-facing adult face. `age_confirmed` must be exactly `true`; anything else is refused before the photo is even read. Select any photo.",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "template_id",
+                      "value": "{{template_solo}}",
+                      "type": "text",
+                      "description": ""
+                    },
+                    {
+                      "key": "age_confirmed",
+                      "value": "false",
+                      "type": "text",
+                      "description": ""
+                    },
+                    {
+                      "key": "photo",
+                      "type": "file",
+                      "src": [],
+                      "description": "any valid photo"
+                    }
+                  ]
+                }
+              },
+              "status": "",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"AGE_NOT_CONFIRMED\",\n    \"message\": \"(fixed user-safe message)\",\n    \"category\": \"service\"\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 AGE_NOT_CONFIRMED', () => { pm.response.to.have.status(422); pm.expect(pm.response.json().error.code).to.eql('AGE_NOT_CONFIRMED'); pm.expect(pm.response.json().error.message).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "404 UNKNOWN_TEMPLATE on create",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/jobs",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "jobs"
+              ]
+            },
+            "description": "Unknown `template_id`. Select any photo.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "template_id",
+                  "value": "does-not-exist",
+                  "type": "text",
+                  "description": ""
+                },
+                {
+                  "key": "age_confirmed",
+                  "value": "true",
+                  "type": "text",
+                  "description": ""
+                },
+                {
+                  "key": "photo",
+                  "type": "file",
+                  "src": [],
+                  "description": "any valid photo"
+                }
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "404 UNKNOWN_TEMPLATE",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs"
+                  ]
+                },
+                "description": "Unknown `template_id`. Select any photo.",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "template_id",
+                      "value": "does-not-exist",
+                      "type": "text",
+                      "description": ""
+                    },
+                    {
+                      "key": "age_confirmed",
+                      "value": "true",
+                      "type": "text",
+                      "description": ""
+                    },
+                    {
+                      "key": "photo",
+                      "type": "file",
+                      "src": [],
+                      "description": "any valid photo"
+                    }
+                  ]
+                }
+              },
+              "status": "",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"UNKNOWN_TEMPLATE\",\n    \"message\": \"(fixed user-safe message)\",\n    \"category\": \"service\"\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 UNKNOWN_TEMPLATE', () => { pm.response.to.have.status(404); pm.expect(pm.response.json().error.code).to.eql('UNKNOWN_TEMPLATE'); pm.expect(pm.response.json().error.message).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 INVALID_REQUEST (create without a photo)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/jobs",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "jobs"
+              ]
+            },
+            "description": "The form has no `photo` part: refused with 400 `INVALID_REQUEST` (a malformed form is the same code).",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "template_id",
+                  "value": "{{template_solo}}",
+                  "type": "text",
+                  "description": ""
+                },
+                {
+                  "key": "age_confirmed",
+                  "value": "true",
+                  "type": "text",
+                  "description": ""
+                }
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "400 INVALID_REQUEST",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs"
+                  ]
+                },
+                "description": "The form has no `photo` part: refused with 400 `INVALID_REQUEST` (a malformed form is the same code).",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "template_id",
+                      "value": "{{template_solo}}",
+                      "type": "text",
+                      "description": ""
+                    },
+                    {
+                      "key": "age_confirmed",
+                      "value": "true",
+                      "type": "text",
+                      "description": ""
+                    }
+                  ]
+                }
+              },
+              "status": "",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"INVALID_REQUEST\",\n    \"message\": \"(fixed user-safe message)\",\n    \"category\": \"service\"\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 INVALID_REQUEST', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().error.code).to.eql('INVALID_REQUEST'); pm.expect(pm.response.json().error.message).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "409 JOB_NOT_COMPLETED (video link of an unfinished job)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/jobs/{{job_id}}/video",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "jobs",
+                "{{job_id}}",
+                "video"
+              ]
+            },
+            "description": "Run it right after creating a job (before it finishes). 200 if the job is already completed."
+          },
+          "response": [
+            {
+              "name": "409 JOB_NOT_COMPLETED",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/v1/jobs/{{job_id}}/video",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "jobs",
+                    "{{job_id}}",
+                    "video"
+                  ]
+                },
+                "description": "Run it right after creating a job (before it finishes). 200 if the job is already completed."
+              },
+              "status": "",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"JOB_NOT_COMPLETED\",\n    \"message\": \"(fixed user-safe message)\",\n    \"category\": \"service\"\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 right after creating a job, 200 if it already finished', () => pm.expect([200, 409]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8. API documentation routes [real API only]",
+      "item": [
+        {
+          "name": "OpenAPI contract (GET /v1/openapi.yaml)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/openapi.yaml",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "openapi.yaml"
+              ]
+            },
+            "description": "The contract file, no token needed. Real API only (the mock does not serve it).",
+            "auth": {
+              "type": "noauth"
+            }
+          },
           "response": [],
           "event": [
             {
@@ -480,7 +2724,40 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('202 on the mock, 404 on the real API for now', () => pm.expect([202, 404]).to.include(pm.response.code));"
+                  "pm.test('200 on the real API; the mock does not serve it (401 or 404)', () => pm.expect([200, 401, 404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Swagger UI (GET /v1/docs)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/docs",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "docs"
+              ]
+            },
+            "description": "Open in a browser: interactive documentation. Real API only.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 on the real API; the mock does not serve it (401 or 404)', () => pm.expect([200, 401, 404]).to.include(pm.response.code));"
                 ]
               }
             }

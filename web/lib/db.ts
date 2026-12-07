@@ -4,7 +4,9 @@ import { ApiError } from "./errors";
 import { LIMITS } from "./validation";
 import type { JobRow } from "./jobs";
 
-export interface NewJob { id: string; templateId: string; idemKey: string; inputKey: string; inputKey2: string | null }
+/** The user's declarations for one photo (migration 015). Only built when the deployment has a consent wording version; a "no" never gets here (the service refuses the job first). */
+export interface ConsentRecord { slot: 1 | 2; photoSha256: string; wordingVersion: string }
+export interface NewJob { id: string; templateId: string; idemKey: string; inputKey: string; inputKey2: string | null; consent?: ConsentRecord[] }
 export interface Page { rows: JobRow[]; nextCursor: string | null }
 
 export interface JobStore {
@@ -16,6 +18,16 @@ export interface JobStore {
   listForUser(userId: string, limit: number, cursor: string | null): Promise<Page>;
   /** Records "report this video" for a job of THIS user. One report per user per job: a repeat changes nothing. Returns false when the job is not the user's. */
   createReport(userId: string, jobId: string, templateId: string, reason: string): Promise<boolean>;
+  /** Deletes the job row ONLY if it belongs to the user AND is finished (completed or failed): an active job is never deleted. true = a row was deleted, false = nothing matched (already gone,
+   *  another user's, or still active). Reports about the job are kept (moderation records). The caller removes the output video FIRST and calls this second. */
+  deleteForUser(jobId: string, userId: string): Promise<boolean>;
+  /** OPTIONAL, development stores only (the production API database role is read-only on jobs): moves a job that is STILL queued to failed with a worker error code. Guarded: a job the worker
+   *  already claimed (processing or finished) is never touched. true = the row was changed. Used when a worker REJECTS a dispatch (lib/worker_dispatch.ts). */
+  failQueued?(jobId: string, errorCode: string): Promise<boolean>;
+  /** OPTIONAL, development stores only (the production API database role cannot update jobs): QUEUE-AGE policy. Fails every job that has been waiting in `queued` for MORE than `olderThanSeconds`
+   *  (memory: since it was created; SQLite: since its last update, which the worker refreshes whenever it claims, requeues or reports progress) with a worker error code, in ONE guarded atomic step: a
+   *  job that is processing or finished is never touched, and a job the worker claims at the same moment is either claimed or failed, never both. Returns the ids that were changed. */
+  expireQueued?(olderThanSeconds: number, errorCode: string): Promise<string[]>;
   ping(): Promise<boolean>;
   close(): Promise<void>;
 }
@@ -40,6 +52,7 @@ export interface MemoryOptions {
 
 export class MemoryJobStore implements JobStore {
   readonly rows = new Map<string, JobRow & { idem_key: string; input_key: string; input_key_2: string | null }>();
+  readonly consents = new Map<string, ConsentRecord[]>();                       // job id -> records (tests and the no-GPU staging; PostgreSQL stores them in public.photo_consent)
   constructor(private readonly opt: MemoryOptions = {}) {}
   private now() { return (this.opt.now ?? (() => Date.now() / 1000))(); }
 
@@ -64,6 +77,7 @@ export class MemoryJobStore implements JobStore {
     const t = this.now();
     this.rows.set(j.id, { id: j.id, user_id: userId, template_id: j.templateId, state: "queued", progress: 0, error_code: null, output_key: null, created_at: t, finished_at: null,
                           idem_key: j.idemKey, input_key: j.inputKey, input_key_2: j.inputKey2 });
+    if (j.consent) this.consents.set(j.id, j.consent);
     return { jobId: j.id, created: true };
   }
 
@@ -89,6 +103,30 @@ export class MemoryJobStore implements JobStore {
     if (!r || r.user_id !== userId) return false;
     if (!this.reports.some((x) => x.job_id === jobId && x.user_id === userId)) this.reports.push({ job_id: jobId, user_id: userId, template_id: templateId, reason, created_at: this.now() });
     return true;
+  }
+
+  async deleteForUser(jobId: string, userId: string) {
+    const r = this.rows.get(jobId);
+    if (!r || r.user_id !== userId) return false;
+    await this.refresh(r);
+    if (r.state !== "completed" && r.state !== "failed") return false;
+    return this.rows.delete(jobId);
+  }
+
+  async failQueued(jobId: string, errorCode: string) {
+    const r = this.rows.get(jobId);
+    if (!r || r.state !== "queued") return false;
+    r.state = "failed"; r.error_code = errorCode; r.finished_at = this.now();
+    return true;
+  }
+
+  async expireQueued(olderThanSeconds: number, errorCode: string) {
+    const out: string[] = [];
+    for (const r of this.rows.values()) {
+      await this.refresh(r);                                                       // the demo simulation advances lazily: a row that is logically processing or done is not "queued"
+      if (r.state === "queued" && this.now() - r.created_at > olderThanSeconds) { r.state = "failed"; r.error_code = errorCode; r.finished_at = this.now(); out.push(r.id); }
+    }
+    return out;
   }
 
   // ---- test/simulation helpers (what the worker does to the row in production)

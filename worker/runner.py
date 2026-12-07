@@ -24,7 +24,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Callable, List, Optional, Sequence, Tuple
 
-from .config import FaceSlot
+from .config import Enhancer, FaceSlot
 from .errors import Code, JobError
 from .gpu import GpuSampler
 
@@ -40,6 +40,7 @@ class RunSpec:
     temp_path: Optional[str] = None   # FaceFusion --temp-path: a per-job folder INSIDE the worker work folder (removed with it)
     source_path_2: Optional[str] = None            # a two-person template: the second person's photo (pass 2); None = the usual one-person job
     slots: Optional[Tuple[FaceSlot, ...]] = None   # a two-person template: which face each photo goes on (two slots)
+    enhancer: Optional[Enhancer] = None            # a one-person template with a face enhancer (None = swapper only: the command is exactly the one of all earlier sessions)
 
 
 @dataclass
@@ -74,8 +75,10 @@ PIXEL_BOOST = "512x512"        # mandatory in the standard rendering configurati
 def build_facefusion_command(spec: RunSpec, python: str = "python") -> List[str]:
     if spec.mask not in ("occlusion", "box"):
         raise ValueError("mask must be 'occlusion' or 'box'")
+    processors = ["face_swapper", "face_enhancer"] if spec.enhancer else ["face_swapper"]
+    enhancer_flags = ["--face-enhancer-model", spec.enhancer.model, "--face-enhancer-blend", str(spec.enhancer.blend)] if spec.enhancer else []
     cmd = [python, "facefusion.py", "headless-run", "-s", spec.source_path, "-t", spec.template_path, "-o", spec.output_path,
-           "--processors", "face_swapper", "--face-swapper-model", "hyperswap_1a_256", "--face-swapper-pixel-boost", PIXEL_BOOST,
+           "--processors"] + processors + ["--face-swapper-model", "hyperswap_1a_256", "--face-swapper-pixel-boost", PIXEL_BOOST] + enhancer_flags + [
            "--face-selector-mode", "one", "--face-selector-order", "large-small",
            "--execution-providers", "cuda", "--output-video-encoder", "libx264", "--output-video-quality", "90"]
     if spec.mask == "occlusion":

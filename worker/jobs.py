@@ -116,6 +116,11 @@ class JobStore(JobStoreBase):
         r = self.get(job_id)
         return r if r and r["user_id"] == user_id else None
 
+    def queued_ids(self, limit: int = 20) -> List[str]:
+        """Oldest queued job ids (read-only; same contract as PostgresJobStore.queued_ids)."""
+        with self._lock:
+            return [r["id"] for r in self._db.execute("SELECT id FROM jobs WHERE state='queued' ORDER BY created_at, rowid LIMIT ?", (int(limit),)).fetchall()]
+
     def counts(self) -> Dict[str, int]:
         with self._lock:
             rows = self._db.execute("SELECT state, COUNT(*) AS c FROM jobs GROUP BY state").fetchall()

@@ -116,6 +116,25 @@ describe("the shipped client, end to end against the real handlers", () => {
     const cap = await api.createJob({ templateId: "solo_a", photo: blob(33), ageConfirmed: true }).catch((x) => x) as MytrendApiError;
     expect([cap.code, cap.status, describeError(cap).action]).toEqual(["TOO_MANY_JOBS", 429, "wait"]);
   });
+  it("with a consent wording configured the client's declarations are enforced: single and duo, accepted and rejected", async () => {
+    env.rt.consentWording = "approved-v1";
+    const api = client();
+    const rej = async (fn: () => Promise<unknown>) => { const e = await fn().catch((x) => x) as MytrendApiError; return [e.code, describeError(e).action, e.status]; };
+    // single person
+    expect(await rej(() => api.createJob({ templateId: "solo_a", photo: blob(50), ageConfirmed: true }))).toEqual(["CONSENT_NOT_CONFIRMED", "confirm_consent", 422]);              // rights not sent
+    expect(await rej(() => api.createJob({ templateId: "solo_a", photo: blob(50), ageConfirmed: true, rightsConfirmed: false }))).toEqual(["CONSENT_NOT_CONFIRMED", "confirm_consent", 422]);
+    expect(await rej(() => api.createJob({ templateId: "solo_a", photo: blob(50), ageConfirmed: false, rightsConfirmed: true }))).toEqual(["AGE_NOT_CONFIRMED", "confirm_age", 422]);
+    const ok = await api.createJob({ templateId: "solo_a", photo: blob(50), ageConfirmed: true, rightsConfirmed: true });
+    expect([ok.created, (env.store as any).consents.get(ok.job.job_id).length]).toEqual([true, 1]);
+    // duo: both people, both statements
+    const d = (o: object) => api.createJob({ templateId: "duo_a", photo: blob(51), photo2: blob(52), ageConfirmed: true, ageConfirmed2: true, rightsConfirmed: true, rightsConfirmed2: true, ...o });
+    expect(await rej(() => d({ rightsConfirmed2: false }))).toEqual(["CONSENT_NOT_CONFIRMED", "confirm_consent", 422]);
+    expect(await rej(() => d({ rightsConfirmed2: undefined }))).toEqual(["CONSENT_NOT_CONFIRMED", "confirm_consent", 422]);
+    expect(await rej(() => d({ rightsConfirmed: false }))).toEqual(["CONSENT_NOT_CONFIRMED", "confirm_consent", 422]);
+    expect(await rej(() => d({ ageConfirmed2: false }))).toEqual(["AGE_NOT_CONFIRMED", "confirm_age", 422]);
+    const both = await d({});
+    expect((env.store as any).consents.get(both.job.job_id).map((r: any) => r.slot)).toEqual([1, 2]);
+  });
   it("a finished video that is gone is VIDEO_UNAVAILABLE with the 'expired' action; a failed job has no video", async () => {
     const api = client(); const id = (await api.createJob({ templateId: "solo_a", photo: blob(40), ageConfirmed: true })).job.job_id;
     env.store.setState(id, { state: "completed", output_key: `outputs/${id}.mp4` });

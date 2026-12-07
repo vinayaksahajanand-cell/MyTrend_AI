@@ -308,6 +308,129 @@ class TestHistoryAndReport(Base):
         self.assertEqual(self.call("POST", "/v1/jobs/%s/report" % job["job_id"], b'{"reason":"x"}', {"Content-Type": "application/json"}, token="o-" + uuid.uuid4().hex)[0], 404)
 
 
+class TestDelete(Base):
+    """DELETE /v1/jobs/{id} and DELETE /v1/jobs/{id}/video: same rules and messages as the real API (web/lib/service.ts); the cross-check against the real handlers is web/test/client_delete.test.ts."""
+    STILL = "This video is still being created. Please try again when it has finished."
+
+    def finished(self, seed):
+        job = self.submit(photo=png(seed=seed))[1]["job"]
+        self.wait_state(job["job_id"], "completed")
+        return job["job_id"]
+
+    def dele(self, jid, video=False, token="default", failure=None):
+        return self.call("DELETE", "/v1/jobs/%s%s" % (jid, "/video" if video else ""), headers={"X-Mock-Delete-Failure": failure} if failure else None, token=token)
+
+    def test_delete_job_is_204_with_no_body_and_the_job_is_gone_from_get_and_history(self):
+        jid = self.finished(101)
+        s, body, h = self.dele(jid)
+        self.assertEqual((s, body), (204, b""))
+        self.assertEqual(self.call("GET", "/v1/jobs/" + jid)[0], 404)
+        self.assertEqual(self.call("GET", "/v1/jobs")[1]["jobs"], [])
+        self.assertEqual(self.dele(jid)[0], 404)                                   # a repeat after success: the job no longer exists
+
+    def test_delete_video_only_keeps_the_completed_job_and_makes_the_link_410(self):
+        jid = self.finished(102)
+        self.assertEqual(self.call("GET", "/v1/jobs/%s/video" % jid)[0], 200)
+        self.assertEqual(self.dele(jid, video=True)[:2], (204, b""))
+        s, j, _ = self.call("GET", "/v1/jobs/%s/video" % jid)
+        self.assertEqual((s, j["error"]["code"], j["error"]["message"]), (410, "VIDEO_UNAVAILABLE", "This video is no longer available."))
+        self.assertEqual(self.call("GET", "/v1/jobs/" + jid)[1]["state"], "completed")
+        self.assertEqual([x["state"] for x in self.call("GET", "/v1/jobs")[1]["jobs"]], ["completed"])
+        self.assertEqual(self.dele(jid, video=True)[0], 204)                       # idempotent
+        self.assertEqual(self.dele(jid)[0], 204)                                   # the job can still be deleted
+
+    def test_401_and_404_never_reveal_whether_the_job_exists(self):
+        jid = self.finished(103)
+        self.assertEqual(self.dele(jid, token=None)[0], 401)
+        self.assertEqual(self.dele(jid, video=True, token=None)[0], 401)
+        for video in (False, True):
+            s, j, _ = self.dele(jid, video=video, token="o-" + uuid.uuid4().hex)
+            self.assertEqual((s, j["error"]["code"], j["error"]["message"]), (404, "NOT_FOUND", "Job not found."))
+            self.assertEqual(self.dele("a" * 24, video=video)[0], 404)
+        self.assertEqual(self.call("GET", "/v1/jobs/" + jid)[0], 200)                # untouched
+
+    def test_409_for_an_active_job_and_for_the_video_of_a_failed_job(self):
+        mock_server.S.speed = 0.5
+        try:
+            jid = self.submit(photo=png(seed=104))[1]["job"]["job_id"]
+            for video in (False, True):
+                s, j, _ = self.dele(jid, video=video)
+                self.assertEqual((s, j["error"]["code"], j["error"]["message"]), (409, "JOB_NOT_COMPLETED", self.STILL))
+        finally:
+            mock_server.S.speed = 50.0
+        failed = self.submit(tid="mock_fail_no_face", photo=png(seed=105))[1]["job"]["job_id"]
+        self.wait_state(failed, "failed")
+        s, j, _ = self.dele(failed, video=True)
+        self.assertEqual((s, j["error"]["message"]), (409, "This job failed; there is no video."))
+        self.assertEqual(self.dele(failed)[0], 204)                                 # a failed job can be deleted
+
+    def test_503_storage_failure_deletes_nothing_and_database_failure_leaves_the_job_listed_with_a_gone_video(self):
+        jid = self.finished(106)
+        for video in (False, True):
+            s, j, _ = self.dele(jid, video=video, failure="storage")
+            self.assertEqual((s, j["error"]["code"], j["error"]["category"]), (503, "SERVICE_UNAVAILABLE", "service"))
+        self.assertEqual(self.call("GET", "/v1/jobs/%s/video" % jid)[0], 200)        # nothing was deleted
+        self.assertEqual(self.dele(jid, video=True, failure="database")[0], 204)      # the real video delete writes nothing to the database
+        jid2 = self.finished(107)
+        self.assertEqual(self.dele(jid2, failure="database")[0], 503)
+        self.assertEqual(self.call("GET", "/v1/jobs/%s/video" % jid2)[0], 410)       # the video went first
+        self.assertEqual(self.call("GET", "/v1/jobs/" + jid2)[1]["state"], "completed")   # the job is still listed
+        self.assertEqual(self.dele(jid2)[0], 204)                                      # a retry finishes it
+        self.assertEqual(self.dele(jid, failure="nonsense")[1]["error"]["code"], "INVALID_REQUEST")
+
+    def test_users_cannot_delete_each_others_jobs_and_deleting_one_leaves_the_rest(self):
+        a, b = self.finished(108), self.finished(109)
+        self.assertEqual(self.dele(a)[0], 204)
+        self.assertEqual([x["job_id"] for x in self.call("GET", "/v1/jobs")[1]["jobs"]], [b])
+
+    def test_delete_all_my_videos_same_rules_as_the_real_api(self):
+        a, b = self.finished(111), self.finished(112)
+        tok2 = "o-" + uuid.uuid4().hex
+        other = self.submit(photo=png(seed=113), token=tok2)[1]["job"]["job_id"]
+        self.assertEqual(self.call("DELETE", "/v1/jobs", token=None)[0], 401)
+        s, j, _ = self.call("DELETE", "/v1/jobs", headers={"X-Mock-Delete-Failure": "storage"})
+        self.assertEqual((s, j["error"]["code"]), (503, "SERVICE_UNAVAILABLE"))
+        self.assertEqual(len(self.call("GET", "/v1/jobs")[1]["jobs"]), 2)               # nothing deleted
+        s, j, _ = self.call("DELETE", "/v1/jobs", headers={"X-Mock-Delete-Failure": "database"})
+        self.assertEqual(s, 503)
+        self.assertEqual(self.call("GET", "/v1/jobs/%s/video" % [x for x in (a, b) if self.call("GET", "/v1/jobs/%s/video" % x)[0] == 410][0])[0], 410)   # the first job's video went, the job stays
+        self.assertEqual(self.call("DELETE", "/v1/jobs", headers={"X-Mock-Delete-Failure": "nonsense"})[1]["error"]["code"], "INVALID_REQUEST")
+        s, j, _ = self.call("DELETE", "/v1/jobs")
+        self.assertEqual((s, j), (200, {"deleted": 2, "remaining": False}))
+        self.assertEqual(self.call("GET", "/v1/jobs")[1]["jobs"], [])
+        self.assertEqual(self.call("DELETE", "/v1/jobs")[1], {"deleted": 0, "remaining": False})
+        self.assertEqual(self.call("GET", "/v1/jobs/" + other, token=tok2)[0], 200)        # another user's job is untouched
+
+    def test_delete_all_is_refused_while_a_job_is_running_and_deletes_nothing(self):
+        done = self.finished(114)
+        mock_server.S.speed = 0.5
+        try:
+            self.submit(photo=png(seed=115))
+            s, j, _ = self.call("DELETE", "/v1/jobs")
+            self.assertEqual((s, j["error"]["code"], j["error"]["message"]), (409, "JOB_NOT_COMPLETED", self.STILL))
+        finally:
+            mock_server.S.speed = 50.0
+        self.assertEqual(self.call("GET", "/v1/jobs/%s/video" % done)[0], 200)
+
+    def test_retention_mode_announces_video_expires_at_and_the_link_answers_410_afterwards(self):
+        mock_server.S.retention = 1.0
+        try:
+            jid = self.finished(116)
+            j = self.call("GET", "/v1/jobs/" + jid)[1]
+            self.assertAlmostEqual(j["video_expires_at"], j["finished_at"] + 1.0, places=3)
+            self.assertEqual(self.call("GET", "/v1/jobs/%s/video" % jid)[0], 200)
+            time.sleep(1.3)
+            s, body, _ = self.call("GET", "/v1/jobs/%s/video" % jid)
+            self.assertEqual((s, body["error"]["code"]), (410, "VIDEO_UNAVAILABLE"))
+        finally:
+            mock_server.S.retention = 0.0
+        self.assertNotIn("video_expires_at", self.call("GET", "/v1/jobs/" + self.finished(117))[1])           # off by default
+
+    def test_cors_preflight_allows_delete(self):
+        s, _, h = self.call("OPTIONS", "/v1/jobs/" + "a" * 24)
+        self.assertEqual((s, h["Access-Control-Allow-Methods"]), (204, "GET, POST, DELETE, OPTIONS"))
+
+
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 try:
     sys.path.insert(0, REPO)

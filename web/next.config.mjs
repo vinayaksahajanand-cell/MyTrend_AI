@@ -6,5 +6,7 @@ const nextConfig = {
   skipTrailingSlashRedirect: true,     // no 308 redirect for /v1/jobs/ (a CORS preflight cannot follow a redirect); see test notes in docs/API_HANDOFF/FRONTEND_GUIDE.md
   reactStrictMode: true,
   typescript: { ignoreBuildErrors: false },
+  // The Docker image build (web/Dockerfile) sets NEXT_STANDALONE=1 to get a minimal self-contained server (.next/standalone). Unset (npm run dev / build / start) nothing changes.
+  ...(process.env.NEXT_STANDALONE === "1" ? { output: "standalone" } : {}),
 };
 export default nextConfig;

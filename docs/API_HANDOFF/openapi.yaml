@@ -26,7 +26,9 @@ info:
 
     `queued` -> `processing` -> `completed` | `failed`. A job is created by `POST /v1/jobs`; the app polls `GET /v1/jobs/{job_id}` every 2 to 3 seconds
     (back off to 5 s after a minute). Typical GPU time is under a minute; with queueing and a cold GPU worker allow several minutes and show a patience message after 2 minutes.
-    A job that does not finish within 24 hours is failed automatically (code `EXPIRED`). Photos are **deleted after the job** (success or failure), so a retry means uploading again:
+    A queued or processing job older than 24 hours is failed with code `EXPIRED` by the worker's janitor or by the database schedule `infra/sql/002_pg_cron_recovery.sql`
+    (**neither runs anywhere yet**: nothing is deployed). A worker that dies mid-job is recovered after its 300 s lease (the job is requeued, at most 2 attempts in total, then `WORKER_LOST`);
+    one job may take at most 240 s of GPU time (`TIMEOUT`). The full transition table, polling, retry and timeout rules are in `docs/API_HANDOFF/API_LIFECYCLE.md`. Photos are **deleted after the job** (success or failure), so a retry means uploading again:
     keep the user's captured photo on the device until the video is delivered if you want a one-tap retry.
 
     # Authentication (IMPLEMENTED in `web/lib/auth.ts`, not deployed)
@@ -43,7 +45,10 @@ info:
     * Photos: JPEG or PNG only (decided from the file bytes, not the name), at most 10 MB each, 256 to 4096 px per side.
     * Two-person template: exactly two **different** photos (photo 1 goes on the first person of the template, photo 2 on the second). Identical photos are refused (`SAME_PHOTO`).
     * At most **2 active (queued or processing) jobs per user** (`TOO_MANY_JOBS`).
-    * Sending the exact same request again (same user, template, photo bytes) while the first job is live returns that job with `created: false` instead of creating another (no second GPU job).
+    * Sending the exact same request again (same user, template, photo bytes; for two photos, in the same order) returns the EXISTING job with `200` and `created: false` instead of creating another
+      (no second GPU job). The existing job counts while it is `queued`, `processing` **or `completed`**: a user who asks again for a finished video gets that video, not a new one, until they delete it
+      (`DELETE /v1/jobs/{job_id}`). A `failed` job does not block: the same request then creates a new job (`202`, `created: true`). Verified by `web/test/job_idempotency.test.ts`, `web/test/api.test.ts`
+      and the real-PostgreSQL test `web/test/integration/pg.test.ts`.
     * Product rules for the app (not enforced by the API): selfies are captured with the camera in v1 (no gallery upload), every output carries a visible "AI Generated" label and provenance
       metadata (never remove or hide it), and the app must never log or analytics-track photos.
 
@@ -144,7 +149,7 @@ paths:
         Photo 1 goes on the first person of the template and photo 2 on the second (for a left/right template: left and right). The template list does not yet say which person is
         "first"; the catalog must add that label (`slot_labels`) before the app can show it (see API_STATUS.md).
 
-        Answers **202** with the new job, or **200** with `created: false` when an identical live job already exists (nothing new was started).
+        Answers **202** with the new job, or **200** with `created: false` when an identical queued, processing or completed job already exists (nothing new was started; see "Rules" above).
         The photos are stored privately, used by the GPU worker and **deleted after the job**. Processing is asynchronous: poll `GET /v1/jobs/{job_id}`.
       x-implementation-status: implemented
       x-backed-by: "web/lib/service.ts submitJob, a port of worker/service.py JobService.submit (same checks in the same ORDER, same messages; proven by web/test/parity.test.ts against fixtures generated from the Python code). Photos go to private storage under the worker's keys (uploads/<job_id>.<jpg|png>, uploads/<job_id>_2.<jpg|png>); the job row is inserted queued; the GPU worker is started by the database dispatch (pg_cron + pg_net, designed, not applied yet), not by this route."
@@ -166,7 +171,7 @@ paths:
                 created: true
                 job: {job_id: 9f3a1c0e5b7d4a2c8e6f1b30, template_id: mock_solo_1, state: queued, progress: 0, message: Your video is waiting in line., created_at: 1796130000.25, finished_at: null}
         "200":
-          description: An identical live job already exists; it is returned and nothing new was started.
+          description: An identical job already exists (queued, processing or completed; a failed job does not count); it is returned and nothing new was started.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/JobCreated"}
@@ -183,7 +188,7 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
               example: {error: {code: IMAGE_TOO_LARGE, message: "That photo is too large. Please upload a photo of 10 MB or less.", category: photo}}
         "422":
-          description: "The request is understood but a rule failed: `AGE_NOT_CONFIRMED`, `BAD_IMAGE`, `UNSUPPORTED_TYPE`, `IMAGE_DIMENSIONS`, `SAME_PHOTO`. Show `error.message`."
+          description: "The request is understood but a rule failed: `AGE_NOT_CONFIRMED`, `CONSENT_NOT_CONFIRMED`, `BAD_IMAGE`, `UNSUPPORTED_TYPE`, `IMAGE_DIMENSIONS`, `SAME_PHOTO`. Show `error.message`."
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -234,6 +239,39 @@ paths:
         "429": {$ref: "#/components/responses/RateLimited"}
         "500": {$ref: "#/components/responses/ServerError"}
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
+    delete:
+      tags: [Jobs]
+      operationId: deleteAllJobs
+      summary: Delete ALL my finished videos and history entries
+      description: |
+        Deletes every `completed` or `failed` job of the signed-in user and their videos (the video first, the history entry second, exactly like `DELETE /v1/jobs/{job_id}`), **at most 100 per call**.
+        `remaining: true` means more are left: call again. If ANY job is still `queued` or `processing`, nothing is deleted: **409** `JOB_NOT_COMPLETED`. A storage or database failure is **503** after the jobs
+        already done (they stay deleted, the rest stay listed): repeating is safe, and a 200 is only returned when the work of this call is done. Nothing to delete is `200 {deleted: 0}`. Reports about videos are kept
+        for moderation. This removes the user's DATA only; the sign-in account belongs to the identity provider and is not touched.
+      x-implementation-status: implemented
+      x-backed-by: "web/lib/service.ts deleteAllJobs (lists the user's jobs, refuses while any is active, then deleteJob for each, at most 100). Tested on local and fake-S3 storage; not deployed, no real bucket."
+      responses:
+        "200":
+          description: Done for this call.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: {type: integer, minimum: 0, description: "Jobs deleted by this call."}
+                  remaining: {type: boolean, description: "true = more finished jobs exist: call again."}
+                required: [deleted, remaining]
+              example: {deleted: 3, remaining: false}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "409":
+          description: A job is still being created (`JOB_NOT_COMPLETED`); nothing was deleted.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+              example: {error: {code: JOB_NOT_COMPLETED, message: This video is still being created. Please try again when it has finished., category: service}}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
   /v1/jobs/{job_id}:
     get:
       tags: [Jobs]
@@ -263,6 +301,33 @@ paths:
                   value: {job_id: 9f3a1c0e5b7d4a2c8e6f1b30, template_id: mock_solo_1, state: failed, progress: 30, message: "We couldn't create your video this time. Please try again in a little while.", created_at: 1796130000.25, finished_at: 1796130020.1, category: service, can_retry: true}
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+    delete:
+      tags: [Jobs]
+      operationId: deleteJob
+      summary: Delete a finished video and its history entry
+      description: |
+        Deletes the finished job **and** its video. Only the owner; another user's job id, an unknown id and an already deleted job all answer **404** (indistinguishable on purpose).
+        A `queued` or `processing` job cannot be deleted: **409** `JOB_NOT_COMPLETED`; try again when it has finished. A `failed` job can be deleted.
+        **204** is returned only when the video object AND the job row are both gone. If the storage or the database fails the answer is **503** `SERVICE_UNAVAILABLE`, never a false success; the call is safe to repeat
+        (the video is deleted first, so a retry after a half-done delete finishes the job). After a 204 the job is gone from `GET /v1/jobs` and `GET /v1/jobs/{job_id}` answers 404; a video link handed out before stops working at once.
+        Reports about the video (`POST .../report`) are kept for moderation. Submitting the same photo again creates a new job.
+      x-implementation-status: implemented
+      x-backed-by: "web/lib/service.ts deleteJob (object first, row second) + JobStore.deleteForUser + infra/sql/009_delete.sql (the API role may delete only a FINISHED job of the user bound to its transaction; row-level security). Tested on local and fake-S3 storage and on a real throwaway PostgreSQL; not deployed, no real bucket."
+      parameters:
+        - {$ref: "#/components/parameters/JobId"}
+      responses:
+        "204": {description: The video and the job are deleted. Empty body.}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: The job is still being created (`JOB_NOT_COMPLETED`).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+              example: {error: {code: JOB_NOT_COMPLETED, message: This video is still being created. Please try again when it has finished., category: service}}
         "429": {$ref: "#/components/responses/RateLimited"}
         "500": {$ref: "#/components/responses/ServerError"}
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
@@ -302,6 +367,31 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
               example: {error: {code: VIDEO_UNAVAILABLE, message: This video is no longer available., category: service}}
+    delete:
+      tags: [Jobs]
+      operationId: deleteJobVideo
+      summary: Delete only the video file (the job stays in the history)
+      description: |
+        Deletes the finished video from storage and keeps the job in the history as `completed`; afterwards `GET .../video` answers **410** `VIDEO_UNAVAILABLE`, exactly as after the retention period, and a link handed out before stops working.
+        Only the owner (404 otherwise, indistinguishable from an unknown job). Idempotent: repeating it, or deleting a video that is already gone, answers **204** again. A `queued` or `processing` job: **409** `JOB_NOT_COMPLETED`;
+        a `failed` job has no video: **409** as well. A storage failure is **503** `SERVICE_UNAVAILABLE`, never a false success. Writes nothing to the database. To remove the history entry too, use `DELETE /v1/jobs/{job_id}`.
+      x-implementation-status: implemented
+      x-backed-by: "web/lib/service.ts deleteVideo: deletes only outputs/<job_id>.mp4 of the caller's own job. Tested on local and fake-S3 storage; not deployed, no real bucket."
+      parameters:
+        - {$ref: "#/components/parameters/JobId"}
+      responses:
+        "204": {description: The video is deleted (or was already gone). Empty body.}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: The job is still being created, or it failed and has no video (`JOB_NOT_COMPLETED`).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+              example: {error: {code: JOB_NOT_COMPLETED, message: This video is still being created. Please try again when it has finished., category: service}}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
   /v1/jobs/{job_id}/report:
     post:
       tags: [Jobs]
@@ -339,6 +429,11 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: "Supabase Auth access token (Google or email login), verified by the real API (signature, expiry, issuer, audience, algorithm). The MOCK accepts ANY non-empty token. Never put tokens or keys in this file, in Postman exports or in source control."
+    partnerKey:
+      type: http
+      scheme: bearer
+      bearerFormat: mtk_<id>_<secret>
+      description: "Partner API key for server-to-server use by other apps (issued by the owner, shown once). Send it as the Bearer token TOGETHER WITH the header X-Mytrend-End-User (your own opaque user id, 1-128 chars). Keep it on your server, never in a browser or mobile app. All job rules (18+ attestation, consent, template review, rate limits) apply unchanged."
   parameters:
     JobId:
       name: job_id
@@ -428,7 +523,9 @@ components:
         template_id: {type: string}
         age_confirmed: {type: string, enum: ["true"], description: "Must be exactly the text true (anything else is AGE_NOT_CONFIRMED). The user confirms they are 18 or older and the photo shows them."}
         photo: {type: string, format: binary, description: "JPEG or PNG, at most 10 MB, 256 to 4096 px per side. Person 1 (or the only person)."}
+        rights_confirmed: {type: string, enum: ["true"], description: "The user confirms they own this face or have permission from the person shown to use their likeness. REQUIRED when the deployment has a consent wording configured (it stores this declaration, the photo SHA-256 and the wording version with the job); otherwise ignored."}
         age_confirmed_2: {type: string, enum: ["true"], description: Two-person templates ONLY. The second person is 18 or older and consents.}
+        rights_confirmed_2: {type: string, enum: ["true"], description: "Two-person templates ONLY, same meaning as rights_confirmed for person 2. REQUIRED for two-person templates when a consent wording is configured."}
         photo_2: {type: string, format: binary, description: "Two-person templates ONLY. A DIFFERENT photo for person 2."}
       required: [template_id, age_confirmed, photo]
     JobState:
@@ -450,6 +547,7 @@ components:
         finished_at: {type: [number, "null"]}
         category: {type: string, enum: [photo, service], description: "Only when state is failed. photo = ask the user for a better photo; service = our side, retry later."}
         can_retry: {type: boolean, description: "Only when state is failed. Always true today; retrying means submitting again (the photos were deleted)."}
+        video_expires_at: {type: number, description: "Only when state is completed and the server has a retention period: Unix seconds after which the video link answers 410 VIDEO_UNAVAILABLE (finished_at + retention). Absent = no limit announced. Show it as 'available until'."}
       required: [job_id, template_id, state, progress, message, created_at, finished_at]
     JobCreated:
       type: object
@@ -479,7 +577,7 @@ components:
     ErrorCode:
       type: string
       description: |
-        IMPLEMENTED codes (worker/errors.py): BAD_IMAGE, IMAGE_TOO_LARGE, IMAGE_DIMENSIONS, UNSUPPORTED_TYPE, AGE_NOT_CONFIRMED, UNKNOWN_TEMPLATE, TOO_MANY_JOBS, INVALID_REQUEST, SAME_PHOTO, STORAGE_ERROR
+        IMPLEMENTED codes (worker/errors.py): BAD_IMAGE, IMAGE_TOO_LARGE, IMAGE_DIMENSIONS, UNSUPPORTED_TYPE, AGE_NOT_CONFIRMED, CONSENT_NOT_CONFIRMED, UNKNOWN_TEMPLATE, TOO_MANY_JOBS, INVALID_REQUEST, SAME_PHOTO, STORAGE_ERROR
         (can be returned when submitting); NO_FACE, NO_FACE_2, TIMEOUT, RUNNER_FAILED, OUTPUT_INVALID, PROVENANCE_FAILED, WORKER_LOST, TEMPLATE_INVALID, INPUT_MISSING, EXPIRED, INTERNAL, MODEL_INVALID,
         DISPATCH_FAILED (a job ends `failed` for these; the app sees only the job's `message` and `category`, never these raw codes).
         HTTP-layer codes: UNAUTHENTICATED, NOT_FOUND, JOB_NOT_COMPLETED, VIDEO_UNAVAILABLE, SERVICE_UNAVAILABLE, RATE_LIMITED.

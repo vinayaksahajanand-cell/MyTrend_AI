@@ -71,3 +71,7 @@ The API turns `error_code` into the user's `message`, `category` (`photo` or `se
 | The worker is told only a job id | `web/test/worker_port.test.ts` |
 
 **If the worker's error codes, messages, validation limits or idempotency keys change, regenerate the fixtures (`py -3.12 -I scripts/gen_web_parity_fixtures.py`) and port the change to `web/lib`.**
+
+## 7. Local worker chain (2026-12-03)
+
+For development without PostgreSQL or a GPU, the API can share job state and storage with a worker running on the same computer (`API_STORE=sqlite`, `WORKER_NOTIFIER=local-http`, `worker/local_server.py`). Same boundary, same rows, same keys; development only, refused in production. See `docs/LOCAL_WORKER_INTEGRATION.md`.

@@ -1,5 +1,9 @@
 // S3-compatible storage (Cloudflare R2 in production). Presigned links are produced by the AWS SDK signer (SigV4) and expire quickly; credentials never leave this process.
-// NOT RUN against a real bucket yet (no bucket exists; no account was created). Unit-tested for the shape of the link and the key rules only.
+// NOT RUN against a real bucket yet (no bucket exists; no account was created). Tested against a loopback fake S3 server (test/helpers_fake_s3.ts, an independent SigV4 implementation) and, across
+// languages, against the worker's own client (test/integration/s3_contract.test.ts).
+// Checksums: recent AWS SDK versions add integrity checksums to every upload by default (and may switch to aws-chunked streaming uploads), which some S3-compatible stores, R2 among them, have
+// not always accepted. Both checksum settings are therefore pinned to WHEN_REQUIRED: a plain PUT with a signed payload hash, nothing else (the tests prove no checksum or aws-chunked header is sent).
+// Error semantics: only HTTP 404 means "the object is not there". Anything else (403 = wrong credentials or no permission, 5xx, no answer) is a SERVICE problem and is reported as one.
 import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { OUTPUT_KEY_RE, validateKey, type Storage } from "./storage";
@@ -16,7 +20,8 @@ export class S3Storage implements Storage {
     if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(cfg.bucket)) throw new Error("invalid bucket name");
     if (!cfg.accessKeyId || !cfg.secretAccessKey) throw new Error("storage credentials missing");
     this.bucket = cfg.bucket;
-    this.client = new S3Client({ region: cfg.region ?? "auto", endpoint: cfg.endpoint, forcePathStyle: true, credentials: { accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey } });
+    this.client = new S3Client({ region: cfg.region ?? "auto", endpoint: cfg.endpoint, forcePathStyle: true, credentials: { accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey },
+      requestChecksumCalculation: "WHEN_REQUIRED", responseChecksumValidation: "WHEN_REQUIRED" });
   }
   toString() { return `S3Storage(bucket=${this.bucket})`; }             // never expose credentials
 
@@ -26,9 +31,15 @@ export class S3Storage implements Storage {
   async delete(key: string): Promise<void> {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: validateKey(key) }));
   }
+  /** true = the object exists, false = HTTP 404. Everything else throws SERVICE_UNAVAILABLE (503): a 403 (bad credentials, token without permission) must NOT look like "the video is gone". */
   async exists(key: string): Promise<boolean> {
-    try { await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: validateKey(key) })); return true; }
-    catch (e) { const s = (e as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode; if (s === 404 || s === 403) return false; throw e; }
+    validateKey(key);
+    try { await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key })); return true; }
+    catch (e) {
+      const status = (e as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+      if (status === 404) return false;
+      throw new ApiError("SERVICE_UNAVAILABLE", `storage check failed (${status ?? "no response"})`);       // the status only: an SDK message could contain the endpoint
+    }
   }
   async signedGetUrl(key: string, ttlSeconds: number, filename: string) {
     validateKey(key);

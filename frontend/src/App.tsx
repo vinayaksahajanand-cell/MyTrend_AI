@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { MOCK_MODE } from "./api.ts";
 import { signOut, useSession } from "./auth.ts";
+import { AdminTemplates } from "./screens/AdminTemplates.tsx";
 import { AuthScreen } from "./screens/AuthScreen.tsx";
 import { CreateScreen } from "./screens/CreateScreen.tsx";
 import { GalleryScreen } from "./screens/GalleryScreen.tsx";
@@ -28,6 +29,7 @@ export function App() {
         <nav>
           <a href="#/" aria-current={!page ? "page" : undefined}>Templates</a>
           <a href="#/history" aria-current={page === "history" ? "page" : undefined}>My videos</a>
+          {import.meta.env.DEV && <a href="#/admin" aria-current={page === "admin" ? "page" : undefined}>Admin (dev)</a>}
         </nav>
         <span className="who">{session.email}</span>
         <button className="link" onClick={signOut}>Sign out</button>
@@ -36,6 +38,7 @@ export function App() {
         {page === "create" && id ? <CreateScreen key={id} templateId={id} />
           : page === "job" && id ? <JobScreen key={id} jobId={id} />
           : page === "history" ? <HistoryScreen />
+          : import.meta.env.DEV && page === "admin" ? <AdminTemplates />
           : <GalleryScreen />}
       </main>
       <footer className="foot">

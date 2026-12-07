@@ -10,6 +10,11 @@
    false,
    "photo"
   ],
+  "CONSENT_NOT_CONFIRMED": [
+   "Please confirm that you are 18 or older and that you own this photo or have permission from the person shown.",
+   false,
+   "photo"
+  ],
   "DISPATCH_FAILED": [
    "We couldn't create your video this time. Please try again in a little while.",
    false,
@@ -919,6 +924,28 @@
     "finished_at": 1796130020.1,
     "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
     "message": "Please upload two different photos, one for each person.",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   }
+  },
+  {
+   "row": {
+    "created_at": 1796130000.25,
+    "error_code": "CONSENT_NOT_CONFIRMED",
+    "finished_at": 1796130020.1,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "progress": 30,
+    "state": "failed",
+    "template_id": "tpl"
+   },
+   "view": {
+    "can_retry": true,
+    "category": "photo",
+    "created_at": 1796130000.25,
+    "finished_at": 1796130020.1,
+    "job_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "Please confirm that you are 18 or older and that you own this photo or have permission from the person shown.",
     "progress": 30,
     "state": "failed",
     "template_id": "tpl"

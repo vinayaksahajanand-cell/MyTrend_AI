@@ -33,6 +33,24 @@ class Limits:
             raise ValueError("max_template_seconds must be positive")
 
 
+ENHANCER_MODELS = ("gfpgan_1.4",)        # models already in the 13 verified manifest models; a new one needs a manifest entry first
+
+
+@dataclass(frozen=True)
+class Enhancer:
+    """Optional FaceFusion face enhancer for ONE-person templates whose face is larger than the swapper's native 256 px (the swapper alone leaves such a face softer than the footage).
+    `blend` is FaceFusion's --face-enhancer-blend (1 to 100): how much of the enhanced face replaces the swapped one. The flags are the ones used on the Pod in the earlier sharpness
+    sessions: `--processors face_swapper face_enhancer --face-enhancer-model gfpgan_1.4 --face-enhancer-blend 80`. Default (no enhancer) leaves every command unchanged."""
+    model: str = "gfpgan_1.4"
+    blend: int = 80
+
+    def __post_init__(self) -> None:
+        if self.model not in ENHANCER_MODELS:
+            raise ValueError("invalid enhancer model")
+        if isinstance(self.blend, bool) or not isinstance(self.blend, int) or not 1 <= self.blend <= 100:
+            raise ValueError("invalid enhancer blend (1 to 100)")
+
+
 FACE_ORDERS = ("left-right", "right-left", "top-bottom", "bottom-top", "small-large", "large-small", "best-worst", "worst-best")
 
 

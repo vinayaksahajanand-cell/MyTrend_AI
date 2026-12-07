@@ -1,0 +1,7 @@
+# Build context of infra/compose/Dockerfile.frontend. The local test-account store (.devauth) and dependencies never enter the image.
+node_modules
+.devauth
+dist
+test
+.env
+.env.*

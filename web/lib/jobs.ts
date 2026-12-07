@@ -30,6 +30,8 @@ export interface PublicJob {
   finished_at: number | null;
   category?: Category;
   can_retry?: boolean;
+  /** Completed jobs only, when a retention period is configured: Unix seconds after which the video link answers 410. Added by the service layer (not part of the worker's public_view). */
+  video_expires_at?: number;
 }
 
 export function newJobId(): string {

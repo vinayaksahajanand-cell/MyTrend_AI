@@ -124,7 +124,13 @@ Left (each is an owner decision or an approved-spend step; none was done):
 4. The real template registry and catalog content (the worker's registry file + `CATALOG_PATH` with titles, previews and two-person slot labels), kept in sync with what the worker loads.
 5. A RunPod Serverless endpoint and a real end-to-end test (needs a cost cap and approval; the RunPod API key currently answers 401).
 
+## Templates in the localhost gallery
+
+The plain `npm run dev` API reads one registry + catalog pair (`web/data/dev`: the six mock templates). The private real templates live in other pairs and appear only when the API is pointed at them; `npm run dev:local-templates` starts the same API with every eligible one merged in (`npm run dev` stays mock-only; one API at a time). Why and how: `docs/LOCAL_TEMPLATES.md`.
+
 ## Hosting: one decision still open
+
+**The whole stack runs with one command** (`node infra/compose/mytrend.mjs up`: PostgreSQL, this API, a mock worker, the frontend; `docs/COMPOSE.md`). **A container definition exists** (`web/Dockerfile`, plain Node, non-root, health check, graceful shutdown; local smoke test `npm run container:smoke`): see `docs/CONTAINER.md`. Choosing the host is still open.
 
 A two-photo upload is about 20 MB. **Vercel (and similar serverless platforms) cap request bodies at about 4.5 MB**, so this API as written cannot run there. Options: (a) run it as a plain Node server or container on a host without that cap (Railway, Render, Fly.io, a VPS): recommended for the MVP, nothing to change; (b) change to direct-to-R2 uploads with presigned PUT links (the API would then validate the photos after upload): needed only if serverless hosting is a must, and about a day of work. Also: photos downloaded by a browser from R2 links need a CORS rule on the bucket.
 

@@ -2,6 +2,13 @@
 
 Status: **DESIGN ONLY. Nothing is built, installed, uploaded, created or run.** No Pod, R2 bucket or token, registry package or Dockerfile exists. (est.) = estimate; (verify) = check in Phase 2. v1 is backed up in `notes/backup_before_session6_prep/INFRA_DESIGN_v1.md`.
 
+## Update 2026-12-07 (supersedes the statements named here; the original text below is kept as history)
+- **Status:** the design above was built in part (image built and pushed privately, sections 14-15; Pods have run). The "DESIGN ONLY / nothing is created" line at the top is historical.
+- **Persistence:** R2 is postponed (section 13). The persistence option now being prepared is a **Network Volume in CA-MTL-1 mounted at `/workspace`** (10 GB), as an owner-approved *plan only*: **no volume has been created and no Pod deployed for it**. Prepared procedure: `docs/PHASE1B_SUPERVISED_RUNBOOK.md`. Models live in `/workspace/mytrend_models`.
+- **Prices are estimates and must be re-read in the RunPod console before each deploy.** Console read on 2026-12-07: A40 Secure in CA-MTL-1 about **$0.59/hr GPU + $0.004/hr container disk (about $0.594/hr)** against the $0.60/hr ceiling; the **$0.35/hr Community** figure in sections 5, 11, 12 and 13.3 is outdated for this setup (Community cannot be combined with a network volume, and it was not offered on 2026-11-28). Network Volume in CA-MTL-1: only **High-performance** was available (reported by the owner), about **$0.14/GB/month = $1.40/month for 10 GB**, not the $0.07/GB Standard rate quoted in section 5. A40 availability in CA-MTL-1 was low and changing.
+- **Behaviour (RunPod docs, second-hand until tested):** a Pod with a network volume can be stopped; the volume persists across stop and terminate; it must be chosen when the Pod is created and cannot be added later; it is tied to its datacenter. The tension noted in section 5 stands: if CA-MTL-1 has no free A40, nothing can be deployed.
+- **Open and UNVERIFIED:** the mount path with a network volume (expected `/workspace`), the GHCR credential's validity, whether the SSH host key and the provider boot identity (observed field `startedAt`; there is no `lastStartedAt` in the real record) change when the SAME Pod restarts (not yet seen). The controller's safety defaults are unchanged (`require_provider_boot_id=true`, `provider_boot_id_verified=false`, `auto_start_enabled=false`).
+
 ## 0. Decisions recorded (owner, 2026-11-27)
 1. **Registry: GHCR**, private, never public. If GHCR access or pricing is a problem, report it before switching to Docker Hub (see section 7 for what I found).
 2. **R2: one private bucket `mytrend-infra`.** The GPU Pod gets a bucket-scoped, read-only token. No second bucket for now. Credentials never in source code or logs.
@@ -35,7 +42,7 @@ No selfies, templates, extra1 files, outputs or logs. **Models:** `MANIFEST.sha2
 
 **Local model backup (Phase 2 step, needs approval):** the PC has no copy of the models. To avoid renting a GPU for this, download the 13 files on the PC from the same public sources FaceFusion uses (GitHub releases, `huggingface.co/facefusion/models-<tag>`), verify every file against the Session 6 SHA-256 and CRC values, keep them in a git-ignored local folder, then publish to R2. About 1.7 GiB download.
 
-## 5. Network Volume vs R2 (from public RunPod pages read today, not assumed)
+## 5. Network Volume vs R2 (from public RunPod pages read 2026-11-27, not assumed; prices and the Community comparison here are OUTDATED, see the 2026-12-07 update at the top)
 | | Network Volume | R2 (chosen) |
 |---|---|---|
 | Cloud type | **Secure Cloud only** ("only available for Pods in the Secure Cloud") | Works with Community Cloud and Secure Cloud |

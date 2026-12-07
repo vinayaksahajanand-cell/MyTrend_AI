@@ -385,7 +385,7 @@ describe("CORS and response headers", () => {
     const no = await call(templates.GET, "GET", "/v1/templates", { token: t1, headers: { origin: "https://evil.invalid" } });
     expect(no.headers.get("access-control-allow-origin")).toBeNull();
     const pre = await call(jobs.OPTIONS, "OPTIONS", "/v1/jobs", { headers: { origin: "https://app.example.invalid", "access-control-request-method": "POST" } });
-    expect([pre.status, pre.headers.get("access-control-allow-headers"), pre.headers.get("access-control-allow-methods")]).toEqual([204, "Authorization, Content-Type", "GET, POST, OPTIONS"]);
+    expect([pre.status, pre.headers.get("access-control-allow-headers"), pre.headers.get("access-control-allow-methods")]).toEqual([204, "Authorization, Content-Type", "GET, POST, DELETE, OPTIONS"]);
     const preBad = await call(jobs.OPTIONS, "OPTIONS", "/v1/jobs", { headers: { origin: "https://evil.invalid" } });
     expect(preBad.headers.get("access-control-allow-origin")).toBeNull();
   });

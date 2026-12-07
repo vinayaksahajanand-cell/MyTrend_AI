@@ -1,0 +1,43 @@
+{
+ "_note": "DEMO catalog (display data) for the Docker Compose stack. Real titles and previews are authored by the owner.",
+ "templates": {
+  "demo_solo_1": {
+   "title": "Demo solo dance 1",
+   "description": "Demo one-person template: the stand-in worker returns a sample clip.",
+   "sort": 10
+  },
+  "demo_solo_2": {
+   "title": "Demo solo scene 2",
+   "description": "Demo square one-person template.",
+   "sort": 20
+  },
+  "demo_duo_1": {
+   "title": "Demo duo scene (two people)",
+   "description": "Demo two-person template.",
+   "slot_labels": [
+    "Person on the left",
+    "Person on the right"
+   ],
+   "sort": 30
+  },
+  "demo_fail_no_face": {
+   "title": "Test: always fails (no face in the photo)",
+   "description": "Demo only. A job on this template always ends failed with the NO_FACE message.",
+   "sort": 90
+  },
+  "demo_fail_duo": {
+   "title": "Test: two people, always fails (second photo)",
+   "description": "Demo only. A job always ends failed with the NO_FACE_2 message.",
+   "slot_labels": [
+    "Person on the left",
+    "Person on the right"
+   ],
+   "sort": 91
+  },
+  "demo_fail_service": {
+   "title": "Test: always fails (our side)",
+   "description": "Demo only. A job always ends failed with a service-side error.",
+   "sort": 92
+  }
+ }
+}

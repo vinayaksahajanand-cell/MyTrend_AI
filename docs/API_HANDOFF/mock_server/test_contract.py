@@ -93,6 +93,32 @@ class TestMockMatchesSpec(unittest.TestCase):
         s, j = self.call("POST", "/v1/jobs/%s/report" % jid, b'{"reason":"test"}', {"Content-Type": "application/json"}); self.assertEqual(s, 202)
         self.assertEqual(j, {"status": "received"})
 
+    def test_delete_responses_match_the_spec(self):
+        ops = self.spec["paths"]["/v1/jobs/{job_id}"]["delete"], self.spec["paths"]["/v1/jobs/{job_id}/video"]["delete"]
+        for op in ops:
+            self.assertEqual(op["x-implementation-status"], "implemented")
+            self.assertTrue({"204", "401", "404", "409", "429", "500", "503"} <= set(op["responses"]))
+        s, j = self.post("mock_solo_1", {"photo": ("a.png", png(seed=61), "image/png")}); jid = j["job"]["job_id"]
+        for _ in range(100):
+            if self.call("GET", "/v1/jobs/" + jid)[1]["state"] == "completed":
+                break
+            time.sleep(0.02)
+        req = lambda m, p, h=None: urllib.request.Request(self.base + p, method=m, headers=dict({"Authorization": "Bearer " + self.tok}, **(h or {})))
+        def raw(r):
+            try:
+                with urllib.request.urlopen(r, timeout=10) as x:
+                    return x.status, x.read()
+            except urllib.error.HTTPError as e:
+                return e.code, e.read()
+        s, body = raw(req("DELETE", "/v1/jobs/%s/video" % jid, {"X-Mock-Delete-Failure": "storage"}))
+        self.assertEqual(s, 503); self.check(json.loads(body), "Error")
+        s, body = raw(req("DELETE", "/v1/jobs/%s/video" % jid)); self.assertEqual((s, body), (204, b""))
+        s, j = self.call("GET", "/v1/jobs/%s/video" % jid); self.assertEqual(s, 410); self.check(j, "Error")
+        s, body = raw(req("DELETE", "/v1/jobs/" + "b" * 24)); self.assertEqual(s, 404); self.check(json.loads(body), "Error")
+        s, body = raw(urllib.request.Request(self.base + "/v1/jobs/" + jid, method="DELETE")); self.assertEqual(s, 401); self.check(json.loads(body), "Error")
+        s, body = raw(req("DELETE", "/v1/jobs/" + jid)); self.assertEqual((s, body), (204, b""))
+        self.assertEqual(self.call("GET", "/v1/jobs/" + jid)[0], 404)
+
     def test_failed_jobs_validate_and_carry_category_and_can_retry(self):
         for outcome in ("no_face", "service_error"):
             s, j = self.post("mock_solo_1", {"photo": ("a.png", png(seed=hash(outcome) % 90 + 10), "image/png")}, headers={"X-Mock-Outcome": outcome})

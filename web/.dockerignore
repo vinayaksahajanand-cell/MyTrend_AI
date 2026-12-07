@@ -1,0 +1,17 @@
+# Build context of web/Dockerfile = this folder. NOTHING secret or local may enter the image.
+node_modules
+.next
+.env
+.env.*
+!.env.example
+storage_local
+*.tsbuildinfo
+next-env.d.ts
+test
+data/dev
+.git
+.gitignore
+Dockerfile
+.dockerignore
+README.md
+AGENTS.md

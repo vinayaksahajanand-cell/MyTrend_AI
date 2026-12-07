@@ -1,0 +1,143 @@
+# Mytrend_AI: the whole product on ONE computer, in containers. Local development and testing only: nothing here is deployed, nothing costs money, no GPU is used.
+#   node infra/compose/mytrend.mjs up        (generates infra/compose/.env with random LOCAL secrets on first use, builds, starts, waits until everything is healthy)
+#   node infra/compose/mytrend.mjs down      (stops; the database and the stored videos stay)        node infra/compose/mytrend.mjs reset   (also deletes them)
+# Services: db (PostgreSQL 16 with the project's migrations) - s3 (local S3 stand-in for the bucket) - api (the production API image web/Dockerfile, production rules) -
+#           worker (the real worker core with a stand-in renderer: a sample clip, no GPU) - frontend (the Vite dev server with the local dev sign-in).
+# Details and limits: docs/COMPOSE.md.
+name: mytrend
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?run  node infra/compose/mytrend.mjs up  (it writes infra/compose/.env)}
+      POSTGRES_DB: mytrend
+      MYTREND_API_PASSWORD: ${MYTREND_API_PASSWORD:?missing}
+      MYTREND_WORKER_PASSWORD: ${MYTREND_WORKER_PASSWORD:?missing}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # the project's migrations, applied once when the volume is first created (pg_cron/pg_net dispatch migrations 002, 004, 005 are for the hosted database only)
+      - ../sql/001_jobs.sql:/docker-entrypoint-initdb.d/01_001_jobs.sql:ro
+      - ../sql/003_dispatch.sql:/docker-entrypoint-initdb.d/03_003_dispatch.sql:ro
+      - ../sql/006_duo.sql:/docker-entrypoint-initdb.d/06_006_duo.sql:ro
+      - ../sql/007_api.sql:/docker-entrypoint-initdb.d/07_007_api.sql:ro
+      - ../sql/008_reports.sql:/docker-entrypoint-initdb.d/08_008_reports.sql:ro
+      - ../sql/009_delete.sql:/docker-entrypoint-initdb.d/09_009_delete.sql:ro
+      - ./pg_init/99_roles.sh:/docker-entrypoint-initdb.d/99_roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d mytrend && psql -U postgres -d mytrend -tAc 'select 1 from public.jobs limit 1' >/dev/null"]
+      interval: 3s
+      timeout: 4s
+      retries: 30
+      start_period: 5s
+    restart: unless-stopped
+
+  # The bucket stand-in AND the network address of the API: the API shares this container's network namespace so that the pre-signed video links it creates (they carry the storage
+  # address) point to http://localhost:${S3_PORT}, which is reachable from the browser. With a real bucket (R2) the address is public and none of this is needed.
+  s3:
+    image: mytrend-compose-s3:latest
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.s3
+    environment:
+      FAKE_S3_BUCKET: mytrend-local
+      FAKE_S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?missing}
+      FAKE_S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?missing}
+      FAKE_S3_PORT: ${S3_PORT:-9000}
+    ports:
+      - "127.0.0.1:${S3_PORT:-9000}:${S3_PORT:-9000}"
+      - "127.0.0.1:${API_PORT:-8787}:${API_PORT:-8787}"        # the API's port is published here because the API lives in this container's network namespace
+    volumes:
+      - s3data:/data
+    restart: unless-stopped
+
+  api:
+    image: mytrend-api:compose
+    build:
+      context: ../../web
+    network_mode: "service:s3"
+    depends_on:
+      db:
+        condition: service_healthy
+      s3:
+        condition: service_healthy
+    environment:
+      PORT: ${API_PORT:-8787}
+      AUTH_ISSUER: https://compose.invalid/auth/v1
+      AUTH_AUDIENCE: authenticated
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?missing}
+      DATABASE_URL_API: postgres://mytrend_api:${MYTREND_API_PASSWORD}@db:5432/mytrend
+      STORAGE_DRIVER: s3
+      S3_ENDPOINT: http://localhost:${S3_PORT:-9000}
+      S3_BUCKET: mytrend-local
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+      S3_REGION: auto
+      TEMPLATE_REGISTRY_PATH: /app/data/registry.json
+      CATALOG_PATH: /app/data/catalog.json
+      API_CORS_ORIGINS: http://localhost:${FRONTEND_PORT:-5173},http://127.0.0.1:${FRONTEND_PORT:-5173}
+      VIDEO_RETENTION_DAYS: "30"
+      RATE_LIMIT_USER_WRITE_PER_MIN: "60"
+    volumes:
+      - ./data:/app/data:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  worker:
+    image: mytrend-compose-worker:latest        # not 'mytrend-worker': that name belongs to the real GPU worker image
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.mock-worker
+    depends_on:
+      db:
+        condition: service_healthy
+      s3:
+        condition: service_healthy
+    environment:
+      STORE_BACKEND: postgres
+      DATABASE_URL: postgres://mytrend_worker:${MYTREND_WORKER_PASSWORD}@db:5432/mytrend
+      STORAGE_BACKEND: s3
+      S3_ENDPOINT: http://s3:${S3_PORT:-9000}
+      S3_BUCKET: mytrend-local
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+      S3_REGION: auto
+      SEED_DIR: /seed
+      STAND_IN_DELAY_S: ${STAND_IN_DELAY_S:-4}
+    volumes:
+      - ./data:/seed:ro
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  frontend:
+    image: mytrend-compose-frontend:latest
+    build:
+      context: ../../frontend
+      dockerfile: ../infra/compose/Dockerfile.frontend
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      FRONTEND_PORT: ${FRONTEND_PORT:-5173}
+      VITE_API_BASE_URL: http://localhost:${API_PORT:-8787}
+      VITE_GENERATION_MODE: mock
+      AUTH_ISSUER: https://compose.invalid/auth/v1
+      AUTH_AUDIENCE: authenticated
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET}
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:${FRONTEND_PORT:-5173}"
+    volumes:
+      - devauth:/data/devauth
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  s3data:
+  devauth:

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Job } from "../api/mytrend_client.ts";
-import { api, explain, MytrendApiError } from "../api.ts";
+import { api, explain, MOCK_MODE, MytrendApiError } from "../api.ts";
 
 /** Progress -> video preview + download; failures show the API's own message and the right next step. */
 export function JobScreen({ jobId }: { jobId: string }) {
@@ -8,6 +8,10 @@ export function JobScreen({ jobId }: { jobId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [gone, setGone] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [videoDeleted, setVideoDeleted] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [waited, setWaited] = useState(0);                                       // seconds on this screen: long waits get a reassuring note (real generation has a cold start)
   useEffect(() => { const t0 = Date.now(); const i = setInterval(() => setWaited(Math.floor((Date.now() - t0) / 1000)), 5000); return () => clearInterval(i); }, [jobId]);
@@ -25,6 +29,19 @@ export function JobScreen({ jobId }: { jobId: string }) {
     if (job?.state !== "completed") return;
     api.getVideoLink(jobId).then((l) => setLink(l.download_url), (e) => { if (e instanceof MytrendApiError && e.code === "VIDEO_UNAVAILABLE") setGone(true); else setError(explain(e).message); });   // links are short-lived: asked for when needed, never stored
   }, [jobId, job?.state, attempt]);
+
+  /** "video": delete only the file (the job stays in My videos as expired). "job": delete the video AND the history entry. Shown as done only after the API said 204 (404 = already gone). */
+  async function remove(what: "video" | "job") {
+    setDeleting(true); setDeleteError(null);
+    try {
+      if (what === "video") await api.deleteJobVideo(jobId); else await api.deleteJob(jobId);
+    } catch (e) {
+      if (!(e instanceof MytrendApiError && e.code === "NOT_FOUND")) { setDeleteError(explain(e).message); setDeleting(false); return; }
+      what = "job";
+    }
+    setDeleting(false); setDeleteOpen(false); setLink(null);
+    if (what === "job") location.hash = "#/history"; else setVideoDeleted(true);
+  }
 
   if (error) return <div className="card"><p role="alert" className="error">{error}</p><button className="primary" onClick={() => setAttempt((n) => n + 1)}>Try again</button> <a href="#/history">My videos</a></div>;
   if (!job) return <p className="muted">Loading...</p>;
@@ -51,14 +68,26 @@ export function JobScreen({ jobId }: { jobId: string }) {
       </div>
     );
   }
+  if (videoDeleted) return <div className="card"><h1>Video deleted</h1><p className="muted">It stays in My videos as an expired entry.</p><p><a className="btn primary" href="#/history">My videos</a> <a href="#/">Make a new one</a></p></div>;
   if (gone) return <div className="card"><h1>This video is no longer available</h1><p><a href="#/">Make a new one</a></p></div>;
   return (
     <div className="card center">
       <h1>Your video is ready</h1>
+      {MOCK_MODE && <p className="muted small" role="note">Demo mode: this is a sample clip, not a video made from your photo.</p>}
       {link ? (
         <>
           <video src={link} controls playsInline preload="metadata" />
+          {typeof job.video_expires_at === "number" && <p className="muted small" data-testid="expiry">Available until {new Date(job.video_expires_at * 1000).toLocaleDateString()}. Download it to keep it.</p>}
           <p><a className="btn primary" href={link} download={`mytrend-${jobId}.mp4`}>Download video</a> <a href="#/">Make another</a></p>
+          {!deleteOpen ? <p><button className="small" onClick={() => setDeleteOpen(true)}>Delete...</button></p> : (
+            <div role="group" aria-label="Delete this video">
+              <p className="small">What would you like to delete?</p>
+              <p><button disabled={deleting} onClick={() => void remove("video")}>Delete the video only (it stays in My videos as expired)</button></p>
+              <p><button className="primary" disabled={deleting} onClick={() => void remove("job")}>Delete the video and remove it from My videos</button></p>
+              <p><button disabled={deleting} onClick={() => setDeleteOpen(false)}>Keep it</button></p>
+              {deleteError && <p role="alert" className="error small">{deleteError}</p>}
+            </div>
+          )}
         </>
       ) : <p className="muted">Getting your video...</p>}
     </div>

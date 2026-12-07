@@ -6,7 +6,7 @@ export type Category = "photo" | "service";
 export const WORKER_CODES = [
   "BAD_IMAGE", "IMAGE_TOO_LARGE", "IMAGE_DIMENSIONS", "UNSUPPORTED_TYPE", "AGE_NOT_CONFIRMED", "UNKNOWN_TEMPLATE", "TOO_MANY_JOBS", "INVALID_REQUEST",
   "NO_FACE", "TIMEOUT", "RUNNER_FAILED", "OUTPUT_INVALID", "PROVENANCE_FAILED", "STORAGE_ERROR", "WORKER_LOST", "TEMPLATE_INVALID", "INPUT_MISSING",
-  "EXPIRED", "INTERNAL", "MODEL_INVALID", "DISPATCH_FAILED", "NO_FACE_2", "SAME_PHOTO",
+  "EXPIRED", "INTERNAL", "MODEL_INVALID", "DISPATCH_FAILED", "NO_FACE_2", "SAME_PHOTO", "CONSENT_NOT_CONFIRMED",
 ] as const;
 export type WorkerCode = (typeof WORKER_CODES)[number];
 
@@ -39,6 +39,7 @@ export const WORKER_TABLE: Record<WorkerCode, [string, boolean, Category]> = {
   INTERNAL: [GENERIC, false, "service"],
   MODEL_INVALID: [GENERIC, false, "service"],
   NO_FACE_2: ["We couldn't find a clear face in the second photo. Please try a front-facing photo with good light.", false, "photo"],
+  CONSENT_NOT_CONFIRMED: ["Please confirm that you are 18 or older and that you own this photo or have permission from the person shown.", false, "photo"],
   SAME_PHOTO: ["Please upload two different photos, one for each person.", false, "photo"],
   DISPATCH_FAILED: [GENERIC, false, "service"],
 };

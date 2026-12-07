@@ -110,7 +110,7 @@ await api.createJob({ templateId: duo.id, photo: photo1, photo2: photo2, ageConf
 curl -H "Authorization: Bearer $TOKEN" -F template_id=solo_a -F age_confirmed=true -F photo=@me.jpg http://localhost:8787/v1/jobs
 curl -H "Authorization: Bearer $TOKEN" -F template_id=duo_a -F age_confirmed=true -F age_confirmed_2=true -F photo=@p1.jpg -F photo_2=@p2.jpg http://localhost:8787/v1/jobs
 ```
-Answers: **202** `{ "job": {...}, "created": true }` = queued; **200** `created: false` = an identical live job already existed (same user, template and photos): use that job, do not show a second one. A user may have **2 active jobs** at once (`429 TOO_MANY_JOBS` beyond that). `age_confirmed` must be exactly the text `true`. React Native: append `{ uri, name, type }` objects instead of Blobs.
+Answers: **202** `{ "job": {...}, "created": true }` = queued; **200** `created: false` = an identical job already existed (same user, template and photos in the same order; it is queued, processing **or already completed**, a failed job does not count): use that job, do not show a second one. So "make it again" with the same photo and template returns the finished video until the user deletes it (`DELETE /v1/jobs/{id}`); a retry after a failure creates a new job. Details: `API_LIFECYCLE.md`. A user may have **2 active jobs** at once (`429 TOO_MANY_JOBS` beyond that). `age_confirmed` must be exactly the text `true`. React Native: append `{ uri, name, type }` objects instead of Blobs.
 
 ## 6. Upload progress, then job progress
 
@@ -134,7 +134,7 @@ const job = await api.waitForJob(id, { signal: stop.signal, onUpdate: (j) => set
 | `completed` | ready | play and download (section 8) |
 | `failed` | see section 9 | `message`; `category` decides the next step |
 
-Timing: GPU processing is about 20 to 55 seconds, plus queueing and a cold start that are **not measured yet**. Show a patience message after about 2 minutes ("Still working. You can leave this screen: your video will be in My videos"); the job keeps running on the server. A job that does not finish in 24 hours is failed automatically (`EXPIRED` message).
+Timing: GPU processing is about 20 to 55 seconds, plus queueing and a cold start that are **not measured yet**. Show a patience message after about 2 minutes ("Still working. You can leave this screen: your video will be in My videos"); the job keeps running on the server. A job still queued or processing after 24 hours is meant to be failed automatically (`EXPIRED` message) by the worker's janitor or the database schedule, **neither of which runs anywhere yet** (see `API_LIFECYCLE.md`), so do not rely on it today: keep polling logic that gives up gracefully on the client side after a long wait.
 
 ## 7. History ("My videos")
 
@@ -152,6 +152,19 @@ const { download_url } = await api.getVideoLink(id);
 * **React Native / Expo:** download with `expo-file-system` (`downloadAsync`) or `react-native-blob-util` to a local file, then use the share sheet or save to the gallery; play it with the video component from the local path.
 * **Never** crop, re-encode or cover the visible "AI Generated" label baked into every video.
 * The local no-GPU API returns one sample clip for every job (a 3 s test pattern marked "MOCK - AI Generated"); the real video will be the template at its own size.
+
+### Deleting a video (new)
+
+- `DELETE /v1/jobs/{job_id}` removes the video **and** the history entry. `204`, empty body. Afterwards the job is `404`. A video link you fetched earlier stops working at once.
+- `DELETE /v1/jobs/{job_id}/video` removes **only the video file**; the job stays in the history as `completed` and its link answers `410 VIDEO_UNAVAILABLE` (show the "expired" state). Repeating it is `204` again.
+- A job that is still `queued` or `processing` answers `409 JOB_NOT_COMPLETED` with the message "This video is still being created. Please try again when it has finished." Disable the delete button until `completed` or `failed`.
+- `503 SERVICE_UNAVAILABLE` means NOTHING is guaranteed to be deleted: show "Please try again" and let the user repeat (it is safe to repeat). Only `204` means deleted.
+- The browser sends a CORS preflight for `DELETE`; the API allows `GET, POST, DELETE, OPTIONS` for the configured origins. Client: `await client.deleteJob(id)` and `await client.deleteJobVideo(id)` (both resolve with nothing on 204 and throw `MytrendApiError` otherwise). **Only a resolved promise means deleted**: remove the row from your list then, or when the error is `NOT_FOUND` (already gone). On any other error keep the row and show `error.message`. Mock server: same routes and messages; force failures with the request header `X-Mock-Delete-Failure: storage | database` (storage: 503, nothing deleted; database: 503 after the video is gone, the job stays listed and its link is 410). The app screens (`frontend/src/screens/HistoryScreen.tsx`, `JobScreen.tsx`) ask for confirmation first and show exactly these states.
+
+### Delete all my videos, and when a video expires (new)
+
+- `await client.deleteAllJobs()` (`DELETE /v1/jobs`) deletes every finished video and history entry of the signed-in user (not the sign-in account) and resolves with `{ deleted }` (the API does at most 100 per call; the client repeats until none remain). A job that is still `queued` or `processing` makes it `409 JOB_NOT_COMPLETED` and NOTHING is deleted: tell the user to wait. `503` means some may already be deleted: show "Please try again" (repeating is safe). Clear your list only after it resolves. `frontend/src/screens/HistoryScreen.tsx` shows the pattern (confirmation first, an alert on failure that keeps the list).
+- Completed jobs carry `video_expires_at` (Unix seconds) when the server has a retention period: show "Available until <date>" on the video screen and an "Expired" label in the list once it is in the past (the link would answer `410 VIDEO_UNAVAILABLE`). Absent = no limit announced. Mock: `MOCK_RETENTION_S=<seconds>` turns it on.
 
 ## 9. Errors and failed jobs
 

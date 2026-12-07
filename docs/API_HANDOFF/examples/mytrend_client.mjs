@@ -96,7 +96,11 @@ export class MytrendClient {
             fd.append("template_id", input.templateId);
             fd.append("age_confirmed", input.ageConfirmed === true ? "true" : "false"); // must be exactly "true"
             fd.append("photo", input.photo, "photo.jpg");
+            if (input.rightsConfirmed === true)
+                fd.append("rights_confirmed", "true");
             if (input.photo2) {
+                if (input.rightsConfirmed2 === true)
+                    fd.append("rights_confirmed_2", "true");
                 fd.append("age_confirmed_2", input.ageConfirmed2 === true ? "true" : "false");
                 fd.append("photo_2", input.photo2, "photo2.jpg");
             }
@@ -175,6 +179,35 @@ export class MytrendClient {
     async getVideoLink(jobId) {
         return (await this.request(`/v1/jobs/${encodeURIComponent(jobId)}/video`)).body; // temporary: ask again instead of storing it
     }
+    /**
+     * Deletes the finished video AND removes the job from "My videos". Resolves with nothing on success (HTTP 204). Errors: 404 NOT_FOUND (not your job, or already deleted: treat as gone),
+     * 409 JOB_NOT_COMPLETED (still being created: wait), 503 SERVICE_UNAVAILABLE (NOT deleted for sure: tell the user to try again; repeating is safe), 401 UNAUTHENTICATED.
+     * Only a resolved promise means it is deleted. Remove the job from your list when it resolves (or on 404).
+     */
+    async deleteJob(jobId) {
+        await this.request(`/v1/jobs/${encodeURIComponent(jobId)}`, { method: "DELETE" });
+    }
+    /**
+     * Deletes ONLY the video file. The job stays in "My videos" as completed, and getVideoLink() then fails with VIDEO_UNAVAILABLE (410, the "expired" state), exactly as after the retention period.
+     * Idempotent: deleting a video that is already gone resolves again. Same errors as deleteJob; a failed job has no video (409).
+     */
+    async deleteJobVideo(jobId) {
+        await this.request(`/v1/jobs/${encodeURIComponent(jobId)}/video`, { method: "DELETE" });
+    }
+    /**
+     * Deletes ALL the user's finished videos and history entries (the sign-in account itself is not touched). The API deletes at most 100 per call; this repeats until none remain and resolves with the total.
+     * Errors: 409 JOB_NOT_COMPLETED when a video is still being created (NOTHING is deleted: wait and retry), 503 SERVICE_UNAVAILABLE (some may already be deleted; repeating is safe), 401.
+     */
+    async deleteAllJobs() {
+        let deleted = 0;
+        for (let i = 0; i < 100; i++) {
+            const b = (await this.request("/v1/jobs", { method: "DELETE" })).body;
+            deleted += b.deleted;
+            if (!b.remaining || b.deleted === 0)
+                return { deleted };
+        }
+        return { deleted };
+    }
     async listJobs(o = {}) {
         const q = new URLSearchParams({ limit: String(o.limit ?? 20) });
         if (o.cursor)
@@ -199,6 +232,7 @@ export function describeError(e) {
     const base = { message: e.message, requestId: e.requestId };
     switch (e.code) {
         case "AGE_NOT_CONFIRMED": return { ...base, action: "confirm_age" };
+        case "CONSENT_NOT_CONFIRMED": return { ...base, action: "confirm_consent" }; // the photos stay: the user only has to tick the statements
         case "UNKNOWN_TEMPLATE": return { ...base, action: "choose_template" };
         case "TOO_MANY_JOBS":
         case "RATE_LIMITED": return { ...base, action: "wait" };

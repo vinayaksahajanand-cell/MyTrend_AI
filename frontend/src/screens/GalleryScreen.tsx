@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { Template } from "../api/mytrend_client.ts";
 import { api, explain } from "../api.ts";
+import { DevPlayer, posterUrl, useDevMedia, type DevMediaIndex } from "./DevMedia.tsx";
+import { CandidateCatalogue } from "./CandidateCatalogue.tsx";
 
 type Filter = "all" | 1 | 2;
 const isTest = (t: Template) => /^test:/i.test(t.title) || t.id.startsWith("mock_fail_");
@@ -10,6 +12,7 @@ export function GalleryScreen() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [showTests, setShowTests] = useState(false);
+  const media = useDevMedia();
   const load = () => { setError(null); api.listTemplates().then(setTemplates, (e) => setError(explain(e).message)); };
   useEffect(load, []);
 
@@ -26,26 +29,32 @@ export function GalleryScreen() {
         ))}
       </div>
       {real.length === 0 && <p className="muted">No templates here yet.</p>}
-      <div className="grid">{real.map((t) => <TemplateCard key={t.id} t={t} />)}</div>
+      <div className="grid">{real.map((t) => <TemplateCard key={t.id} t={t} m={media[t.id]} />)}</div>
       {import.meta.env.DEV && tests.length > 0 && (
         <details className="dev" open={showTests} onToggle={(e) => setShowTests((e.target as HTMLDetailsElement).open)}>
           <summary>Developer test templates (always fail, to try the error screens)</summary>
           <div className="grid">{tests.map((t) => <TemplateCard key={t.id} t={t} />)}</div>
         </details>
       )}
+      {import.meta.env.DEV && <CandidateCatalogue />}
     </>
   );
 }
 
-function TemplateCard({ t }: { t: Template }) {
+function TemplateCard({ t, m }: { t: Template; m?: DevMediaIndex[string] }) {
+  const [playing, setPlaying] = useState(false);
   return (
     <a className="tcard" href={`#/create/${encodeURIComponent(t.id)}`}>
       <div className={`thumb f${t.faces}`}>
-        {t.preview_url ? <img src={t.preview_url} alt="" loading="lazy" /> : <span aria-hidden="true">{t.faces === 2 ? "👥" : "🎬"}</span>}
+        {import.meta.env.DEV && m?.video && playing ? <span onClick={(e) => e.preventDefault()}><DevPlayer id={t.id} m={m} /></span>
+          : t.preview_url ? <img src={t.preview_url} alt="" loading="lazy" />
+          : import.meta.env.DEV && m?.poster ? <img src={posterUrl(t.id, m)} alt="" loading="lazy" />
+          : <span aria-hidden="true">{t.faces === 2 ? "👥" : "🎬"}</span>}
+        {import.meta.env.DEV && m?.video && <button type="button" className="playbtn" data-play={t.id} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setPlaying((p) => !p); }}>{playing ? "Close preview" : "▶ Play preview"}</button>}
       </div>
       <div className="tbody">
         <strong>{t.title}</strong>
-        <span className="muted small">{t.faces === 2 ? "Two people" : "One person"} · {t.duration_s} s · {t.width >= t.height ? "landscape" : "portrait"}</span>
+        <span className="muted small">{t.faces === 2 ? "Two people" : "One person"} · {t.duration_s} s · {t.width === t.height ? "square" : t.width > t.height ? "landscape" : "portrait"}</span>
         {t.description && <span className="small">{t.description}</span>}
       </div>
     </a>

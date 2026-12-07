@@ -20,11 +20,20 @@ BASE_REQUIRED = ("yoloface_8n", "2dfan4", "fan_68_5", "arcface_w600k_r50", "fair
 OCCLUSION_REQUIRED = ("xseg_1",)
 
 
-def required_for(masks: Iterable[str]) -> List[str]:
+def required_for(masks: Iterable[str], enhancer_models: Iterable[str] = ()) -> List[str]:
     out = list(BASE_REQUIRED)
     if "occlusion" in set(masks):
         out += list(OCCLUSION_REQUIRED)
+    for m in enhancer_models:                                   # a template with a face enhancer also needs that model (and its .hash)
+        if m not in out:
+            out.append(m)
     return out
+
+
+def required_for_registry(registry) -> List[str]:
+    """Every model the ACTIVE templates of a registry need: the base set, xseg_1 for an occlusion mask, and the enhancer models of templates that use one."""
+    tpls = [registry.get(t) for t in registry.ids()]
+    return required_for([t.mask for t in tpls], [t.enhancer.model for t in tpls if t.enhancer])
 
 
 def parse_manifest(sha_path: str, crc_path: str) -> Dict[str, Tuple[str, str]]:

@@ -22,6 +22,20 @@ export function parseEnvText(text: string): Record<string, string> {
   return out;
 }
 
+/** One start-up line saying WHICH template files the API loaded and how many templates they expose (the same rule as lib/catalog.ts: active in the registry AND listed in the catalog), so "why is template X
+ *  missing?" is answered by the first lines of the server log. Development only (nothing for production). `registryText` / `catalogText` are the file contents, or null when unreadable. */
+export function templateDiagnostics(env: Record<string, string | undefined>, registryText: string | null, catalogText: string | null): string[] {
+  if (env.NODE_ENV === "production") return [];
+  const reg = env.TEMPLATE_REGISTRY_PATH ?? "(unset)", cat = env.CATALOG_PATH ?? "(unset)";
+  let ids: string[] | null = null;
+  try {
+    const r = JSON.parse(registryText ?? ""), c = JSON.parse(catalogText ?? "");
+    ids = (r.templates ?? []).filter((e: { id: string; active?: boolean }) => e.active !== false && c.templates?.[e.id] && c.templates[e.id].listed !== false).map((e: { id: string }) => e.id);
+  } catch { /* unreadable: reported below */ }
+  const mode = /local_templates/.test(reg) ? "LOCAL TEMPLATES overlay (mock + private real templates)" : "default set";
+  return [`[mytrend-api] templates: ${mode}: ${ids ? `${ids.length} exposed (${ids.join(", ")})` : "files unreadable"}; registry=${reg}, catalog=${cat}`];
+}
+
 /** The lines to print at start-up (empty when there is nothing to say). `envLocalText` is the content of web/.env.local, or null when there is none. */
 export function devAuthDiagnostics(env: Record<string, string | undefined>, envLocalText: string | null): string[] {
   if (env.NODE_ENV === "production") return [];

@@ -18,7 +18,7 @@ const dev = (over: Record<string, string | undefined> = {}) => {
   } as Record<string, string | undefined>;
 };
 const prod = (over: Record<string, string | undefined> = {}) => ({
-  NODE_ENV: "production", AUTH_ISSUER: ISSUER, AUTH_JWT_SECRET: TEST_SECRET, STORAGE_DRIVER: "s3", S3_ENDPOINT: "https://acct.r2.example.invalid", S3_BUCKET: "mytrend-videos", S3_ACCESS_KEY_ID: "AKIDEXAMPLE",
+  NODE_ENV: "production", CONSENT_WORDING_VERSION: "test-wording-v0", AUTH_ISSUER: ISSUER, AUTH_JWT_SECRET: TEST_SECRET, STORAGE_DRIVER: "s3", S3_ENDPOINT: "https://acct.r2.example.invalid", S3_BUCKET: "mytrend-videos", S3_ACCESS_KEY_ID: "AKIDEXAMPLE",
   S3_SECRET_ACCESS_KEY: "SECRETEXAMPLEKEY0123456789", DATABASE_URL_API: "postgresql://mytrend_api:pw@127.0.0.1:1/mytrend", API_CORS_ORIGINS: "https://app.example.invalid",
   TEMPLATE_REGISTRY_PATH: path.join(FIXTURES, "registry.json"), CATALOG_PATH: path.join(FIXTURES, "catalog.json"), ...over,
 } as Record<string, string | undefined>);

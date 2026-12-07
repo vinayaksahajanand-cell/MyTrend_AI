@@ -9,6 +9,8 @@ export interface WorkerNotifier {
   readonly name: string;
   /** Called once after a NEW job row was stored. Must not throw for ordinary failures; the caller ignores anything it does throw. */
   jobQueued(event: { jobId: string }): Promise<void>;
+  /** OPTIONAL richer call used by the dispatch layer (lib/worker_dispatch.ts): the worker's explicit answer instead of success/throw. */
+  dispatch?(req: import("./worker_dispatch").DispatchRequest, signal: AbortSignal): Promise<import("./worker_dispatch").DispatchResult>;
 }
 
 /** The default: dispatch is done by the database, nothing to tell. */

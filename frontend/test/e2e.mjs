@@ -26,6 +26,7 @@ function png(seed, file) {                                  // a synthetic gradi
 }
 const P1 = png(1, "p1.png"), P2 = png(77, "p2.png"), P3 = png(150, "p3.png");
 writeFileSync(path.join(tmp, "notes.txt"), "not an image");
+writeFileSync(path.join(tmp, "broken.png"), "this is not a png at all");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = spawn(browserPath, ["--headless=new", "--disable-gpu", "--no-first-run", "--autoplay-policy=no-user-gesture-required", `--user-data-dir=${path.join(tmp, "profile")}`, `--remote-debugging-port=${debugPort}`, "--remote-allow-origins=*", "--window-size=1100,900", "about:blank"], { stdio: "ignore" });
@@ -46,6 +47,8 @@ try {
   const waitFor = async (expr, label, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { try { if (await ev(`!!(${expr})`)) return true; } catch { /* page navigating */ } await sleep(250); } console.log(`  (timeout waiting for: ${label})`); return false; };
   const text = () => ev("document.body.innerText");
   const click = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; e.click(); return true; })()`);
+  // two statements per person (18+ and "I own this face / have permission"): tick both inside the given slot
+  const tickBoth = async (slot) => { await click(`${slot} label:nth-of-type(2) input`); await click(`${slot} label:nth-of-type(3) input`); };
   const clickText = (tag, t) => ev(`(() => { const e=[...document.querySelectorAll(${JSON.stringify(tag)})].find(x=>x.innerText.trim().includes(${JSON.stringify(t)})); if(!e) return false; e.click(); return true; })()`);
   const typeInto = (sel, v) => ev(`(() => { const e=document.querySelector(${JSON.stringify(sel)}); const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(e,${JSON.stringify(v)}); e.dispatchEvent(new Event('input',{bubbles:true})); return true; })()`);
   async function setFiles(nth, file) {
@@ -85,19 +88,27 @@ try {
   // ---- 3. single-person workflow
   await ev("location.hash = '#/create/mock_solo_1'");
   await waitFor("document.querySelector('input[type=file]')", "create screen");
-  check("create button is disabled until a photo AND the 18+ tick exist", await ev("document.querySelector('button.big').disabled"));
+  check("create button is disabled until a photo exists", await ev("document.querySelector('button.big').disabled"));
   await setFiles(0, path.join(tmp, "notes.txt"));
   check("a non-image file is refused with a message", await waitFor("document.body.innerText.includes('JPEG or PNG')", "file type message"));
+  await setFiles(0, path.join(tmp, "broken.png"));
+  check("a damaged file with a .png name is refused after the browser fails to open it", await waitFor("document.body.innerText.includes(\"can't be opened\") && !document.querySelector('.shot img')", "undecodable message"));
   await setFiles(0, P1);
   check("the chosen photo is previewed", await waitFor("document.querySelector('.shot img')", "preview"));
-  check("the 18+ tick is locked until a photo exists, and still required after", await ev("document.querySelector('.slot .check input').disabled === false && document.querySelector('button.big').disabled"));
-  await click(".slot .check input");
+  check("the two statements are unlocked once a photo exists (two per person)", await ev("document.querySelectorAll('.slot .check input').length === 2 && [...document.querySelectorAll('.slot .check input')].every(i => !i.disabled && !i.checked)"));
+  await click("button.big");
+  check("clicking Create without ticking both statements shows a clear message and stays on the screen", await waitFor("document.body.innerText.includes('Please tick both statements to continue') && !/#\/job\//.test(location.hash)", "missing declarations message"));
+  await click(".slot label:nth-of-type(2) input");
+  await click("button.big");
+  check("ONE statement is not enough", await ev("document.body.innerText.includes('Please tick both statements to continue') && !/#\/job\//.test(location.hash)"));
+  await click(".slot label:nth-of-type(3) input");
   check("create button enables with photo + confirmation", await ev("!document.querySelector('button.big').disabled"));
   await click("button.big");
   check("job screen opens and shows progress", await waitFor("/#\\/job\\//.test(location.hash) && /(in line|Creating your video)/.test(document.body.innerText)", "job screen"));
   const sawProgress = await waitFor("(() => { const p=document.querySelector('progress[aria-label=\"Video progress\"]'); return !!p && p.value > 0 && p.value < 100; })()", "mid-progress", 25000);
   check("progress bar advances while processing", sawProgress);
   check("video appears when completed, with a Download link", await waitFor("document.querySelector('video') && document.querySelector('a[download]')", "video", 60000));
+  check("completed screen says it is a demo sample clip (mock mode)", /Demo mode: this is a sample clip/.test(await text()));
   const media = await ev("(async () => { const v=document.querySelector('video'); await new Promise(r=>{ if (v.readyState>=1) r(); else v.addEventListener('loadedmetadata', r, {once:true}); setTimeout(r, 8000); }); return { dur: v.duration, w: v.videoWidth, src: v.src.replace(/media\\/.*/, 'media/<token>'), dl: document.querySelector('a[download]').getAttribute('download') }; })()");
   check("the signed link plays in a real <video> (metadata loaded)", media.dur > 0 && media.w > 0, JSON.stringify(media));
   const hashSolo = await ev("location.hash");
@@ -108,12 +119,14 @@ try {
   check("two-person template shows two labelled slots", /Person on the left/.test(await text()) && /Person on the right/.test(await text()));
   await setFiles(0, P2); await setFiles(1, P3);
   await waitFor("document.querySelectorAll('.shot img').length === 2", "two previews");
-  await click(".slot:nth-child(1) .check input");
-  check("with only ONE person's 18+ tick the button stays disabled", await ev("document.querySelector('button.big').disabled"));
+  check("duo: two statements per person, each ONE text block (no broken columns), under the slot heading that names the person", await ev("[...document.querySelectorAll('.slot .check')].length === 4 && [...document.querySelectorAll('.slot .check')].every(l => l.children.length === 2)") && /Person on the left/.test(await text()));
+  await tickBoth(".slot:nth-child(1)");
+  await click("button.big");
+  check("with only the FIRST person's statements ticked the message names the second person and nothing is sent", await ev("document.body.innerText.includes('Please tick both statements for “Person on the right”') && !/#\/job\//.test(location.hash)"));
   await clickText("button", "Swap the two photos");
   check("swapping the photos clears both 18+ ticks (they belong to the person)", await ev("[...document.querySelectorAll('.slot .check input')].every(i=>!i.checked)"));
-  await click(".slot:nth-child(1) .check input"); await click(".slot:nth-child(2) .check input");
-  check("both ticks enable the button", await ev("!document.querySelector('button.big').disabled"));
+  await tickBoth(".slot:nth-child(1)"); await tickBoth(".slot:nth-child(2)");
+  check("all four statements ticked: the button is enabled", await ev("!document.querySelector('button.big').disabled"));
   await click("button.big");
   check("two-person job completes with a video", await waitFor("document.querySelector('video') && document.querySelector('a[download]')", "duo video", 60000));
   const hashDuo = await ev("location.hash");
@@ -123,7 +136,7 @@ try {
   await waitFor("document.querySelectorAll('input[type=file]').length === 2", "two slots again");
   await setFiles(0, P1); await setFiles(1, P1);
   await waitFor("document.querySelectorAll('.shot img').length === 2", "two previews again");
-  await click(".slot:nth-child(1) .check input"); await click(".slot:nth-child(2) .check input");
+  await tickBoth(".slot:nth-child(1)"); await tickBoth(".slot:nth-child(2)");
   await click("button.big");
   check("the same photo twice: the API's message is shown and the photos are cleared", await waitFor("document.querySelector('[role=alert].box') && document.querySelectorAll('.shot img').length === 0", "SAME_PHOTO error"), JSON.stringify((await ev("document.querySelector('[role=alert].box')?.innerText || ''")).slice(0, 120)));
 
@@ -133,7 +146,7 @@ try {
     await waitFor("document.querySelector('input[type=file]')", "create " + tpl);
     await setFiles(0, P1);
     await waitFor("document.querySelector('.shot img')", "preview " + tpl);
-    await click(".slot .check input"); await click("button.big");
+    await tickBoth(".slot"); await click("button.big");
     const failed = await waitFor("/couldn't make this video/.test(document.body.innerText)", label, 60000);
     const t = await text();
     check(`${label}: failure screen with the API's message and a next step`, failed && (tpl === "mock_fail_no_face" ? /new photo/i.test(t) : /Try again/.test(t)), JSON.stringify(t.split("\n").filter((l) => /face|problem|sorry|wrong|try/i.test(l)).slice(0, 2)));

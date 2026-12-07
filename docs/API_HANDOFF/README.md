@@ -1,8 +1,8 @@
-# Mytrend_AI API handoff package for the app developer (2026-12-02)
+# Mytrend_AI API handoff package for the app developer (updated 2026-12-04)
 
 Mytrend_AI turns a selfie into a short AI video: the user picks a template (one person, or two people), uploads one or two photos, waits for a job to finish, and downloads the video.
 
-> **Important: the real API now exists but is not deployed.** The HTTP API is implemented in `../../web/` (Next.js) and tested locally; there is **no staging or production URL yet**. Until the owner gives you one, build against the **mock server** (fake data, any token, not production-ready) or run the **real API locally** with no GPU and no accounts (`../../web/README.md`). Not implemented yet: the report endpoint, credits/payments, delete-my-data. See `API_STATUS.md` for exactly what is implemented, tested and missing.
+> **Important: the real API now exists but is not deployed.** The HTTP API is implemented in `../../web/` (Next.js) and tested locally; there is **no staging or production URL yet**. Until the owner gives you one, build against the **mock server** (fake data, any token, not production-ready) or run the **real API locally** with no GPU and no accounts (`../../web/README.md`). Implemented locally: templates, jobs (one and two people), status, history, video link, per-job delete, delete-all-videos, and the report endpoint. Not implemented yet: credits/payments, delete-my-account, admin. See `API_STATUS.md` for exactly what is implemented, tested and missing, `API_LIFECYCLE.md` for job states, retries and timeouts, and `PRODUCTION_BLOCKERS.md` for everything that stands between this and a launch.
 
 ## 1. What is in this folder
 
@@ -14,8 +14,12 @@ Mytrend_AI turns a selfie into a short AI video: the user picks a template (one 
 | `API_STATUS.md` | Honest status: what is implemented, how it was tested, the API quality review, what is missing, caveats, open decisions. |
 | `WORKER_INTEGRATION.md` | The API <-> GPU worker contract (the `jobs` table, keys, states, dispatch) and the ordered list of what connecting the real worker requires. |
 | `TEMPLATE_CATALOG_CHECKLIST.md` | What each template needs before it can be shown (title, preview, description, slot labels, format), what exists today (almost nothing real), and safe example entries. |
-| `openapi.yaml` | OpenAPI 3.1 contract (validated; held to the real API by tests). Open it in Swagger Editor (editor.swagger.io, paste the file) or Redoc. |
-| `Mytrend_AI.postman_collection.json` | Postman collection (10 requests, with tests). Import it and one environment. |
+| `API_LIFECYCLE.md` | Job states and transitions, idempotency (`200` vs `202`, `created`), timeouts and limits, polling and retry rules per error, video-link retention, HTTP status per error code, implemented versus future. Verified against the code. |
+| `PRODUCTION_BLOCKERS.md` | One consolidated list of what blocks a real launch, which items block the app developer (almost none), and which decisions are the owner's. |
+| `TEMPLATE_CATEGORY_PROPOSAL.md` | **Proposal only, not implemented:** an optional `category` field for templates (agreed between the API contract owner and the catalogue owner before anything changes). |
+| `openapi.yaml` | OpenAPI 3.1 contract (validated; held to the real API by tests). Open it in Swagger Editor (editor.swagger.io, paste the file) or Redoc. It is also served by the running API at `GET /v1/docs` (Swagger UI) and `GET /v1/openapi.yaml`. |
+| `REST_CLIENT_GUIDE.md` | **Test with Postman or any REST client**: exact JWT procedure, headers, bodies, responses, error codes, mock vs real, what real generation needs. |
+| `Mytrend_AI.postman_collection.json` | Postman collection (26 requests in 9 folders: auth, templates, solo and duo create, polling, download, video-only and job delete, report, common errors; with tests and saved examples). Import it and one environment. |
 | `Mytrend_AI.local-real.postman_environment.json` | Environment for the REAL API run locally (`web/`, port 8787); paste the token printed by `npm run token`. |
 | `Mytrend_AI.local-mock.postman_environment.json` | Environment for the mock (`http://localhost:8787`). |
 | `Mytrend_AI.staging.postman_environment.json` | Environment for staging. **Empty base URL: staging does not exist yet.** |
@@ -38,6 +42,25 @@ npm run demo               # happy path: templates, one-person job, two-person j
 npm run demo:failures      # failed-job screens: NO_FACE, NO_FACE_2 (second photo), a service-side error
 ```
 **Switch to the mock by configuration only:** stop the API and run `npm run mock` (fake data, any token works). The app and the demos are unchanged; only `API_BASE_URL` (and the token source) decide which server answers. Postman: import the collection and the **local REAL API** (or **local MOCK**) environment. Swagger: paste `openapi.yaml` into editor.swagger.io.
+
+**Run modes of the same API (all in `web/`, one at a time on port 8787):**
+
+| Command | What you get | For whom |
+|---|---|---|
+| `npm run dev` | real rules and authentication, the 6 development templates, simulated video | app developers (default) |
+| `npm run dev:local-templates` | the same plus the registered private test templates in the gallery, still simulated | owner / catalogue checks |
+| `npm run dev:real` | real FaceFusion on an owner-started GPU Pod; refuses to start unless every owner approval, consent and Pod check passes | **owner only, costs money** (`docs/REAL_SOLO_READINESS.md`) |
+| `npm run mock` | the Python mock server (fake data, any token) | app developers without Node API setup |
+
+**How to test the API (no GPU, no accounts, no cost):**
+
+| What | Command (in `web/`) | Notes |
+|---|---|---|
+| Type check | `npm run typecheck` | |
+| All fast tests (route handlers, auth, contract against `openapi.yaml`, delete, retention, rate limit, dispatch, idempotency) | `npm run test:unit` | no network. The PostgreSQL and real-worker integration tests in `test/integration/` are skipped here; the whole set incl. them runs with `py -3.12 scripts/run_web_tests.py` (throwaway PostgreSQL container, Docker needed, local and free; see `web/README.md`) |
+| Swagger UI works against the running API ("Try it out", "Authorize") | start `npm run dev`, then in another terminal `npm run docs:check` | needs Edge or Chrome, Node 22+, internet (loads Swagger UI from a pinned CDN); stops with a clear message if the API is not running |
+| The sample page in a real headless browser | `npm run browser:check` | |
+| Everything by hand | import the Postman collection and the local environment (`REST_CLIENT_GUIDE.md`), or open `http://localhost:8787/v1/docs` | |
 
 **API base URL requirements** (for the real service, when it exists): one HTTPS base URL per environment (staging and production separate), versioned paths starting with `/v1`, no trailing slash, CORS allowing the exact origins of your web app (a native app needs no CORS), `Authorization: Bearer` accepted, request body limit of at least 25 MB (two photos of up to 10 MB plus overhead), and a request timeout of at least 60 s for uploads. **The real URLs are UNKNOWN until a backend is deployed**; the owner will give you the staging URL and nothing else should be hard-coded: read it from your app configuration (`API_BASE_URL`).
 
@@ -62,7 +85,7 @@ Two-person: `api.createJob({ templateId: duo.id, photo: person1, photo2: person2
 
 ## 4. Safe staging and testing approach
 
-1. **Stage 0, now: the mock.** Build the UI against `npm run mock`. See every failure screen with the `mock_fail_*` test templates (or the header `X-Mock-Outcome: no_face | no_face_2 | service_error` on `POST /v1/jobs`, mock only). Run `npm run demo` and the Postman collection in your CI.
+1. **Stage 0, now: the mock.** Build the UI against `npm run mock`. (Deleting: `DELETE /v1/jobs/{id}` and `.../video` work on the mock too; the header `X-Mock-Delete-Failure: storage | database` forces a 503.) See every failure screen with the `mock_fail_*` test templates (or the header `X-Mock-Outcome: no_face | no_face_2 | service_error` on `POST /v1/jobs`, mock only). Run `npm run demo` and the Postman collection in your CI.
 2. **Stage 1: contract tests.** `openapi.yaml` is the source of truth and the real API is already held to it by tests. Run the same Postman collection against the mock, the local real API and later staging by switching the environment.
 3. **Stage 2: the REAL API with a simulated GPU (no GPU cost), available now.** Run `web/` locally (`npm run dev`, `API_STORE=memory`): real authentication, validation, 18+ rules, history, isolation and download links; only the video itself is simulated. Later the same setup can be hosted as a staging URL (`API_STORE=memory` is for single-instance staging only).
 4. **Stage 3: a real database and limited real GPU (needs owner steps, see `API_STATUS.md` section 4).** Only with the owner's explicit approval and a cost cap, only test accounts, only photos of **consenting adults** (18+) who are the people in the photos; never real customer photos, never celebrity or politician images unless the owner approves a specific test. Staging has its own database and storage, separate from production.

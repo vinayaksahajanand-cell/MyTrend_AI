@@ -106,6 +106,11 @@ def config_from_env(environ: Mapping[str, str]) -> Dict:
     b = environ.get("STORAGE_BACKEND", "local")
     if b not in ("local", "s3"):
         raise ValueError("STORAGE_BACKEND must be local or s3")
+    env_name = environ.get("MYTREND_ENV", "development")
+    if env_name not in ("development", "production"):
+        raise ValueError("MYTREND_ENV must be development or production")
+    if env_name == "production" and "STORE_BACKEND" not in environ:                  # no silent default store in production: the operator must name it
+        raise ValueError("MYTREND_ENV=production needs STORE_BACKEND to be set explicitly (postgres); no default job store is chosen")
     cfg = {
         "storage_backend": b,
         "local_storage_dir": environ.get("LOCAL_STORAGE_DIR", "/tmp/mytrend/storage"),
@@ -130,6 +135,11 @@ def config_from_env(environ: Mapping[str, str]) -> Dict:
         "execution_budget_s": _num(environ, "EXECUTION_BUDGET_S", 570.0, 30.0, 86400.0),
         "janitor_every_s": _num(environ, "JANITOR_EVERY_S", 60.0, 1.0, 3600.0),
         "job_timeout_s": int(_num(environ, "JOB_TIMEOUT_S", 240, 5, 3600)),
+        # database connection settings (used by the Postgres backend only; the defaults are the values that were hard-coded before)
+        "db_connect_timeout_s": int(_num(environ, "DB_CONNECT_TIMEOUT_S", 10, 1, 120)),
+        "db_statement_timeout_ms": int(_num(environ, "DB_STATEMENT_TIMEOUT_MS", 15000, 500, 600000)),
+        "db_lock_timeout_ms": int(_num(environ, "DB_LOCK_TIMEOUT_MS", 10000, 100, 600000)),
+        "gpu_claim_gate": _flag(environ, "GPU_CLAIM_GATE_ENABLED"),            # off until migration 012 is applied; then claims pause while the hosted controller drains or stops the Pod
     }
     if cfg["rate_per_hour"] < 0:
         cfg["rate_per_hour"] = None
@@ -139,6 +149,22 @@ def config_from_env(environ: Mapping[str, str]) -> Dict:
         raise ValueError("TEST_SUBMIT_ALLOWED_SHA256 is required when ENABLE_TEST_SUBMIT=1")      # fail closed: a half-configured test flag never starts
     if cfg["store_backend"] not in ("sqlite", "postgres"):
         raise ValueError("STORE_BACKEND must be sqlite or postgres")        # DATABASE_URL (a secret) is read in build_components only, never kept in cfg
+    if cfg["store_backend"] == "sqlite" and environ.get("DATABASE_URL"):    # a database URL next to the SQLite backend: never guess which one was meant (only the variable names are shown)
+        raise ValueError("DATABASE_URL is set but STORE_BACKEND is sqlite (explicitly or by default): set STORE_BACKEND=postgres, or remove DATABASE_URL")
+    cfg["mytrend_env"] = env_name
+    wv = [w.strip() for w in environ.get("CONSENT_WORDING_VERSIONS", "").split(",") if w.strip()]
+    if any(not re.fullmatch(r"[A-Za-z0-9._-]{1,32}", w) for w in wv):
+        raise ValueError("CONSENT_WORDING_VERSIONS must be a comma-separated list of ids (1-32 characters of A-Z a-z 0-9 . _ -)")
+    cfg["consent_wording_versions"] = wv                                     # ids of the owner/legal-approved wordings this worker accepts (the legal text itself is never stored here)
+    if env_name == "production":                                            # every production worker is a GPU worker: PostgreSQL and the claim gate are mandatory (fail closed, before any store exists)
+        if cfg["store_backend"] != "postgres":
+            raise ValueError("MYTREND_ENV=production requires STORE_BACKEND=postgres (SQLite is not accepted for production GPU workers)")
+        if not environ.get("DATABASE_URL"):
+            raise ValueError("MYTREND_ENV=production requires DATABASE_URL to be set")
+        if not wv:
+            raise ValueError("MYTREND_ENV=production requires CONSENT_WORDING_VERSIONS (the approved consent wording id(s)); no photo is rendered without a stored declaration")
+        if environ.get("GPU_CLAIM_GATE_ENABLED") != "1":                    # exactly "1": missing, empty, 0, true, yes, anything else is refused
+            raise ValueError("MYTREND_ENV=production requires GPU_CLAIM_GATE_ENABLED=1 (exactly)")
     if cfg["templates_source"] not in ("local", "storage"):
         raise ValueError("TEMPLATES_SOURCE must be local or storage")
     if cfg["templates_registry_sha256"] is not None and not re.fullmatch(r"[0-9a-f]{64}", cfg["templates_registry_sha256"]):
@@ -184,6 +210,7 @@ def build_components(cfg: Mapping, environ: Optional[Mapping[str, str]] = None, 
     environ = os.environ if environ is None else environ
     t_build, timings = time.perf_counter(), {}
     limits = override.get("limits") or make_limits(cfg)
+    production = cfg.get("mytrend_env") == "production" or environ.get("MYTREND_ENV") == "production"      # a hand-made cfg cannot switch the production rules off
     if override.get("store"):
         store = override["store"]
     elif cfg.get("store_backend") == "postgres":                                  # shared job state for Serverless workers (see docs/SUPABASE_SETUP.md)
@@ -191,8 +218,12 @@ def build_components(cfg: Mapping, environ: Optional[Mapping[str, str]] = None, 
         if not dsn:
             raise JobStoreError("database configuration incomplete: DATABASE_URL")   # the name only, never a value
         from .store_pg import PostgresJobStore                                     # lazy: psycopg is needed only for this backend
-        store = PostgresJobStore(dsn, limits)
+        gate_kw = {"claim_gate": True} if (production or cfg.get("gpu_claim_gate")) else {}     # production: the claim gate is always on
+        store = PostgresJobStore(dsn, limits, connect_timeout_s=cfg.get("db_connect_timeout_s", 10), statement_timeout_ms=cfg.get("db_statement_timeout_ms", 15000),
+                                 lock_timeout_ms=cfg.get("db_lock_timeout_ms", 10000), **gate_kw)          # the values come from configuration; the URL is never kept in cfg and never shown
     else:                                                                          # default: the local SQLite file (one worker, tests, local runs)
+        if production:
+            raise JobStoreError("production requires STORE_BACKEND=postgres (SQLite is not accepted for production GPU workers)")
         os.makedirs(os.path.dirname(os.path.abspath(cfg["jobs_db_path"])), exist_ok=True)
         store = JobStore(cfg["jobs_db_path"], limits, clock)
     storage = override.get("storage") or (S3Storage.from_env(environ) if cfg["storage_backend"] == "s3" else LocalStorage(cfg["local_storage_dir"]))
@@ -210,14 +241,20 @@ def build_components(cfg: Mapping, environ: Optional[Mapping[str, str]] = None, 
         models = override["models"]
     else:
         masks = [registry.get(t).mask for t in registry.ids()]
-        models = ModelPreflight(cfg["models_dir"], parse_manifest(cfg["manifest_sha"], cfg["manifest_crc"]), required_for(masks))
+        models = ModelPreflight(cfg["models_dir"], parse_manifest(cfg["manifest_sha"], cfg["manifest_crc"]), required_for(masks, [registry.get(t).enhancer.model for t in registry.ids() if registry.get(t).enhancer]))
     runner = override.get("runner") or FaceFusionRunner(cfg["ff_dir"], cfg["ff_python"])
     checker = override.get("checker") or VerifySwapChecker(cfg["verify_swap_script"], cfg.get("checker_python", "python3"), fast=True)   # no duplicate decoding (see checks.py)
     finalizer = override.get("finalizer") or LabelBakedFinalizer(cfg.get("label_tolerance", 6.0))
     decoder = override.get("decoder") or FfmpegDecodeChecker()
     costlog = CostLog(cfg["cost_log"], cfg.get("rate_per_hour"))
     worker_id = "rp-" + (environ.get("RUNPOD_POD_ID") or secrets.token_hex(4))
-    worker = Worker(store, storage, registry, runner, checker, finalizer, cfg["work_dir"], limits, costlog, worker_id, clock, decoder=decoder, models=models)
+    consent_gate = override.get("consent_gate")
+    if consent_gate is None and (production or cfg.get("consent_wording_versions")):          # production: always on, cannot be configured away
+        if not hasattr(store, "consents"):
+            raise JobStoreError("the job store cannot read photo declarations (production needs the PostgreSQL store with migration 015)")
+        from .consent import ConsentGate
+        consent_gate = ConsentGate(store.consents, cfg.get("consent_wording_versions") or [])
+    worker = Worker(store, storage, registry, runner, checker, finalizer, cfg["work_dir"], limits, costlog, worker_id, clock, decoder=decoder, models=models, consent_gate=consent_gate)
     timings["build_components"] = round(time.perf_counter() - t_build, 3)
     return Components(store, storage, worker, Janitor(store, storage, cfg["work_dir"], limits, clock), registry, models, limits, sync_info, timings)
 

@@ -58,7 +58,7 @@ def main() -> int:
                     return 2
                 time.sleep(1)
         with psycopg.connect(admin_dsn, autocommit=True) as c:
-            for mig in ("001_jobs.sql", "003_dispatch.sql", "006_duo.sql", "007_api.sql", "008_reports.sql"):
+            for mig in ("001_jobs.sql", "003_dispatch.sql", "006_duo.sql", "007_api.sql", "008_reports.sql", "009_delete.sql"):
                 with open(os.path.join(REPO, "infra", "sql", mig), encoding="utf-8") as fh:
                     c.execute(fh.read())
             c.execute(sql.SQL("ALTER ROLE mytrend_worker PASSWORD {}").format(sql.Literal(worker_pw)))

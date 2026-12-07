@@ -1,0 +1,16 @@
+# MOCK WORKER for the Compose stack: the project's real worker core (job claim, photo validation, storage, finalize, cleanup; worker/*.py, unchanged) with the GPU renderer replaced by the
+# stand-in that copies a sample clip. No FaceFusion, no GPU, no models, no cost. Build context: the REPOSITORY ROOT; Dockerfile.mock-worker.dockerignore keeps everything else out of the build.
+FROM python:3.12-slim
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+RUN pip install --no-cache-dir "psycopg[binary]==3.3.9"
+WORKDIR /opt/mytrend
+COPY worker/*.py /opt/mytrend/worker/
+COPY scripts/local_chain_setup.py /opt/mytrend/local_chain_setup.py
+COPY docs/API_HANDOFF/mock_server/sample_mock_video.mp4 /opt/mytrend/sample_mock_video.mp4
+COPY infra/compose/mock_worker.py /opt/mytrend/mock_worker.py
+RUN useradd --uid 1000 --create-home app && mkdir -p /data && chown app /data
+USER app
+HEALTHCHECK --interval=5s --timeout=4s --start-period=10s --retries=10 \
+  CMD ["python", "-c", "import json,urllib.request,sys; r=json.load(urllib.request.urlopen('http://127.0.0.1:8899/health',timeout=3)); sys.exit(0 if r else 1)"]
+STOPSIGNAL SIGTERM
+CMD ["python", "/opt/mytrend/mock_worker.py"]

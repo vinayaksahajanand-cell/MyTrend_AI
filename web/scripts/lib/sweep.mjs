@@ -47,7 +47,8 @@ export function localStore(root) {
 /** S3-compatible storage (Cloudflare R2). `client` and `sdk` are injectable so the paging logic is tested without a bucket. */
 export async function s3Store({ endpoint, bucket, accessKeyId, secretAccessKey, region = "auto" }, { client, sdk } = {}) {
   sdk ??= await import("@aws-sdk/client-s3");
-  client ??= new sdk.S3Client({ region, endpoint, forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } });
+  // same pinned checksum behaviour as lib/storage_s3.ts (see the comment there): only a signed payload hash, no default integrity checksums
+  client ??= new sdk.S3Client({ region, endpoint, forcePathStyle: true, credentials: { accessKeyId, secretAccessKey }, requestChecksumCalculation: "WHEN_REQUIRED", responseChecksumValidation: "WHEN_REQUIRED" });
   return {
     async *list() {
       let token;

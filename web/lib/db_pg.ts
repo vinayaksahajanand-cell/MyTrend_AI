@@ -5,6 +5,7 @@ import { Pool, type PoolClient, type PoolConfig } from "pg";
 import { ApiError } from "./errors";
 import { decodeCursor, encodeCursor, type JobStore, type NewJob, type Page } from "./db";
 import { LIMITS } from "./validation";
+import type { PoolSettings } from "./db_config";
 import type { JobRow } from "./jobs";
 
 const COLS = "id, user_id, template_id, state, progress, error_code, output_key, created_at, finished_at";
@@ -12,8 +13,11 @@ const LIVE = "('queued','processing','completed')";
 
 export class PostgresJobStore implements JobStore {
   private readonly pool: Pool;
-  constructor(cfg: string | PoolConfig) {
-    this.pool = new Pool(typeof cfg === "string" ? { connectionString: cfg, max: 5, connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000 } : cfg);
+  constructor(cfg: string | PoolConfig, pool?: PoolSettings) {
+    const s: PoolSettings = pool ?? { max: 5, connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000 };       // the defaults when no DB_POOL_* / DB_*_TIMEOUT_MS setting is given
+    this.pool = new Pool(typeof cfg === "string"
+      ? { connectionString: cfg, max: s.max, connectionTimeoutMillis: s.connectionTimeoutMillis, idleTimeoutMillis: s.idleTimeoutMillis, ...(s.statementTimeoutMillis ? { statement_timeout: s.statementTimeoutMillis } : {}) }
+      : cfg);
     this.pool.on("error", () => { /* an idle client error must not crash the process; the next query reconnects */ });
   }
 
@@ -48,7 +52,11 @@ export class PostgresJobStore implements JobStore {
         "INSERT INTO public.jobs (id, user_id, template_id, idem_key, state, progress, attempts, input_key, input_key_2, created_at, updated_at) " +
         `VALUES ($1, $2, $3, $4, 'queued', 0, 0, $5, $6, $7, $7) ON CONFLICT (idem_key) WHERE state IN ${LIVE} DO NOTHING RETURNING id`,
         [j.id, userId, j.templateId, j.idemKey, j.inputKey, j.inputKey2, now]);
-      if (!ins.rows[0]) throw new ApiError("INTERNAL", "idempotency conflict with a row that is not visible to this user");     // unreachable in practice (the key contains the user id)
+      if (!ins.rows[0]) throw new ApiError("INTERNAL", "idempotency conflict with a row that is not visible to this user");
+      for (const k of j.consent ?? []) {                                            // the user's declarations, in the SAME transaction: no job without its records, no record without its job
+        await c.query("INSERT INTO public.photo_consent (job_id, slot, user_id, photo_sha256, adult_confirmed, rights_confirmed, wording_version, attested_at) VALUES ($1, $2, $3, $4, true, true, $5, $6)",
+                      [j.id, k.slot, userId, k.photoSha256, k.wordingVersion, now]);
+      }     // unreachable in practice (the key contains the user id)
       return { jobId: j.id, created: true };
     });
   }
@@ -78,6 +86,11 @@ export class PostgresJobStore implements JobStore {
       await c.query("INSERT INTO public.job_reports (job_id, user_id, template_id, reason, created_at) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (job_id, user_id) DO NOTHING", [jobId, userId, templateId, reason, now]);
       return true;
     });
+  }
+
+  /** Needs infra/sql/009_delete.sql: the API role may delete ONLY a finished job of the user bound to the transaction (row-level security), nothing else. */
+  async deleteForUser(jobId: string, userId: string): Promise<boolean> {
+    return this.asUser(userId, async (c) => ((await c.query("DELETE FROM public.jobs WHERE id = $1 AND user_id = $2 AND state IN ('completed','failed')", [jobId, userId])).rowCount ?? 0) > 0);
   }
 
   async ping(): Promise<boolean> {

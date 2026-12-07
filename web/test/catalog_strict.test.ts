@@ -97,7 +97,7 @@ describe("strict catalog through the API", () => {
     expect(env.store.rows.size).toBe(0);
   });
   it("production start-up forces strict mode, and the development sample data cannot be exposed there", () => {
-    const rt = runtimeFromEnv({ NODE_ENV: "production", AUTH_ISSUER: ISSUER, AUTH_JWT_SECRET: TEST_SECRET, STORAGE_DRIVER: "s3", S3_ENDPOINT: "https://r2.invalid", S3_BUCKET: "bucket-x", S3_ACCESS_KEY_ID: "a", S3_SECRET_ACCESS_KEY: "b",
+    const rt = runtimeFromEnv({ NODE_ENV: "production", CONSENT_WORDING_VERSION: "test-wording-v0", AUTH_ISSUER: ISSUER, AUTH_JWT_SECRET: TEST_SECRET, STORAGE_DRIVER: "s3", S3_ENDPOINT: "https://r2.invalid", S3_BUCKET: "bucket-x", S3_ACCESS_KEY_ID: "a", S3_SECRET_ACCESS_KEY: "b",
       DATABASE_URL_API: "postgresql://x:y@127.0.0.1:1/z", API_CORS_ORIGINS: "https://app.example", TEMPLATE_REGISTRY_PATH: path.join(FIXTURES, "registry.json"), CATALOG_PATH: path.join(FIXTURES, "catalog.json") });
     expect(rt.catalog.list()).toEqual([]);
     expect(rt.catalog.excluded.length).toBeGreaterThan(0);

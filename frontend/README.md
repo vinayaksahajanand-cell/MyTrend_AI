@@ -25,7 +25,7 @@ If every call answers "Please sign in again": the API terminal had `AUTH_JWT_SEC
 |---|---|---|
 | Register / sign in | `screens/AuthScreen.tsx`, `auth.ts` | registration needs the 18+ confirmation; the local sign-in is `devauth.ts` (below) |
 | Template gallery | `GalleryScreen.tsx` | from `GET /v1/templates`; filter one person / two people; the always-failing test templates sit in a developer-only section |
-| Create a video | `CreateScreen.tsx` | one or two photo slots (the template's `faces` decides), preview, retake, **one 18+ + consent tick per person**, swap, upload progress, the API's error messages, photos cleared when the API rejects one |
+| Create a video | `CreateScreen.tsx` | one or two photo slots (the template's `faces` decides), preview, retake, **two statements per person (18+, and "I own this face / have permission"; wording from `VITE_CONSENT_AGE_TEXT` / `VITE_CONSENT_RIGHTS_TEXT`, not hard-coded; no wording in a production build = no upload form)**, a clear message when one is missing, swap, upload progress, the API's error messages, photos cleared when the API rejects one |
 | Job progress / failure / result | `JobScreen.tsx` | polling, refresh on tab return, failure screens (photo vs our side), video preview, Download |
 | History | `HistoryScreen.tsx` | newest first, pages, live refresh while a job runs |
 
@@ -40,6 +40,9 @@ The API verifies a Supabase-style JWT. Locally there is no identity provider, so
 ```
 npm run typecheck
 npm test                      # sign-in helper (registration rules, token accepted by the API's checks, production refusal)
+node test/e2e_templates.mjs   # template selection and the whole SIMULATED user journey (27 checks) against YOUR running servers: frontend :5173 + the API from `npm run dev:local-templates` on :8787 (no account created, synthetic images only; the result is the sample clip, not a face swap)
+node test/e2e_history.mjs     # 'Delete all my videos' and the retention display (Available until, Expired) in headless Edge: same own ports as e2e_delete, but start the mock with `MOCK_SPEED=10` and `MOCK_RETENTION_S=14`
+node test/e2e_delete.mjs      # deleting in a REAL headless Edge/Chrome: needs its OWN servers, so it never touches :8787/:5173: the mock `MOCK_SPEED=10 py -3.12 ../docs/API_HANDOFF/mock_server/mock_server.py --port 8798` and `VITE_API_BASE_URL=http://localhost:8798 npx vite --port 5199 --strictPort` (confirm step, keep it, history updates, video-only delete keeps the job, 503 keeps the row, 404 = already gone)
 node test/e2e.mjs             # the whole app in a REAL headless Edge/Chrome against the running servers: register, login, gallery, one- and two-person flows, failures, history, isolation
 ```
 

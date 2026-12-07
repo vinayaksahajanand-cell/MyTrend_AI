@@ -33,7 +33,7 @@ def main(argv) -> int:
         picked = ds.sweep(DispatchLimits(base_delay_s=base, max_dispatches=maxd, per_sweep=per))
         out({"picked": [p[0] for p in picked]})
         return 0
-    store = PostgresJobStore(os.environ["MYTREND_TEST_PG_WORKER_DSN"], LIM)
+    store = PostgresJobStore(os.environ["MYTREND_TEST_PG_WORKER_DSN"], LIM, claim_gate=os.environ.get("MYTREND_TEST_CLAIM_GATE") == "1")      # the production setting for every Serverless worker
     if mode == "claim_job":
         job, worker, start = argv[2], argv[3], float(argv[4])
         wait_until(start)

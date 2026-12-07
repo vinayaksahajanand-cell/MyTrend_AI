@@ -117,6 +117,40 @@ describe("the real API conforms to openapi.yaml", () => {
     for (const [r, st] of [[await send(id, { reason: "" }), 400], [await send(id, { reason: "x" }, t2), 404], [await send(id, { reason: "x" }, "garbage"), 401]] as const) { conforms(r, "POST", "/v1/jobs/{job_id}/report", "Error"); expect(r.status).toBe(st); }
   });
 
+  it("the delete endpoints conform: 204 with an empty body, and 401, 404, 409, 503 use only documented statuses and the documented error envelope", async () => {
+    const id = (await call(jobs.POST, "POST", "/v1/jobs", { token: t1, body: form({ template_id: "solo_a", age_confirmed: "true" }, { photo: png(8) }) })).body.job.job_id as string;
+    const del = (video: boolean, token: string | null = t1, jid = id) => call(video ? videoRoute.DELETE : jobRoute.DELETE, "DELETE", `/v1/jobs/${jid}${video ? "/video" : ""}`, { token, params: { id: jid } });
+    const sp = (video: boolean) => (video ? "/v1/jobs/{job_id}/video" : "/v1/jobs/{job_id}");
+    for (const video of [false, true]) {
+      for (const [r, st] of [[await del(video, "garbage"), 401], [await del(video, t2), 404], [await del(video), 409]] as const) { conforms(r, "DELETE", sp(video), "Error"); expect(r.status).toBe(st); }
+    }
+    env.store.setState(id, { state: "completed", progress: 100, output_key: `outputs/${id}.mp4`, finished_at: Date.now() / 1000 });
+    const real = env.rt.storage.delete.bind(env.rt.storage);
+    env.rt.storage.delete = async () => { throw new Error("down"); };
+    for (const video of [false, true]) { const r = await del(video); conforms(r, "DELETE", sp(video), "Error"); expect(r.status).toBe(503); }
+    env.rt.storage.delete = real;
+    const v = await del(true); conforms(v, "DELETE", sp(true), null); expect([v.status, v.text]).toEqual([204, ""]);
+    const g = await call(videoRoute.GET, "GET", `/v1/jobs/${id}/video`, { token: t1, params: { id } }); conforms(g, "GET", sp(true), "Error"); expect(g.status).toBe(410);
+    const j = await del(false); conforms(j, "DELETE", sp(false), null); expect([j.status, j.text]).toEqual([204, ""]);
+    const again = await del(false); conforms(again, "DELETE", sp(false), "Error"); expect(again.status).toBe(404);
+    for (const p of [sp(false), sp(true)]) expect(String(opOf("delete", p)["x-implementation-status"])).toMatch(/^implemented/);
+  });
+
+  it("delete-all conforms (200 {deleted, remaining}, 409, 401) and a completed job with video_expires_at still validates as a Job", async () => {
+    env.rt.videoRetentionSeconds = 30 * 86400;
+    const id = (await call(jobs.POST, "POST", "/v1/jobs", { token: t1, body: form({ template_id: "solo_a", age_confirmed: "true" }, { photo: png(9) }) })).body.job.job_id as string;
+    const delAll = (token: string | null = t1) => call(jobs.DELETE, "DELETE", "/v1/jobs", { token });
+    conforms(await delAll("garbage"), "DELETE", "/v1/jobs", "Error");
+    const busy = await delAll(); conforms(busy, "DELETE", "/v1/jobs", "Error"); expect(busy.status).toBe(409);
+    env.store.setState(id, { state: "completed", progress: 100, output_key: `outputs/${id}.mp4`, finished_at: Date.now() / 1000 });
+    const st = await call(jobRoute.GET, "GET", `/v1/jobs/${id}`, { token: t1, params: { id } });
+    expect(st.body.video_expires_at).toBeGreaterThan(Date.now() / 1000); conforms(st, "GET", "/v1/jobs/{job_id}", "Job");
+    const ok = await delAll(); conforms(ok, "DELETE", "/v1/jobs", null);
+    expect(ajv.compile(inline(opOf("delete", "/v1/jobs").responses["200"].content["application/json"].schema))(ok.body)).toBe(true);
+    expect(ok.body).toEqual({ deleted: 1, remaining: false });
+    expect(String(opOf("delete", "/v1/jobs")["x-implementation-status"])).toMatch(/^implemented/);
+  });
+
   it("implementation-status labels are truthful: every operation is implemented", () => {
     const status = (m: string, p: string) => opOf(m, p)["x-implementation-status"];
     for (const [m, p] of [["get", "/v1/health"], ["get", "/v1/templates"], ["get", "/v1/templates/{template_id}"], ["post", "/v1/jobs"], ["get", "/v1/jobs"], ["get", "/v1/jobs/{job_id}"], ["get", "/v1/jobs/{job_id}/video"], ["post", "/v1/jobs/{job_id}/report"]]) {

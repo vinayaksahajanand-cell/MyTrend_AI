@@ -1,0 +1,3 @@
+run,selfie,segment,start_utc,end_utc,seconds_total,seconds_processing_logged,output_bytes,gpu_mem_peak_mib,gpu_util_peak_pct,rc,status,sha256
+Q1,P006_sarthabhai.jpg,drishyam_solo_01_s1_labelled.mp4,2026-12-03T03:42:41Z,2026-12-03T03:43:05Z,24.0,19.19,18575814,7587,70,0,OK,9275f6638475d14823e165f7c1c189aebb9e5b87a3a4760796e5240a18a02324
+run,selfie,segment,start_utc,end_utc,seconds_total,seconds_processing_logged,output_bytes,gpu_mem_peak_mib,gpu_util_peak_pct,rc,status,sha256

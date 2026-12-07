@@ -86,10 +86,11 @@ class _Heartbeat(threading.Thread):
 class Worker:
     def __init__(self, store: JobStoreBase, storage: Storage, registry: TemplateRegistry, runner: Runner, checker: OutputChecker, finalizer: Finalizer,
                  work_root: str, limits: Optional[Limits] = None, costlog: Optional[CostLog] = None, worker_id: Optional[str] = None,
-                 clock: Callable[[], float] = time.time, *, decoder: DecodeChecker, models) -> None:
+                 clock: Callable[[], float] = time.time, *, decoder: DecodeChecker, models, consent_gate=None) -> None:
         # decoder and models are REQUIRED (keyword-only): a worker cannot be built without the photo decode check and the model preflight
         self.store, self.storage, self.registry, self.runner, self.checker, self.finalizer = store, storage, registry, runner, checker, finalizer
         self.decoder, self.models = decoder, models
+        self.consent_gate = consent_gate                                 # production declaration check (worker/consent.py); None only in development/test wiring
         self.limits = limits or store.limits
         self.work_root, self.costlog, self.clock = work_root, costlog, clock
         self.worker_id = worker_id or ("w-" + secrets.token_hex(6))      # unique per process start: a restarted worker never inherits a dead worker's lease
@@ -153,6 +154,9 @@ class Worker:
                         kind, pw, ph = validate_image(fh.read(), self.limits)    # defence in depth: the stored bytes are checked again
                     self.decoder.check(path, kind, pw, ph)                       # the pixels must really decode before any GPU time is spent
                 srcs.append(path)
+            if self.consent_gate is not None:
+                with _timed(stages, "consent_check", self.clock):
+                    self.consent_gate.check(jid, srcs)                   # BEFORE any GPU time: every photo needs a matching stored declaration
             src = srcs[0]
             extra["photos"] = len(srcs)
             self.store.set_progress(jid, wid, 20)
@@ -164,7 +168,7 @@ class Worker:
             r0 = self.clock()
             try:
                 res = self.runner.run(RunSpec(jid, src, tpl_path, out, tpl.mask, remaining, os.path.join(workdir, "ff_temp"), srcs[1] if len(srcs) == 2 else None,
-                                              tpl.face_slots if len(srcs) == 2 else None))
+                                              tpl.face_slots if len(srcs) == 2 else None, tpl.enhancer))
             except RunnerTimeout as exc:
                 raise JobError(Code.TIMEOUT, str(exc))
             except RunnerFailure as exc:

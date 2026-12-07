@@ -174,6 +174,47 @@ class TestCrashAndRecovery(RtCase):
         self.assertEqual(mp.runsync({"input": {"job_id": jid}})["output"]["state"], "completed")
 
 
+class TestDuoThroughTheHandler(unittest.TestCase):
+    """A two-person job through the Serverless handler (mock platform): two photos, two slots, both deleted, duplicate delivery safe, second-photo errors user-safe."""
+    def mk(self, runner=None):
+        from worker.tests.test_duo import duo_env
+        from worker.tests.helpers import make_jpeg
+        e = duo_env(runner=runner); self.addCleanup(e.close)
+        comp = Components(e.store, e.storage, e.worker, e.janitor, e.registry, e.worker.models, e.limits)
+        rt = Runtime(comp, {"execution_budget_s": 100.0, "janitor_every_s": 60.0}, clock=e.clock)
+        mp = MockRunPod(rt.handle, None); self.addCleanup(mp.join_threads)
+        jid = e.service.submit("u1", "t_duo", make_jpeg(800, 1000, seed=1), True, make_jpeg(800, 1000, seed=2), True).job_id
+        return e, mp, jid
+
+    def test_a_duo_job_completes_with_both_photos_and_both_slots_and_leaves_nothing(self):
+        from worker.tests.test_duo import SLOTS
+        e, mp, jid = self.mk(); out = mp.runsync({"input": {"job_id": jid}})["output"]
+        self.assertEqual((out["state"], out["output_ready"]), ("completed", True))
+        sp = e.runner.calls[0]; self.assertTrue(sp.source_path.endswith("source.jpg") and sp.source_path_2.endswith("source2.jpg")); self.assertEqual(sp.slots, SLOTS)
+        self.assertEqual((e.uploads(), e.workdirs(), e.outputs()), ([], [], ["outputs/%s.mp4" % jid]))
+        for s in strings(out):
+            for bad in FORBIDDEN: self.assertNotIn(bad, s)
+
+    def test_duplicate_delivery_of_a_finished_duo_does_not_render_or_touch_anything_again(self):
+        e, mp, jid = self.mk(); first = mp.runsync({"input": {"job_id": jid}}); again = mp.redeliver(first["id"])["output"]
+        self.assertEqual((again["state"], again["duplicate"]), ("completed", True)); self.assertEqual(len(e.runner.calls), 1)
+
+    def test_a_missing_face_in_the_second_photo_reaches_the_platform_as_a_safe_failed_job(self):
+        e, mp, jid = self.mk(runner=FakeRunner("ok"))
+        from worker.runner import RunnerFailure
+        e.runner.behaviors[:] = [lambda spec: (_ for _ in ()).throw(RunnerFailure(Code.NO_FACE_2, "no source face detected"))]
+        st = mp.runsync({"input": {"job_id": jid}}); out = st["output"]
+        self.assertEqual((st["status"], out["state"], out["code"], out["category"]), ("COMPLETED", "failed", "NO_FACE_2", "photo")); self.assertIn("second photo", out["message"])
+        self.assertEqual((e.uploads(), e.workdirs()), ([], []))
+        for s in strings(out):
+            for bad in FORBIDDEN: self.assertNotIn(bad, s)
+
+    def test_a_duo_event_cannot_carry_photos_or_confirmations_only_the_job_id_is_accepted(self):
+        e, mp, jid = self.mk()
+        for extra in ({"age_confirmed": True}, {"age_confirmed_2": True}, {"input_key_2": "uploads/x.jpg"}, {"photo_2": "x"}):
+            st = mp.runsync({"input": dict({"job_id": jid}, **extra)}); self.assertEqual((st["status"], st.get("error")), ("FAILED", "invalid_input")); self.assertEqual(e.runner.calls, [])
+
+
 class TestHealthAndModels(RtCase):
     def test_broken_model_set_restarts_the_worker_and_claims_nothing(self):
         pf = FakeModelPreflight(False, ["hyperswap_1a_256: SHA-256 differs from the verified manifest"]); e, rt, mp = self.mk(models=pf); jid = e.submit().job_id
@@ -234,6 +275,25 @@ class TestStartAndConfig(unittest.TestCase):
         self.assertTrue(any("30 s below" in p for p in validate_endpoint_settings(580, cfg)))
         self.assertTrue(any("cannot fit one job" in p for p in validate_endpoint_settings(600, {"execution_budget_s": 200.0, "job_timeout_s": 240})))
         self.assertTrue(validate_endpoint_settings(100, cfg))
+
+
+class TestProductionConfigFailsClosed(unittest.TestCase):
+    OK = {"MYTREND_ENV": "production", "STORE_BACKEND": "postgres", "DATABASE_URL": "postgresql://x", "GPU_CLAIM_GATE_ENABLED": "1", "STORAGE_BACKEND": "s3",
+          "S3_ENDPOINT": "https://e", "S3_BUCKET": "b", "S3_ACCESS_KEY_ID": "k", "S3_SECRET_ACCESS_KEY": "s", "TEMPLATES_SOURCE": "storage",
+          "CONSENT_WORDING_VERSIONS": "w1"}
+
+    def test_a_complete_serverless_only_production_environment_is_accepted(self):
+        cfg = config_from_env(dict(self.OK)); self.assertEqual((cfg["mytrend_env"], cfg["store_backend"], cfg["templates_source"]), ("production", "postgres", "storage"))
+
+    def test_each_missing_or_wrong_production_setting_is_refused_before_anything_starts(self):
+        for k, v in (("STORE_BACKEND", "sqlite"), ("DATABASE_URL", None), ("GPU_CLAIM_GATE_ENABLED", None), ("GPU_CLAIM_GATE_ENABLED", "0"), ("GPU_CLAIM_GATE_ENABLED", "true"), ("CONSENT_WORDING_VERSIONS", None), ("CONSENT_WORDING_VERSIONS", " , ")):
+            env = dict(self.OK)
+            if v is None: env.pop(k)
+            else: env[k] = v
+            with self.assertRaises(ValueError, msg="%s=%r" % (k, v)): config_from_env(env)
+
+    def test_the_test_only_bootstrap_stays_off_unless_both_flags_are_set(self):
+        cfg = config_from_env(dict(self.OK)); self.assertFalse(cfg.get("enable_test_submit")); self.assertEqual(list(cfg["test_submit_allowed_sha256"]), [])
 
 
 class TestBuildComponents(unittest.TestCase):
