@@ -1,0 +1,30 @@
+DUO TEST TEMPLATE: NO SUITABLE 10 s SEGMENT EXISTS (analysed 2026-12-02) - NO CLIP WAS PREPARED
+==============================================================================================
+Source (never modified): templates/source/Drishyam.mp4, SHA-256 19b38614cdbddd7049c86a964d0b0d8caba532c14aebb66acdad5581e7119165, 73.16 s, 1080x1920, 25 fps
+Rights: unlicensed third-party footage (streaming-service trailer). Private technical testing only. Nothing registered, published, uploaded; no GPU used.
+
+REQUIREMENT: one continuous segment of at least 10 s with two clearly visible characters, both faces detectable throughout. Do not join scenes, loop or extend.
+
+METHOD (local, offline, CPU): FaceFusion's own yolo_face detector (the worker's model) in the local container on 366 frames (5 fps) over the WHOLE video, then dense 25 fps
+re-checks of the best shots; shot changes from ffmpeg scene detection at thresholds 0.3 and the more sensitive 0.08 (37 shot changes in 73 s).
+
+RESULT
+ - Longest run of time-contiguous sampled frames with both faces detected, even IGNORING shot changes: 5.8 s (43.00-48.80 s).
+ - Longest single shot of ANY kind in the whole video: 7.36 s (63.92-71.28 s, the solo close-up already prepared as S1).
+ - So 10 s of continuous two-person footage cannot be cut from this video. Looping, slowing down, joining shots or extending would break the rules and was not done.
+
+BEST AVAILABLE TWO-PERSON SHOTS (both faces in 100% of the frames of the shot, left face stays left, boxes never touch)
+ A  43.00-48.88 s = 5.88 s, 147 frames @25 fps (usable cut: 43.04 s + 145 frames = 5.80 s)
+      LEFT  face: 216-247 px high, 160-175 px wide, centre x 192-322 of 1080 (the head moves about 130 px sideways), score >= 0.80
+      RIGHT face: 203-217 px high, 167-177 px wide, centre x 844-860, score >= 0.82
+      gap between the face boxes 368-490 px. Faces are about 11% of the frame height: SMALL for a face swapper (expect softer results; Pixel Boost helps).
+      Content: two men on a couch facing the camera, hands low (clasped, one raises a small remote below the chin near the end). Burned-in subtitles
+      ("And you watch it with your family, too", "Drishyam: The Conclusion,", "now on Netflix!") in the mid-lower picture; a Netflix end card follows at 48.88 s.
+ B  12.24-16.32 s = 4.08 s, 102 frames: faces only 171-192 px high (9%), otherwise stable (left 232-245, right 836-852). Same kind of content, smaller faces.
+ C  3.64-5.64 s = 2.0 s (standing wide shot, faces about 188 px) and several shorter runs: too short.
+ Everything else is single-face close-ups (shot/reverse-shot), face-less cards, or the trailer's end cards.
+
+Contact sheet of the best available shot A: best_available_43.00-48.88_contact_sheet.jpg (12 frames, one every 0.48 s; the burned-in time is relative to 43.04 s).
+
+OPTIONS FOR THE OWNER (nothing done): (1) accept the 5.80 s shot A as a SHORT private duo test (the template limit is a maximum of 10 s, not a minimum);
+(2) use other footage with a continuous 10-15 s two-person shot (licensed or your own); (3) test duo on the existing duo_car_10s_1440.mp4.

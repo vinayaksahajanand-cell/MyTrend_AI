@@ -1,0 +1,51 @@
+DUO PRIVATE TEST TEMPLATE "duo_couch_talk_1": VALIDATION REPORT (prepared 2026-12-02)
+=====================================================================================
+LOCAL ONLY. NOT REGISTERED, NOT PUBLISHED, NOT UPLOADED. No GPU, no photo, no spending.
+Folder: templates/private_test/duo/   (git-ignored by `templates/*`)
+
+RIGHTS: the source is UNLICENSED third-party footage (a streaming-service trailer with identifiable actors and burned-in subtitles).
+Private technical testing only. Never list it for users, never publish or share it.
+
+SOURCE (never modified): templates/source/Drishyam.mp4, SHA-256 19b38614cdbddd7049c86a964d0b0d8caba532c14aebb66acdad5581e7119165
+SHOT USED: one continuous couch shot, 43.00-48.88 s of the source (two men seated side by side facing the camera). Used 43.04 s + 145 frames = 5.80 s
+(one frame inside each cut). Nothing joined, looped, slowed or extended. 5.8 s is the best available: the whole video has no continuous two-person
+shot of 10 s or more (see NO_SUITABLE_SEGMENT_REPORT.txt).
+
+OUTPUT: duo_couch_talk_1.mp4
+  SHA-256 e6b310ff2b588c7d250c3f5efec51396665ef314cbe3262f0055f17166116c0a   (3.5 MB)
+  H.264 High, yuv420p, 1080x1920 (9:16), square pixels, 25 fps constant, 145 frames, 5.80 s, tags bt709/bt709/bt709 (tv range), NO audio stream
+  AI label baked bottom-right, label_region [670, 1768, 378, 120] (worker/prep_template.py, worker/assets/ai_label.png, default 0.35 width)
+
+HOW IT WAS MADE (all local)
+  1. ffmpeg -ss 43.04 -i Drishyam.mp4 -frames:v 145 -an -fps_mode cfr -r 25 -c:v libx264 -crf 0 ... trim_lossless.mp4   (lossless intermediate, scratchpad;
+     the source has ONE missing frame in this window at 44.96 s, so one frame is held for 2 frame slots)
+  2. py -3.12 -I worker/prep_template.py bake --input trim_lossless.mp4 --output baked_pre_tag.mp4 --label-png worker/assets/ai_label.png   (one lossy encode CRF 12)
+  3. ffmpeg -c copy -bsf:v h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1 ...   (tags only; decode identical, PSNR inf)
+
+VALIDATION (measured)
+  Format ................ H.264 High yuv420p 1080x1920, 25/1 fps, 145 frames, gaps all 0.04 s, 5.8 s (limit 10 s), no audio stream
+  Shot integrity ........ 0 frames with a scene score > 0.08 inside the clip (no cut, no bleed from the neighbouring shots)
+  Fidelity to the source  PSNR 48.1 dB average, 47.9 dB minimum against the source window (label corner excluded)
+  Faces (FaceFusion's yolo_face detector, offline CPU, every one of the 145 frames):
+    exactly 2 faces in 145 of 145 frames; no frame without both; left face stays left in all frames
+    LEFT : 217-248 px high (11.3-12.9% of the frame), 159-174 px wide, centre x 192-322 of 1080 (the head moves about 130 px sideways while he speaks), y 864-972, score >= 0.80
+    RIGHT: 205-218 px high (10.7-11.4%), 169-178 px wide, centre x 848-860, y 904-940, score >= 0.83
+    gap between the two face boxes 367-490 px, boxes never touch (IoU 0.000); largest frame-to-frame jump left 13 px, right 5 px
+    both faces frontal throughout (yaw hint -0.14..0.07 on a scale where 0.5 is about 45-60 degrees); no face box touches the label corner
+  Registry code ......... worker TemplateRegistry loads the draft entry (duo rules: two different slots), the hash verifies, get() refuses it while inactive
+  Two-pass commands ..... the worker would build: pass 1 reference position 0 (left), pass 2 position 1 (right), both reference_frame 45, distance 0.3, Pixel Boost 512x512
+  Catalog review tool ... entry is unlisted and flagged restricted (2 blockers), as intended
+
+REFERENCE FRAME: 45 (1.80 s): both faces frontal and best detected (min score 0.84, max |yaw| 0.04); frame 0 is a cut-adjacent frame with the left man mid-speech.
+
+KNOWN LIMITS (not fixed, cannot be without inpainting)
+  - Faces are small for a face swapper (about 11-13% of the frame height, 160-178 px wide): expect softer results than the 27%-faces of the solo clip.
+  - Burned-in English subtitles in the mid-lower picture ("And you watch it with your family, too", "Drishyam: The Conclusion,", "now on Netflix!") stay in any output.
+  - The left man talks and moves his head; near the end he lifts a small remote below his chin (hands stay below both faces).
+  - Never run through the worker on a GPU; the two-person path with Pixel Boost in both passes is unverified on a GPU (the earlier D1 test used another clip and the harness).
+
+FILES: duo_couch_talk_1.mp4, duo_couch_talk_1_contact_sheet.jpg (12 frames, face boxes drawn: green = left, orange = right),
+       templates_private_duo.json (draft registry, active=false), VALIDATION_REPORT.txt, plus the earlier NO_SUITABLE_SEGMENT_REPORT.txt and its sheet.
+
+TO USE IT FOR A GPU TEST (owner's explicit approval, a Pod with a cost cap, and a new allowlist activation for TWO source photos, both adults who agreed):
+copy the draft registry to a private location, set "active": true there, and upload this file and that registry only to the approved Pod.

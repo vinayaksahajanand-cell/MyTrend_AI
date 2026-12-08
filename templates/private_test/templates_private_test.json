@@ -1,0 +1,24 @@
+{
+  "_note": "DRAFT registry for ONE private test template. NOT the production registry, nothing is registered or published. active=false on purpose: set it to true only in a private copy, on the owner's explicit approval for a GPU test. files_root is this folder (templates/private_test).",
+  "templates": [
+    {
+      "id": "solo_closeup_talk_1",
+      "file": "solo_closeup_talk_1.mp4",
+      "sha256": "88f2cfa2aca7d831e522eb5eb97d525fbbb2b5cf76de64ffd89e90b6eacd89a0",
+      "frames": 182,
+      "fps": 25.0,
+      "width": 1080,
+      "height": 1920,
+      "mask": "box",
+      "label_region": [
+        670,
+        1768,
+        378,
+        120
+      ],
+      "faces": 1,
+      "active": false,
+      "note": "UNLICENSED third-party footage (a streaming-service trailer): private technical testing only, never list for users. Subtitles are burned into the picture."
+    }
+  ]
+}

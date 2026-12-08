@@ -1,0 +1,38 @@
+{
+  "_note": "DRAFT registry for ONE private duo test template. NOT the production registry, nothing is registered or published. active=false on purpose: set it to true only in a private copy, on the owner's explicit approval for a GPU test. files_root is this folder (templates/private_test/duo). Catalog (when ever licensed): slot_labels [\"Person on the left\", \"Person on the right\"].",
+  "templates": [
+    {
+      "id": "duo_couch_talk_1",
+      "file": "duo_couch_talk_1.mp4",
+      "sha256": "e6b310ff2b588c7d250c3f5efec51396665ef314cbe3262f0055f17166116c0a",
+      "frames": 145,
+      "fps": 25.0,
+      "width": 1080,
+      "height": 1920,
+      "mask": "box",
+      "label_region": [
+        670,
+        1768,
+        378,
+        120
+      ],
+      "faces": 2,
+      "face_slots": [
+        {
+          "order": "left-right",
+          "position": 0,
+          "reference_frame": 45,
+          "distance": 0.3
+        },
+        {
+          "order": "left-right",
+          "position": 1,
+          "reference_frame": 45,
+          "distance": 0.3
+        }
+      ],
+      "active": false,
+      "note": "UNLICENSED third-party footage (a streaming-service trailer): private technical testing only, never list for users. Subtitles are burned into the picture."
+    }
+  ]
+}
