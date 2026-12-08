@@ -47,6 +47,12 @@ CREATE TABLE IF NOT EXISTS jobs (
 CREATE UNIQUE INDEX IF NOT EXISTS uq_jobs_idem_live ON jobs (idem_key) WHERE state IN ('queued','processing','completed');
 CREATE INDEX IF NOT EXISTS ix_jobs_state_created ON jobs (state, created_at);
 CREATE INDEX IF NOT EXISTS ix_jobs_user_state ON jobs (user_id, state);
+CREATE TABLE IF NOT EXISTS photo_consent (
+  job_id TEXT NOT NULL, slot INTEGER NOT NULL CHECK (slot IN (1,2)), user_id TEXT NOT NULL, photo_sha256 TEXT NOT NULL,
+  adult_confirmed INTEGER NOT NULL CHECK (adult_confirmed = 1), rights_confirmed INTEGER NOT NULL CHECK (rights_confirmed = 1),
+  wording_version TEXT NOT NULL, attested_at REAL NOT NULL,
+  PRIMARY KEY (job_id, slot)
+);
 """
 
 TERMINAL = ("completed", "failed")
@@ -69,6 +75,13 @@ class JobStore(JobStoreBase):
             self._db.executescript(SCHEMA)
             if "input_key_2" not in {r["name"] for r in self._db.execute("PRAGMA table_info(jobs)").fetchall()}:      # a database file made before two-person templates
                 self._db.execute("ALTER TABLE jobs ADD COLUMN input_key_2 TEXT")
+
+    def consents(self, job_id: str) -> List[dict]:
+        """The stored photo declarations of one job (the local twin of PostgresJobStore.consents; the API writes them with the job)."""
+        with self._lock:
+            rows = self._db.execute("SELECT slot, photo_sha256, adult_confirmed, rights_confirmed, wording_version FROM photo_consent WHERE job_id = ? ORDER BY slot", (job_id,)).fetchall()
+        return [{"slot": r["slot"], "photo_sha256": r["photo_sha256"], "adult_confirmed": bool(r["adult_confirmed"]), "rights_confirmed": bool(r["rights_confirmed"]),
+                 "wording_version": r["wording_version"]} for r in rows]
 
     def close(self) -> None:
         with self._lock:

@@ -42,6 +42,16 @@ CREATE TABLE IF NOT EXISTS job_reports (
   PRIMARY KEY (job_id, user_id)
 );`;
 
+/** The user's per-photo declarations (the same record as PostgreSQL's public.photo_consent, migration 015) for the local no-account chain: the worker re-hashes each photo and
+ *  requires a matching row before any render. Written in the SAME transaction as the job; a "no" never gets here (the service refuses the job first). */
+export const CONSENT_SCHEMA = `
+CREATE TABLE IF NOT EXISTS photo_consent (
+  job_id TEXT NOT NULL, slot INTEGER NOT NULL CHECK (slot IN (1,2)), user_id TEXT NOT NULL, photo_sha256 TEXT NOT NULL,
+  adult_confirmed INTEGER NOT NULL CHECK (adult_confirmed = 1), rights_confirmed INTEGER NOT NULL CHECK (rights_confirmed = 1),
+  wording_version TEXT NOT NULL, attested_at REAL NOT NULL,
+  PRIMARY KEY (job_id, slot)
+);`;
+
 const COLS = "id, user_id, template_id, state, progress, error_code, output_key, created_at, finished_at";
 
 function openDb(path: string): Db {
@@ -59,6 +69,7 @@ export class SqliteJobStore implements JobStore {
     this.db.exec(WORKER_SCHEMA);
     const cols = this.db.prepare("PRAGMA table_info(jobs)").all().map((r) => r.name);
     if (!cols.includes("input_key_2")) this.db.exec("ALTER TABLE jobs ADD COLUMN input_key_2 TEXT");        // a file made before two-person templates
+    this.db.exec(CONSENT_SCHEMA);
   }
 
   private txn<T>(fn: () => T): T {
@@ -76,6 +87,10 @@ export class SqliteJobStore implements JobStore {
       const t = this.now();
       this.db.prepare("INSERT INTO jobs (id,user_id,template_id,idem_key,state,progress,attempts,input_key,input_key_2,created_at,updated_at) VALUES (?,?,?,?,'queued',0,0,?,?,?,?)")
         .run(j.id, userId, j.templateId, j.idemKey, j.inputKey, j.inputKey2, t, t);
+      for (const k of j.consent ?? []) {                                            // the declarations in the SAME transaction: no job without its records, no record without its job
+        this.db.prepare("INSERT INTO photo_consent (job_id, slot, user_id, photo_sha256, adult_confirmed, rights_confirmed, wording_version, attested_at) VALUES (?,?,?,?,1,1,?,?)")
+          .run(j.id, k.slot, userId, k.photoSha256, k.wordingVersion, t);
+      }
       return { jobId: j.id, created: true };
     });
   }

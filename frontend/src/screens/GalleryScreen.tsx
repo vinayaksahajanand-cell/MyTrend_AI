@@ -3,7 +3,7 @@ import type { Template } from "../api/mytrend_client.ts";
 import { api, explain } from "../api.ts";
 import { DevPlayer, posterUrl, useDevMedia, type DevMediaIndex } from "./DevMedia.tsx";
 import { CandidateCatalogue } from "./CandidateCatalogue.tsx";
-import { PRIVATE_CATEGORIES, splitPrivate, type PrivateCategory } from "../private.ts";
+import { PRIVATE_CATEGORIES, lockPrivate, privateUnlocked, splitPrivate, unlockPrivate, type PrivateCategory } from "../private.ts";
 
 type Filter = "all" | 1 | 2;
 const isTest = (t: Template) => /^test:/i.test(t.title) || t.id.startsWith("mock_fail_");
@@ -14,6 +14,8 @@ export function GalleryScreen() {
   const [filter, setFilter] = useState<Filter>("all");
   const [showTests, setShowTests] = useState(false);
   const [privCat, setPrivCat] = useState<PrivateCategory>("romance");
+  const [unlocked, setUnlocked] = useState(() => privateUnlocked(typeof localStorage === "undefined" ? null : localStorage));
+  const [gateAge, setGateAge] = useState(false);
   const media = useDevMedia();
   const load = () => { setError(null); api.listTemplates().then(setTemplates, (e) => setError(explain(e).message)); };
   useEffect(load, []);
@@ -38,14 +40,25 @@ export function GalleryScreen() {
       {import.meta.env.DEV && privCount > 0 && (
         <section className="private" data-testid="private-section" aria-label="Private">
           <h2>Private <span className="pill dev">development only</span></h2>
-          <p className="muted small">Romance and kissing templates, kept apart from the main trends. The same 18+ and photo-permission declarations apply to every person, as for all templates.</p>
-          <div className="tabs" role="tablist" aria-label="Private categories">
-            {PRIVATE_CATEGORIES.map(([c, label]) => (
-              <button key={c} role="tab" aria-selected={privCat === c} data-private-cat={c} onClick={() => setPrivCat(c)}>{label} <span className="muted">{priv[c].length}</span></button>
-            ))}
-          </div>
-          {privShown.length === 0 && <p className="muted">No templates in this category yet.</p>}
-          <div className="grid">{privShown.map((t) => <TemplateCard key={t.id} t={t} m={media[t.id]} />)}</div>
+          {!unlocked ? (
+            <div className="card" data-testid="private-gate">
+              <p>This section is for adults. Confirm that you are 18 or older to open it.</p>
+              <label className="check"><input type="checkbox" checked={gateAge} onChange={(e) => setGateAge(e.target.checked)} data-gate-age /> I am 18 or older.</label>
+              <button className="primary" disabled={!gateAge} data-gate-open onClick={() => { unlockPrivate(typeof localStorage === "undefined" ? null : localStorage); setUnlocked(true); }}>Open Private</button>
+              <p className="muted small">Every video still needs each person's 18+ and photo-permission declaration on the create screen.</p>
+            </div>
+          ) : (
+            <>
+              <p className="muted small">Romance and kissing templates, kept apart from the main trends. The same 18+ and photo-permission declarations apply to every person, as for all templates. <button className="link" data-gate-lock onClick={() => { lockPrivate(typeof localStorage === "undefined" ? null : localStorage); setUnlocked(false); setGateAge(false); }}>Lock</button></p>
+              <div className="tabs" role="tablist" aria-label="Private categories">
+                {PRIVATE_CATEGORIES.map(([c, label]) => (
+                  <button key={c} role="tab" aria-selected={privCat === c} data-private-cat={c} onClick={() => setPrivCat(c)}>{label} <span className="muted">{priv[c].length}</span></button>
+                ))}
+              </div>
+              {privShown.length === 0 && <p className="muted">No templates in this category yet.</p>}
+              <div className="grid">{privShown.map((t) => <TemplateCard key={t.id} t={t} m={media[t.id]} />)}</div>
+            </>
+          )}
         </section>
       )}
       {import.meta.env.DEV && tests.length > 0 && (

@@ -16,3 +16,17 @@ export function splitPrivate<T extends { id: string }>(list: T[]): { main: T[]; 
   }
   return { main, priv };
 }
+
+// Adult gate for the Private section: the section's templates stay hidden until the visitor declares they are 18 or older.
+// This is a SELF-DECLARATION kept in the browser (localStorage), a display gate only: it is not age verification, and it never replaces the per-person
+// 18+ and photo-permission declarations on the create screen, which the API and worker enforce for every template.
+export const PRIVATE_GATE_KEY = "mytrend.private18";
+export function privateUnlocked(store: Pick<Storage, "getItem"> | null): boolean {
+  try { return store?.getItem(PRIVATE_GATE_KEY) === "1"; } catch { return false; }
+}
+export function unlockPrivate(store: Pick<Storage, "setItem"> | null): void {
+  try { store?.setItem(PRIVATE_GATE_KEY, "1"); } catch { /* storage unavailable: the gate reopens on reload */ }
+}
+export function lockPrivate(store: Pick<Storage, "removeItem"> | null): void {
+  try { store?.removeItem(PRIVATE_GATE_KEY); } catch { /* nothing to remove */ }
+}

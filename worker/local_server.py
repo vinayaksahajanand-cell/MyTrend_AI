@@ -113,7 +113,12 @@ def build_runtime(environ: Mapping[str, str], mode: str, sample_video: Optional[
             loader = mgr.session
         else:
             loader = session_loader or (lambda: load_session(pod_config))
-        runner = RemotePodRunner(loader, factory, guard, registry, allowlist_gate(claude_md or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "CLAUDE.md")))
+        declaration_mode = bool(cfg.get("consent_wording_versions"))                          # CONSENT_WORDING_VERSIONS set: photos are approved by each uploader's stored declaration (18+ AND own face / permission),
+        if declaration_mode:                                                                    # checked by the ConsentGate BEFORE any GPU time (worker/core.py); the owner allowlist is then not used
+            photo_gate = lambda _sha: True                                                      # noqa: E731  (safe only because the ConsentGate is required below; there is no path without it)
+        else:
+            photo_gate = allowlist_gate(claude_md or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "CLAUDE.md"))
+        runner = RemotePodRunner(loader, factory, guard, registry, photo_gate)
         manifest = None
         if os.path.isfile(cfg["manifest_sha"]) and os.path.isfile(cfg["manifest_crc"]):
             from .models import parse_manifest
@@ -141,6 +146,8 @@ def build_runtime(environ: Mapping[str, str], mode: str, sample_video: Optional[
         raise ValueError("mode must be stand-in, real or pod")
     os.makedirs(cfg["work_dir"], exist_ok=True)
     rt = Runtime(build_components(cfg, environ, **override), cfg)
+    if mode == "pod" and cfg.get("consent_wording_versions") and getattr(rt.c.worker, "consent_gate", None) is None:
+        raise ValueError("declaration mode (CONSENT_WORDING_VERSIONS) needs the consent gate, which was not built; refusing to start")      # fail closed: never a photo gate that approves everything without it
     rt.lifecycle = mgr if mode == "pod" else None
     return rt
 
