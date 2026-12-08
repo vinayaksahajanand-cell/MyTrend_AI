@@ -3,6 +3,7 @@ import type { Template } from "../api/mytrend_client.ts";
 import { api, explain } from "../api.ts";
 import { DevPlayer, posterUrl, useDevMedia, type DevMediaIndex } from "./DevMedia.tsx";
 import { CandidateCatalogue } from "./CandidateCatalogue.tsx";
+import { PRIVATE_CATEGORIES, splitPrivate, type PrivateCategory } from "../private.ts";
 
 type Filter = "all" | 1 | 2;
 const isTest = (t: Template) => /^test:/i.test(t.title) || t.id.startsWith("mock_fail_");
@@ -12,14 +13,18 @@ export function GalleryScreen() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [showTests, setShowTests] = useState(false);
+  const [privCat, setPrivCat] = useState<PrivateCategory>("romance");
   const media = useDevMedia();
   const load = () => { setError(null); api.listTemplates().then(setTemplates, (e) => setError(explain(e).message)); };
   useEffect(load, []);
 
   if (error) return <div className="card"><p role="alert" className="error">{error}</p><button className="primary" onClick={load}>Try again</button></div>;
   if (!templates) return <p className="muted">Loading templates...</p>;
-  const real = templates.filter((t) => !isTest(t) && (filter === "all" || t.faces === filter));
   const tests = templates.filter(isTest);
+  const { main, priv } = splitPrivate(templates.filter((t) => !isTest(t)));
+  const real = main.filter((t) => filter === "all" || t.faces === filter);
+  const privShown = priv[privCat].filter((t) => filter === "all" || t.faces === filter);
+  const privCount = priv.romance.length + priv.kissing.length;
   return (
     <>
       <h1>Choose a trend</h1>
@@ -30,6 +35,19 @@ export function GalleryScreen() {
       </div>
       {real.length === 0 && <p className="muted">No templates here yet.</p>}
       <div className="grid">{real.map((t) => <TemplateCard key={t.id} t={t} m={media[t.id]} />)}</div>
+      {import.meta.env.DEV && privCount > 0 && (
+        <section className="private" data-testid="private-section" aria-label="Private">
+          <h2>Private <span className="pill dev">development only</span></h2>
+          <p className="muted small">Romance and kissing templates, kept apart from the main trends. The same 18+ and photo-permission declarations apply to every person, as for all templates.</p>
+          <div className="tabs" role="tablist" aria-label="Private categories">
+            {PRIVATE_CATEGORIES.map(([c, label]) => (
+              <button key={c} role="tab" aria-selected={privCat === c} data-private-cat={c} onClick={() => setPrivCat(c)}>{label} <span className="muted">{priv[c].length}</span></button>
+            ))}
+          </div>
+          {privShown.length === 0 && <p className="muted">No templates in this category yet.</p>}
+          <div className="grid">{privShown.map((t) => <TemplateCard key={t.id} t={t} m={media[t.id]} />)}</div>
+        </section>
+      )}
       {import.meta.env.DEV && tests.length > 0 && (
         <details className="dev" open={showTests} onToggle={(e) => setShowTests((e.target as HTMLDetailsElement).open)}>
           <summary>Developer test templates (always fail, to try the error screens)</summary>

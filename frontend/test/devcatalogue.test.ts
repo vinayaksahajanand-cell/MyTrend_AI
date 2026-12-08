@@ -26,22 +26,22 @@ async function request(plugin: any, method: string, url: string) {
 
 test("the plugin exists only while serving (never in the production build)", () => { assert.equal(devCatalogue().apply, "serve"); });
 
-test("the real catalogue + the proposed romance file: 24 from Session 3 (5/5/5/5/4, 21 solo, 3 duo) plus 10 proposed romance_kissing (4 solo, 6 duo) = 34; all needs-source, not validated, inactive, preview pending", { skip: !real }, async () => {
+test("the real catalogue + the proposed romance file: 24 from Session 3 (5/5/5/5/4, 21 solo, 3 duo) plus 18 proposed romance_kissing (8 solo, 10 duo) = 42; all needs-source, not validated, inactive, preview pending", { skip: !real }, async () => {
   const saved = process.env.MYTREND_CATALOGUE_FILE, savedX = process.env.MYTREND_CATALOGUE_EXTRA_DIR; delete process.env.MYTREND_CATALOGUE_FILE; delete process.env.MYTREND_CATALOGUE_EXTRA_DIR;
   try {
     const r = await request(devCatalogue(), "GET", "/__dev/catalogue");
     assert.equal(r.status, 200); const v = r.json;
-    assert.equal(v.count, 34); assert.equal(v.templates.length, 34); assert.equal(v.invalid, 0); assert.equal(v.proposed, 10); assert.equal(v.skipped, 0);
+    assert.equal(v.count, 42); assert.equal(v.templates.length, 42); assert.equal(v.invalid, 0); assert.equal(v.proposed, 18); assert.equal(v.skipped, 0);
     const own = v.templates.filter((t: any) => t.origin === "catalogue"), prop = v.templates.filter((t: any) => t.origin === "proposed");
-    assert.equal(own.length, 24); assert.equal(prop.length, 10);
+    assert.equal(own.length, 24); assert.equal(prop.length, 18);
     assert.deepEqual(own.map((t: any) => t.id).sort(), JSON.parse(readFileSync(DEFAULT_CATALOGUE_FILE, "utf8")).templates.map((t: any) => t.id).sort());   // every Session 3 entry, none lost
     assert.ok(prop.every((t: any) => t.category === "romance_kissing" && /^rk_/.test(t.id)));
     const by = (list: any[], k: (t: any) => string) => Object.fromEntries(Object.entries(list.reduce((a: any, t: any) => ((a[k(t)] = (a[k(t)] ?? 0) + 1), a), {})).sort());
     assert.deepEqual(by(own, (t) => t.category), { action_hero_entry: 5, bollywood_movie_scene: 5, dance: 5, dialogue_reaction: 4, trending_reels: 5 });
     assert.deepEqual(by(own, (t) => String(t.faces)), { "1": 21, "2": 3 });
-    assert.deepEqual(by(prop, (t) => String(t.faces)), { "1": 4, "2": 6 });
+    assert.deepEqual(by(prop, (t) => String(t.faces)), { "1": 8, "2": 10 });
     for (const t of v.templates.filter((t: any) => t.faces === 2)) assert.deepEqual(t.slot_labels, ["Person on the left", "Person on the right"]);
-    assert.equal(new Set(v.templates.map((t: any) => t.id)).size, 34);
+    assert.equal(new Set(v.templates.map((t: any) => t.id)).size, 42);
     for (const t of v.templates) {
       assert.equal(t.rights_status, "needs_source", t.id); assert.equal(t.release.active, false, t.id); assert.equal(t.preview_url, null, t.id);
       assert.notEqual(t.validation.technical, "pass", t.id); assert.equal(t.tier, "production_candidate", t.id);
@@ -53,7 +53,7 @@ test("the real catalogue + the proposed romance file: 24 from Session 3 (5/5/5/5
 
 test("the proposed romance file itself: non-explicit by brief, adult performers with releases, every avoid-list excludes explicit content, no rights or file invented", { skip: !existsSync(path.join(frontend, "dev_catalogue", "romance_kissing.json")) }, () => {
   const doc = JSON.parse(readFileSync(path.join(frontend, "dev_catalogue", "romance_kissing.json"), "utf8"));
-  assert.equal(doc.templates.length, 10);
+  assert.equal(doc.templates.length, 18);
   for (const t of doc.templates) {
     assert.equal(t.tier, "production_candidate", t.id); assert.equal(t.release.active, false, t.id); assert.equal(t.release.status, "candidate", t.id); assert.equal(t.file, null, t.id);
     assert.deepEqual(t.rights, { status: "needs_source", source: null, licence: null, evidence: null, checked_on: null }, t.id);

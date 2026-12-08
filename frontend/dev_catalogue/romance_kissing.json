@@ -515,6 +515,414 @@
         "approved_by": null,
         "approved_on": null
       }
+    },
+    {
+      "id": "rk_flying_kiss_wave",
+      "title": "Flying kiss wave",
+      "description": "A smiling wave that turns into a kiss blown to the camera.",
+      "category": "romance_kissing",
+      "tags": [
+        "romance",
+        "kiss",
+        "solo"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 440,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): Single adult performer waves, smiles and blows a kiss toward the lens. Light and friendly, non-explicit. The performer is an adult with a signed release.",
+        "shot_notes": "Frontal and steady, hand never covers the face; 160+ px face.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles, explicit or sexualised content, nudity, anyone under 18, performers without a signed release for this use."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "rk_heart_hands_smile",
+      "title": "Heart hands smile",
+      "description": "Heart-shaped hands held up with a warm smile.",
+      "category": "romance_kissing",
+      "tags": [
+        "romance",
+        "gesture",
+        "solo"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 450,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): Single adult performer makes a heart with both hands beside the face, smiles, tilts the head. Non-explicit. The performer is an adult with a signed release.",
+        "shot_notes": "Hands stay beside, not over, the face; frontal framing.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles, explicit or sexualised content, nudity, anyone under 18, performers without a signed release for this use."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "rk_sunset_balcony_sigh",
+      "title": "Sunset balcony sigh",
+      "description": "A calm, wistful look over a balcony at sunset.",
+      "category": "romance_kissing",
+      "tags": [
+        "romance",
+        "mood",
+        "solo"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 460,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): Single adult performer at a balcony rail at golden hour, looks out then turns to the camera with a soft smile. Non-explicit. The performer is an adult with a signed release.",
+        "shot_notes": "Face turns to the lens within the first two seconds; no sunglasses.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles, explicit or sexualised content, nudity, anyone under 18, performers without a signed release for this use."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "rk_candlelight_toast",
+      "title": "Candlelight toast",
+      "description": "A candlelit toast and a shy smile to the camera.",
+      "category": "romance_kissing",
+      "tags": [
+        "romance",
+        "toast",
+        "solo"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 470,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): Single adult performer raises a glass toward the lens in warm candlelight, smiles. Non-explicit. The performer is an adult with a signed release.",
+        "shot_notes": "Glass stays below the chin; even, warm light on the face.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles, explicit or sexualised content, nudity, anyone under 18, performers without a signed release for this use."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "rk_duo_umbrella_kiss",
+      "title": "Umbrella kiss",
+      "description": "Two people share an umbrella and share a brief kiss.",
+      "category": "romance_kissing",
+      "tags": [
+        "romance",
+        "rain",
+        "duo"
+      ],
+      "tier": "production_candidate",
+      "faces": 2,
+      "slot_labels": [
+        "Person on the left",
+        "Person on the right"
+      ],
+      "sort": 480,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 160
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): Two adult performers under one umbrella in light rain, ending with a brief, closed-mouth kiss seen from the side. Tasteful and non-explicit. Both adult, with signed releases.",
+        "shot_notes": "Umbrella kept high so both faces stay visible and separate; 160+ px each.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles, explicit or sexualised content, nudity, anyone under 18, performers without a signed release for this use. Faces overlapping or fully hidden behind each other or a hand."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "rk_duo_first_dance_kiss",
+      "title": "First dance kiss",
+      "description": "A wedding-style first dance ending with a kiss on the cheek.",
+      "category": "romance_kissing",
+      "tags": [
+        "romance",
+        "dance",
+        "duo"
+      ],
+      "tier": "production_candidate",
+      "faces": 2,
+      "slot_labels": [
+        "Person on the left",
+        "Person on the right"
+      ],
+      "sort": 490,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 160
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): Two adult performers in a first dance, ending with a kiss on the cheek. Tasteful and non-explicit. Both adult, with signed releases.",
+        "shot_notes": "Side-on framing so both faces stay separate and detectable; the kiss lasts under a second.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles, explicit or sexualised content, nudity, anyone under 18, performers without a signed release for this use. Faces overlapping or fully hidden behind each other or a hand."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "rk_duo_picnic_cheek_kiss",
+      "title": "Picnic cheek kiss",
+      "description": "A picnic laugh that ends with a kiss on the cheek.",
+      "category": "romance_kissing",
+      "tags": [
+        "romance",
+        "picnic",
+        "duo"
+      ],
+      "tier": "production_candidate",
+      "faces": 2,
+      "slot_labels": [
+        "Person on the left",
+        "Person on the right"
+      ],
+      "sort": 500,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 160
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): Two adult performers on a picnic blanket laugh together, one kisses the other on the cheek. Tasteful and non-explicit. Both adult, with signed releases.",
+        "shot_notes": "Both faces stay at similar height and visible; no hats or hands over the faces.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles, explicit or sexualised content, nudity, anyone under 18, performers without a signed release for this use. Faces overlapping or fully hidden behind each other or a hand."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "rk_duo_doorstep_goodnight_kiss",
+      "title": "Doorstep goodnight kiss",
+      "description": "A goodnight on the doorstep with a brief forehead kiss.",
+      "category": "romance_kissing",
+      "tags": [
+        "romance",
+        "kiss",
+        "duo"
+      ],
+      "tier": "production_candidate",
+      "faces": 2,
+      "slot_labels": [
+        "Person on the left",
+        "Person on the right"
+      ],
+      "sort": 510,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 160
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): Two adult performers at a doorstep, ending with a brief forehead kiss. Tasteful and non-explicit. Both adult, with signed releases.",
+        "shot_notes": "Even porch light, both faces readable and separate through the kiss.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles, explicit or sexualised content, nudity, anyone under 18, performers without a signed release for this use. Faces overlapping or fully hidden behind each other or a hand."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
     }
   ]
 }
