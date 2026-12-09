@@ -634,10 +634,10 @@
       "tags": [
         "romance",
         "mood",
-        "solo"
+        "duo"
       ],
       "tier": "production_candidate",
-      "faces": 1,
+      "faces": 2,
       "sort": 460,
       "gpu_validation_set": false,
       "target": {
@@ -645,13 +645,13 @@
         "height": 1920,
         "fps": 30,
         "max_duration_s": 8,
-        "min_face_px": 250
+        "min_face_px": 160
       },
       "sourcing_brief": {
         "summary": "PLACEHOLDER BRIEF (no source searched yet): Single adult performer at a balcony rail at golden hour, looks out then turns to the camera with a soft smile. Non-explicit. The performer is an adult with a signed release.",
         "shot_notes": "Face turns to the lens within the first two seconds; no sunglasses.",
         "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
-        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles, explicit or sexualised content, nudity, anyone under 18, performers without a signed release for this use."
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles, explicit or sexualised content, nudity, anyone under 18, performers without a signed release for this use. Two people in frame: no overlapping faces."
       },
       "rights": {
         "status": "needs_source",
@@ -673,7 +673,11 @@
         "active": false,
         "approved_by": null,
         "approved_on": null
-      }
+      },
+      "slot_labels": [
+        "Person on the left",
+        "Person on the right"
+      ]
     },
     {
       "id": "rk_candlelight_toast",

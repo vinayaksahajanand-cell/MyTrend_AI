@@ -113,7 +113,11 @@
   "rk_sunset_balcony_sigh": {
    "title": "Sunset balcony sigh",
    "description": "A calm, wistful look over a balcony at sunset. (local demo)",
-   "sort": 460
+   "sort": 460,
+   "slot_labels": [
+    "Person on the left",
+    "Person on the right"
+   ]
   },
   "rk_candlelight_toast": {
    "title": "Candlelight toast",

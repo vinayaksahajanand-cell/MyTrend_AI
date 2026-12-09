@@ -219,7 +219,7 @@
    "width": 720,
    "height": 1280,
    "mask": "box",
-   "faces": 1,
+   "faces": 2,
    "active": true,
    "note": "local dev upload (owner), not a production template"
   },

@@ -54,7 +54,7 @@ describe("helpers", () => {
 });
 
 describe("real 42-candidate list", () => {
-  it("all 42 enabled: 26 solo, 16 duo (needs the catalogue worktree)", { skip: !existsSync(DEFAULT_CATALOGUE_FILE) }, async () => {
+  it("all 42 enabled: 25 solo, 17 duo (needs the catalogue worktree)", { skip: !existsSync(DEFAULT_CATALOGUE_FILE) }, async () => {
     const h = createAdminHandler({ ...opts, dir: path.join(tmp, "real"), candidates: () => loadCatalogueView().view.templates });
     const s2 = http.createServer((q, s) => h(q, s, () => s.end())); await new Promise<void>((r) => s2.listen(0, "127.0.0.1", r));
     const p2 = (s2.address() as AddressInfo).port;
@@ -62,7 +62,7 @@ describe("real 42-candidate list", () => {
     s2.close();
     assert.equal(j.candidates.length, 42);
     const solo = j.candidates.filter((c: any) => c.faces === 1), duo = j.candidates.filter((c: any) => c.faces === 2);
-    assert.equal(solo.length, 26); assert.equal(duo.length, 16);
+    assert.equal(solo.length, 25); assert.equal(duo.length, 17);
     assert.ok(j.candidates.every((c: any) => c.controls_enabled && c.admin_status === "enabled"));
     assert.ok(j.candidates.every((c: any) => c.release.active === false));
   });
