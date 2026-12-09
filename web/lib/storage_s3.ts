@@ -28,6 +28,16 @@ export class S3Storage implements Storage {
   async putBytes(key: string, data: Buffer): Promise<void> {
     await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: validateKey(key), Body: data }));
   }
+  /** The object's bytes, or null when it does not exist (HTTP 404). Any other failure is a SERVICE problem (503), never "missing". */
+  async getBytes(key: string): Promise<Buffer | null> {
+    validateKey(key);
+    try { const r = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key })); return Buffer.from(await r.Body!.transformToByteArray()); }
+    catch (e) {
+      const status = (e as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+      if (status === 404) return null;
+      throw new ApiError("SERVICE_UNAVAILABLE", `storage read failed (${status ?? "no response"})`);
+    }
+  }
   async delete(key: string): Promise<void> {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: validateKey(key) }));
   }

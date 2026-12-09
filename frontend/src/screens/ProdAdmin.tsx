@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { API_BASE } from "../api.ts";
-import { AdminApiError, createPartner, deleteStaged, listPartners, listStaged, revokePartner, stageTemplate, type Partner, type StagedTemplate } from "../adminApi.ts";
+import { AdminApiError, createPartner, deleteStaged, listPartners, listStaged, publishTemplate, revokePartner, stageTemplate, type Partner, type StagedTemplate } from "../adminApi.ts";
 
-// OWNER-ONLY page for the PRODUCTION API (route #/prod-admin, built only with VITE_ADMIN_PAGE=1). It STAGES templates on the server; publishing stays with scripts/publish_template.py.
+// OWNER-ONLY page for the PRODUCTION API (route #/prod-admin, built only with VITE_ADMIN_PAGE=1). Add a template, then Publish it: the server adds the AI label, updates the registry and uploads to the bucket.
 // The owner token lives in this component's memory only: reload or close the tab and it is gone.
 const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
 const CATS = ["general", "dance", "action", "drama", "festival", "romance_kissing"];
@@ -47,19 +47,28 @@ export function ProdAdmin() {
     guard("Add", async () => {
       const t = await stageTemplate(fetch, API_BASE, token, { video, title: String(d.get("title") || "").trim(), description: String(d.get("description") || "").trim(), category: String(d.get("category") || "general"), faces,
         slotLabels: faces === 2 && a && b ? [a, b] : null });
-      setMsg({ ok: true, text: `Staged "${t.title}" as ${t.id}. Not published yet: run scripts/publish_template.py.` });
+      setMsg({ ok: true, text: `Added "${t.title}" as ${t.id}. Click Publish in the list to show it to users.` });
       form.reset(); setFaces(1); setRows(await listStaged(fetch, API_BASE, token));
     });
   }
+  function onPublish(t: StagedTemplate) {
+    if (!confirm(`Publish "${t.title}" (${t.id})? It is uploaded to the bucket and shown to users. This takes about a minute.`)) return;
+    guard("Publish", async () => {
+      setMsg({ ok: true, text: `Publishing ${t.id}... please wait, do not close this page.` });
+      const r = await publishTemplate(fetch, API_BASE, token, t.id);
+      setMsg({ ok: true, text: r.publish.uploaded ? `Published ${t.id}. Users see it now.` : `Prepared ${t.id}, but NOT uploaded: the server has no S3_* settings, so the worker cannot use it yet.` });
+      setRows(await listStaged(fetch, API_BASE, token));
+    });
+  }
   function onDelete(t: StagedTemplate) {
-    if (!confirm(`Delete the staged template "${t.title}" (${t.id})? Nothing published is touched.`)) return;
+    if (!confirm(`Delete the staged template "${t.title}" (${t.id})? A published copy stays live.`)) return;
     guard("Delete", async () => { await deleteStaged(fetch, API_BASE, token, t.id); setMsg({ ok: true, text: `Deleted ${t.id}.` }); setRows(await listStaged(fetch, API_BASE, token)); });
   }
 
   return (
     <section className="adm" data-testid="prod-admin">
       <h1>Production template admin <span className="pill ok">owner only</span></h1>
-      <p className="muted small">Talks to <code>{API_BASE}</code>. It stages source videos on the server (MP4, up to 10 s). It does <strong>not</strong> publish: after adding, run <code>scripts/publish_template.py</code>. Face validation also stays with the dev tools.</p>
+      <p className="muted small">Talks to <code>{API_BASE}</code>. Add a source video (MP4, up to 10 s), then press <strong>Publish</strong>: the server adds the AI label, updates the template list and uploads to the bucket. Check the video yourself first: there is no automatic face check.</p>
       <div style={{ display: "flex", gap: 8, maxWidth: 520, margin: "12px 0" }}>
         <input type="password" autoComplete="off" placeholder="Owner token (kept in memory only)" value={token} onChange={(e) => setToken(e.target.value)} style={{ flex: 1 }} data-testid="prod-token" />
         <button disabled={busy || !token.trim()} onClick={refresh}>{rows ? "Reload" : "Connect"}</button>
@@ -84,8 +93,8 @@ export function ProdAdmin() {
             <td>{t.faces}{t.slot_labels && <><br /><span className="muted small">{t.slot_labels.join(" / ")}</span></>}</td>
             <td>{t.duration_s}s<br /><span className="muted small">{t.width}x{t.height}</span></td>
             <td>{mb(t.size_bytes)}<br /><span className="sha">{t.sha256.slice(0, 16)}</span></td>
-            <td><span className={`pill ${t.validation === "pass" ? "ok" : "warn"}`}>{t.validation.replace("_", " ")}</span> <span className="pill warn">not published</span></td>
-            <td><button className="link" disabled={busy} onClick={() => onDelete(t)}>Delete</button></td>
+            <td><span className={`pill ${t.validation === "pass" ? "ok" : "warn"}`}>{t.validation.replace("_", " ")}</span> <span className={`pill ${t.published ? "ok" : "warn"}`}>{t.published ? "published" : "not published"}</span></td>
+            <td><button disabled={busy} onClick={() => onPublish(t)}>{t.published ? "Publish again" : "Publish"}</button> <button className="link" disabled={busy} onClick={() => onDelete(t)}>Delete</button></td>
           </tr>)}
         </tbody></table>}
       </>}

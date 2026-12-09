@@ -23,14 +23,14 @@ type Env = Record<string, string | undefined>;
 export interface Facts { width: number; height: number; fps: number; frames: number; duration_s: number }
 export type Probe = (file: string) => Promise<Facts>;
 
-export interface AdminConfig { tokenSha256: string; dir: string; ffprobe: string }
+export interface AdminConfig { tokenSha256: string; dir: string; ffprobe: string; ffmpeg?: string; labelPng?: string }
 /** null = admin is not enabled (the routes then behave like unknown paths). */
 export function adminConfigFromEnv(env: Env = process.env): AdminConfig | null {
   const tokenSha256 = (env.ADMIN_TOKEN_SHA256 ?? "").trim().toLowerCase();
   const dir = (env.ADMIN_TEMPLATES_DIR ?? "").trim();
   if (!tokenSha256 || !dir) return null;
   if (!TOKEN_HASH_RE.test(tokenSha256)) return null;       // a malformed setting must not enable anything
-  return { tokenSha256, dir: path.resolve(dir), ffprobe: (env.ADMIN_FFPROBE ?? "ffprobe").trim() || "ffprobe" };
+  return { tokenSha256, dir: path.resolve(dir), ffprobe: (env.ADMIN_FFPROBE ?? "ffprobe").trim() || "ffprobe", ffmpeg: (env.ADMIN_FFMPEG ?? "ffmpeg").trim() || "ffmpeg", labelPng: (env.ADMIN_LABEL_PNG ?? "").trim() || undefined };
 }
 
 const NOT_FOUND = () => new ApiError("NOT_FOUND", "no such route", 404, "No such route.");
@@ -59,37 +59,38 @@ export function hasFtyp(head: Buffer): boolean { return head.length >= 12 && hea
 // ---- state (same shape as the dev admin's state.json; unknown keys are preserved)
 interface UploadRec { original_name: string; size_bytes: number; sha256: string; uploaded_at: string; facts: Facts }
 interface CustomRec { id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; created_at: string }
-interface State { schema_version: 1; note: string; entries: Record<string, { upload: UploadRec | null; validation: unknown; rights: unknown }>; deleted?: string[]; custom?: Record<string, CustomRec>; [k: string]: unknown }
-const NOTE = "Staged by the production admin API. NOT published: run scripts/publish_template.py (validation must pass for the exact file) to build the bundle and the registry pin.";
+export interface PublishedRec { file: string; sha256: string; source_sha256: string; at: string }
+export interface State { schema_version: 1; note: string; entries: Record<string, { upload: UploadRec | null; validation: unknown; rights: unknown }>; deleted?: string[]; custom?: Record<string, CustomRec>; published?: Record<string, PublishedRec>; [k: string]: unknown }
+const NOTE = "Staged by the production admin API. Publishing is the admin's Publish button (POST /v1/admin/templates/<id>/publish) or scripts/publish_template.py.";
 const blankRights = () => ({ status: "needs_review", reviewer: null, reviewed_on: null, basis: null, evidence_ref: null, sha256: null });
 
-export interface StagedTemplate { id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; sha256: string; size_bytes: number; duration_s: number; width: number; height: number; uploaded_at: string; validation: string; published: false }
+export interface StagedTemplate { id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; sha256: string; size_bytes: number; duration_s: number; width: number; height: number; uploaded_at: string; validation: string; published: boolean }
 
 /** Removes a template's upload folder when it holds nothing (rmdir fails, harmlessly, if a file is still there). */
 const dropEmpty = (dir: string) => fs.rmdir(dir).catch(() => undefined);
 
 // One writer at a time per process (state.json is a read-modify-write file).
 let chain: Promise<unknown> = Promise.resolve();
-function locked<T>(fn: () => Promise<T>): Promise<T> { const run = chain.then(fn, fn); chain = run.catch(() => undefined); return run; }
+export function locked<T>(fn: () => Promise<T>): Promise<T> { const run = chain.then(fn, fn); chain = run.catch(() => undefined); return run; }
 
-async function readJson<T>(file: string, fallback: T): Promise<T> {
+export async function readJson<T>(file: string, fallback: T): Promise<T> {
   try { return JSON.parse(await fs.readFile(file, "utf8")) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return fallback; throw e; }
 }
-async function writeJsonAtomic(file: string, doc: unknown) {
+export async function writeJsonAtomic(file: string, doc: unknown) {
   await fs.mkdir(path.dirname(file), { recursive: true });
   const tmp = file + ".tmp-" + process.pid + "-" + Date.now();
   await fs.writeFile(tmp, JSON.stringify(doc, null, 2) + "\n", { mode: 0o600 });
   await fs.rename(tmp, file);
 }
-const emptyState = (): State => ({ schema_version: 1, note: NOTE, entries: {}, deleted: [], custom: {} });
+export const emptyState = (): State => ({ schema_version: 1, note: NOTE, entries: {}, deleted: [], custom: {} });
 
-function view(id: string, st: State): StagedTemplate | null {
+export function view(id: string, st: State): StagedTemplate | null {
   const e = st.entries[id], c = st.custom?.[id];
   if (!e?.upload || !c || (st.deleted ?? []).includes(id)) return null;
   const v = e.validation as { status?: string; sha256?: string } | null;
   return { id, title: c.title, description: c.description, category: c.category, faces: c.faces, slot_labels: c.slot_labels, sha256: e.upload.sha256, size_bytes: e.upload.size_bytes,
     duration_s: e.upload.facts.duration_s, width: e.upload.facts.width, height: e.upload.facts.height, uploaded_at: e.upload.uploaded_at,
-    validation: v && v.sha256 === e.upload.sha256 && v.status ? v.status : "not_run", published: false };
+    validation: v && v.sha256 === e.upload.sha256 && v.status ? v.status : "not_run", published: st.published?.[id]?.source_sha256 === e.upload.sha256 };
 }
 
 /** Rewrites local_api/{registry,catalog}.json from the state (the pair scripts/publish_template.py reads). Only staged, not deleted templates. */

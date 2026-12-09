@@ -2,13 +2,25 @@
 
 The Vite "Template Admin" only runs on a developer PC. The production API has its own small admin so the owner can stage new templates on the server.
 
-**What it does:** upload a source MP4 with title/faces/category, check it (real MP4, readable by ffprobe, at most 10 s), list, view, delete.
-**What it does not do:** publish. Baking the AI label, building `registry.json`, the `TEMPLATES_REGISTRY_SHA256` pin and the bucket upload stay with `scripts/publish_template.py` (needs Python + ffmpeg and the owner's approval). The face check (`validation`) also stays with the dev tools, so a staged template shows `validation: not_run`.
+**What it does:** upload a source MP4 (title, one or two people, category; real MP4, readable by ffprobe, at most 10 s), then press **Publish**: the server adds the visible AI label, adds the template to the registry and catalog, and uploads to your Space so the worker and the app can use it. Also list, view, delete.
+**What it does not do:** the face-detector check (`validation` stays `not_run`; look at the video yourself), delete or unpublish a live template, change the worker's `TEMPLATES_REGISTRY_SHA256` pin (see below). `scripts/publish_template.py` still works for the stricter, validated path.
 
 ## Turn it on
 1. Make an owner token and its hash (command in `web/production.env.example`). Keep the token secret; put only the hash in `ADMIN_TOKEN_SHA256`.
 2. Set `ADMIN_TEMPLATES_DIR` to a persistent private folder (mounted volume). `ffprobe` must be installed on the server.
 3. Restart. With either setting missing the routes answer the same 404 as any unknown path.
+
+## One-time setup for Publish
+```
+mkdir -p $ADMIN_TEMPLATES_DIR/published/templates
+echo '{"templates":[]}'  > $ADMIN_TEMPLATES_DIR/published/registry.json
+echo '{"templates":{}}'  > $ADMIN_TEMPLATES_DIR/published/catalog.json
+```
+Then set `TEMPLATE_REGISTRY_PATH=$ADMIN_TEMPLATES_DIR/published/registry.json` and `CATALOG_PATH=$ADMIN_TEMPLATES_DIR/published/catalog.json` (the API re-reads them when they change: no restart per publish). Needs `ffmpeg` on the server, the `S3_*` settings (without them Publish stops before the upload and says so), and the label image at `../worker/assets/ai_label.png` (or `ADMIN_LABEL_PNG`). Behind nginx set `proxy_read_timeout 600s;` (encoding takes a minute or more) and `client_max_body_size 210m;`.
+- Order: video upload, then the registry last (so it never points at a missing file), read back and compared; the local live files are written only after that succeeds.
+- The bucket's current registry is the base: other ids in it are kept, the same id is replaced.
+- If the worker endpoint has `TEMPLATES_REGISTRY_SHA256` set, it must be updated after each publish (the pin is the registry's SHA-256, returned as `registry_sha256`); if it is not set, nothing to do.
+- API: `POST /v1/admin/templates/<id>/publish` (owner token).
 
 ## Use it
 ```
@@ -25,7 +37,7 @@ Two-person: `-F faces=2 -F slot_label_1="Person on the left" -F slot_label_2="Pe
 Separate owner secret (SHA-256 only on the server, constant-time check, per-IP rate limit applies); not usable with user JWTs or `mtk_` keys; no CORS preflight allowance; ids and file names never become paths; videos are stored under their SHA-256; delete removes the staged file only (nothing in the bucket).
 
 ## The admin page (frontend)
-A "Template admin" page (`#/prod-admin`, `frontend/src/screens/ProdAdmin.tsx`) wraps the same API: connect with the owner token, add (solo/duo, category, MP4), list, delete.
+A "Template admin" page (`#/prod-admin`, `frontend/src/screens/ProdAdmin.tsx`) wraps the same API: connect with the owner token, add (solo/duo, category, MP4), Publish, list, delete.
 - It exists only in a build made with `VITE_ADMIN_PAGE=1` (a public build has no page and no nav link). `VITE_API_BASE_URL` must point at the API.
 - The token is typed into the page and kept in memory only (never localStorage or a URL); "Forget token" or a reload clears it.
 - The API must allow the page's address: add it to `API_CORS_ORIGINS` (the admin routes use the normal CORS setting; GET, POST, DELETE and the Authorization header are already allowed).
