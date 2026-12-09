@@ -240,6 +240,8 @@ describe("add a new template from the admin (create + auto-update of the local A
     assert.equal((await post("/__dev/admin/create", { title: "bad cat", faces: 1, category: "Not A Slug!" })).status, 400);
     assert.equal((await post("/__dev/admin/create", { title: "Festival Wish", faces: 1, id: "festival_wish", category: "festival_wishes" })).status, 201);     // a brand-new category is accepted as-is
     assert.equal((await state()).candidates.find((c: any) => c.id === "festival_wish").category, "festival_wishes");
+    const rk = await post("/__dev/admin/create", { title: "Moonlight Walk", faces: 2, category: "romance_kissing" });                  // romance templates always get the rk_ prefix, so they land in the Private (18+) section
+    assert.equal(rk.status, 201); assert.equal(rk.json.id, "rk_moonlight_walk");
     assert.equal((await req("GET", "/__dev/admin/create")).status, 405);
     r = await post("/__dev/admin/create", { title: "Two Friends", faces: 2, id: "two_friends", category: "dance" });
     assert.equal(r.status, 201); assert.deepEqual((await state()).candidates.find((c: any) => c.id === "two_friends").faces, 2);

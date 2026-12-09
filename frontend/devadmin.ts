@@ -242,10 +242,11 @@ export function createAdminHandler(opts: AdminOptions) {
     let b: any; try { b = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { return send(res, 400, { error: "Send JSON: {title, faces, id?, description?, category?}." }); }
     const title = cleanText(b?.title); if (!title || title.length > 80) return send(res, 400, { error: "A title of 1 to 80 characters is required." });
     const faces = b?.faces === 2 || b?.faces === "2" ? 2 : b?.faces === 1 || b?.faces === "1" ? 1 : 0; if (!faces) return send(res, 400, { error: "faces must be 1 (one person) or 2 (two people)." });
-    const id = typeof b?.id === "string" && b.id.trim() ? b.id.trim() : title.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+    let id = typeof b?.id === "string" && b.id.trim() ? b.id.trim() : title.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
     if (!ID_RE.test(id) || id.length > 40) return send(res, 400, { error: "The id must be 1 to 40 characters of a-z, 0-9 and _ (it was derived from the title when not given)." });
     if (b?.category !== undefined && !(typeof b.category === "string" && /^[a-z0-9_]{1,40}$/.test(b.category))) return send(res, 400, { error: "The category must be 1 to 40 characters of a-z, 0-9 and _." });
     const category: string = b?.category ?? "custom";
+    if (category === "romance_kissing" && !id.startsWith("rk_")) id = `rk_${id}`.slice(0, 40);        // the gallery keeps rk_ ids in its Private (18+) section; the prefix makes that automatic
     const description = (cleanText(b?.description) ?? "").slice(0, 300);
     return locked(async () => {
       if (cands().some((c) => c.id === id) || (readState().deleted ?? []).includes(id)) return send(res, 409, { error: "A template with this id already exists." });

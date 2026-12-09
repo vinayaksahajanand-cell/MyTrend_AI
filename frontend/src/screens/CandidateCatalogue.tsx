@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { DevPlayer, useDevMedia, type DevMediaIndex } from "./DevMedia.tsx";
+import { PRIVATE_CATEGORIES, isPrivateCandidate, privateCategory, privateUnlocked, unlockPrivate, type PrivateCategory } from "../private.ts";
 
 // DEVELOPMENT ONLY (rendered under `import.meta.env.DEV`; the data comes from the Vite dev plugin devcatalogue.ts, read-only).
 // These are template CANDIDATES from the catalogue plan, not templates a user can use: there is deliberately NO link or button into the create flow anywhere in this file.
@@ -11,7 +12,8 @@ interface Candidate {
 }
 interface View { source: string; count: number; invalid: number; proposed: number; skipped: number; templates: Candidate[] }
 
-const CATEGORIES: [string, string][] = [["all", "All"], ["trending_reels", "Trending"], ["bollywood_movie_scene", "Bollywood"], ["dance", "Dance"], ["action_hero_entry", "Action"], ["dialogue_reaction", "Dialogue"], ["romance_kissing", "Romance"]];
+const CATEGORIES: [string, string][] = [["all", "All"], ["trending_reels", "Trending"], ["bollywood_movie_scene", "Bollywood"], ["dance", "Dance"], ["action_hero_entry", "Action"], ["dialogue_reaction", "Dialogue"]];
+const PRIVATE_TAB = "__private__";
 const RIGHTS: Record<string, string> = { needs_source: "Needs source", source_found_unverified: "Source unverified", rights_cleared: "Rights cleared", restricted_private: "Restricted" };
 export const categoryLabel = (c: string) => CATEGORIES.find(([v]) => v === c)?.[1] ?? (c.replace(/_/g, " ").replace(/^./, (m) => m.toUpperCase()) || c);
 export const rightsLabel = (r: string) => RIGHTS[r] ?? r;
@@ -22,6 +24,9 @@ export function CandidateCatalogue() {
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cat, setCat] = useState("all");
+  const [privCat, setPrivCat] = useState<PrivateCategory>("romance");
+  const [unlocked, setUnlocked] = useState(() => privateUnlocked(typeof localStorage === "undefined" ? null : localStorage));
+  const [gateAge, setGateAge] = useState(false);
   useEffect(() => {
     fetch("/__dev/catalogue").then(async (r) => {
       const body = await r.json().catch(() => ({}));
@@ -32,19 +37,40 @@ export function CandidateCatalogue() {
 
   if (error) return <section className="cand"><h2>Catalogue candidates (development only)</h2><p className="muted small" role="status">Not available: {error}</p></section>;
   if (!view) return <section className="cand"><h2>Catalogue candidates (development only)</h2><p className="muted small">Loading...</p></section>;
-  const shown = view.templates.filter((t) => cat === "all" || t.category === cat);
-  const count = (v: string) => (v === "all" ? view.templates.length : view.templates.filter((t) => t.category === v).length);
+  const open = view.templates.filter((t) => !isPrivateCandidate(t));
+  const priv = view.templates.filter(isPrivateCandidate);
+  const privIn = (c: PrivateCategory) => priv.filter((t) => privateCategory(t.id) === c);
+  const shown = cat === PRIVATE_TAB ? [] : open.filter((t) => cat === "all" || t.category === cat);
+  const count = (v: string) => (v === "all" ? open.length : open.filter((t) => t.category === v).length);
   return (
     <section className="cand" data-testid="candidates" aria-label="Catalogue candidates">
       <h2>Catalogue candidates ({view.count}) <span className="pill dev">development only</span></h2>
       <p className="muted small">Planning entries from <code>{view.source}</code>{view.proposed > 0 && <> plus {view.proposed} <span className="pill">Proposed</span> entries that are not in that catalogue yet</>}. They are <strong>not templates yet</strong>: no footage, rights or validation exist, none is active, and none can be used to create a video.{view.invalid + view.skipped > 0 && ` ${view.invalid + view.skipped} malformed, duplicate or unreadable entr${view.invalid + view.skipped === 1 ? "y was" : "ies were"} skipped.`}</p>
       <div className="chips" role="tablist" aria-label="Candidate categories">
-        {[...CATEGORIES, ...Array.from(new Set(view.templates.map((x) => x.category))).filter((v) => !CATEGORIES.some(([k]) => k === v)).map((v): [string, string] => [v, categoryLabel(v)])].map(([v, label]) => (
+        {[...CATEGORIES, ...Array.from(new Set(open.map((x) => x.category))).filter((v) => !CATEGORIES.some(([k]) => k === v)).map((v): [string, string] => [v, categoryLabel(v)])].map(([v, label]) => (
           <button key={v} role="tab" aria-selected={cat === v} data-cat={v} onClick={() => setCat(v)}>{label} <span className="muted">{count(v)}</span></button>
         ))}
+        {priv.length > 0 && <button role="tab" aria-selected={cat === PRIVATE_TAB} data-cat={PRIVATE_TAB} onClick={() => setCat(PRIVATE_TAB)}>Private (18+) <span className="muted">{unlocked ? priv.length : "locked"}</span></button>}
       </div>
-      {shown.length === 0 && <p className="muted">No candidates in this category.</p>}
-      <div className="grid">{shown.map((t) => <CandidateCard key={t.id} t={t} m={media[t.id]} />)}</div>
+      {cat === PRIVATE_TAB && !unlocked && (
+        <div className="card" data-testid="cand-private-gate">
+          <p>This section is for adults. Confirm that you are 18 or older to open it.</p>
+          <label className="check"><input type="checkbox" checked={gateAge} onChange={(e) => setGateAge(e.target.checked)} data-gate-age /> I am 18 or older.</label>
+          <button className="primary" disabled={!gateAge} data-gate-open onClick={() => { unlockPrivate(typeof localStorage === "undefined" ? null : localStorage); setUnlocked(true); }}>Open Private</button>
+          <p className="muted small">A display gate only. Every video still needs each person's 18+ and photo-permission declaration, enforced by the API and worker.</p>
+        </div>
+      )}
+      {cat === PRIVATE_TAB && unlocked && (
+        <>
+          <div className="chips" role="tablist" aria-label="Private categories">
+            {PRIVATE_CATEGORIES.map(([c, label]) => <button key={c} role="tab" aria-selected={privCat === c} data-private-cat={c} onClick={() => setPrivCat(c)}>{label} <span className="muted">{privIn(c).length}</span></button>)}
+          </div>
+          {privIn(privCat).length === 0 && <p className="muted">No candidates in this category.</p>}
+          <div className="grid" data-testid="cand-private-grid">{privIn(privCat).map((t) => <CandidateCard key={t.id} t={t} m={media[t.id]} />)}</div>
+        </>
+      )}
+      {cat !== PRIVATE_TAB && shown.length === 0 && <p className="muted">No candidates in this category.</p>}
+      {cat !== PRIVATE_TAB && <div className="grid">{shown.map((t) => <CandidateCard key={t.id} t={t} m={media[t.id]} />)}</div>}
     </section>
   );
 }

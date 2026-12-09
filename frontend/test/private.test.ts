@@ -1,7 +1,7 @@
 // The Private gallery section is a display grouping only: ids with the rk_ prefix leave the main grid and go to Romance or Kissing.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { PRIVATE_GATE_KEY, isPrivateTemplate, lockPrivate, privateCategory, privateUnlocked, splitPrivate, unlockPrivate } from "../src/private.ts";
+import { PRIVATE_GATE_KEY, isPrivateCandidate, isPrivateTemplate, lockPrivate, privateCategory, privateUnlocked, splitPrivate, unlockPrivate } from "../src/private.ts";
 
 describe("private grouping", () => {
   it("rk_ ids are private; an id with 'kiss' is Kissing, the others Romance", () => {
@@ -30,4 +30,12 @@ describe("adult gate (self-declaration, display only)", () => {
     assert.equal(privateUnlocked(null), false);
     assert.equal(privateUnlocked({ getItem: () => { throw new Error("blocked"); } }), false);
   });
+});
+
+describe("candidate catalogue privacy", () => { it("candidate catalogue: romance and kissing candidates are private by id prefix or by category; everything else stays in the normal tabs", () => {
+  assert.equal(isPrivateCandidate({ id: "rk_rose_gift_reveal", category: "romance_kissing" }), true);
+  assert.equal(isPrivateCandidate({ id: "custom_love_clip", category: "romance_kissing" }), true);   // a new template in the category without the rk_ prefix is still private
+  assert.equal(isPrivateCandidate({ id: "rk_x", category: "dance" }), true);
+  assert.equal(isPrivateCandidate({ id: "dn_garba_twirl", category: "dance" }), false);
+});
 });

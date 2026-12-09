@@ -6,6 +6,8 @@ export type PrivateCategory = "romance" | "kissing";
 export const PRIVATE_CATEGORIES: [PrivateCategory, string][] = [["romance", "Romance"], ["kissing", "Kissing"]];
 
 export const isPrivateTemplate = (id: string): boolean => id.startsWith("rk_");
+/** A catalogue CANDIDATE is private when its id has the rk_ prefix or its category is romance_kissing: it is then listed only in the Private (18+) tab of the candidate catalogue. */
+export const isPrivateCandidate = (t: { id: string; category: string }): boolean => isPrivateTemplate(t.id) || t.category === "romance_kissing";
 export const privateCategory = (id: string): PrivateCategory => (/kiss/i.test(id) ? "kissing" : "romance");
 
 /** Splits a template list into the main trends and the private ones (each private one tagged with its category). */
