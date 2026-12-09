@@ -108,10 +108,10 @@
       "tags": [
         "romance",
         "flowers",
-        "solo"
+        "duo"
       ],
       "tier": "production_candidate",
-      "faces": 1,
+      "faces": 2,
       "sort": 360,
       "gpu_validation_set": false,
       "target": {
@@ -119,13 +119,13 @@
         "height": 1920,
         "fps": 30,
         "max_duration_s": 8,
-        "min_face_px": 250
+        "min_face_px": 160
       },
       "sourcing_brief": {
         "summary": "PLACEHOLDER BRIEF (no source searched yet): One adult performer hides behind a bouquet, lowers it on the beat and smiles. Bright, cheerful, one clear reveal moment. The performer is an adult with a signed release.",
         "shot_notes": "Face fully visible from the reveal onward and for most of the clip; flowers stay below the chin.",
         "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
-        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles, explicit or sexualised content, nudity, anyone under 18, performers without a signed release for this use."
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles, explicit or sexualised content, nudity, anyone under 18, performers without a signed release for this use. Two people in frame: no overlapping faces."
       },
       "rights": {
         "status": "needs_source",
@@ -147,7 +147,11 @@
         "active": false,
         "approved_by": null,
         "approved_on": null
-      }
+      },
+      "slot_labels": [
+        "Person on the left",
+        "Person on the right"
+      ]
     },
     {
       "id": "rk_window_rain_longing",
@@ -524,10 +528,10 @@
       "tags": [
         "romance",
         "kiss",
-        "solo"
+        "duo"
       ],
       "tier": "production_candidate",
-      "faces": 1,
+      "faces": 2,
       "sort": 440,
       "gpu_validation_set": false,
       "target": {
@@ -535,13 +539,13 @@
         "height": 1920,
         "fps": 30,
         "max_duration_s": 8,
-        "min_face_px": 250
+        "min_face_px": 160
       },
       "sourcing_brief": {
         "summary": "PLACEHOLDER BRIEF (no source searched yet): Single adult performer waves, smiles and blows a kiss toward the lens. Light and friendly, non-explicit. The performer is an adult with a signed release.",
         "shot_notes": "Frontal and steady, hand never covers the face; 160+ px face.",
         "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
-        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles, explicit or sexualised content, nudity, anyone under 18, performers without a signed release for this use."
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles, explicit or sexualised content, nudity, anyone under 18, performers without a signed release for this use. Two people in frame: no overlapping faces."
       },
       "rights": {
         "status": "needs_source",
@@ -563,7 +567,11 @@
         "active": false,
         "approved_by": null,
         "approved_on": null
-      }
+      },
+      "slot_labels": [
+        "Person on the left",
+        "Person on the right"
+      ]
     },
     {
       "id": "rk_heart_hands_smile",
@@ -573,10 +581,10 @@
       "tags": [
         "romance",
         "gesture",
-        "solo"
+        "duo"
       ],
       "tier": "production_candidate",
-      "faces": 1,
+      "faces": 2,
       "sort": 450,
       "gpu_validation_set": false,
       "target": {
@@ -584,13 +592,13 @@
         "height": 1920,
         "fps": 30,
         "max_duration_s": 8,
-        "min_face_px": 250
+        "min_face_px": 160
       },
       "sourcing_brief": {
         "summary": "PLACEHOLDER BRIEF (no source searched yet): Single adult performer makes a heart with both hands beside the face, smiles, tilts the head. Non-explicit. The performer is an adult with a signed release.",
         "shot_notes": "Hands stay beside, not over, the face; frontal framing.",
         "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
-        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles, explicit or sexualised content, nudity, anyone under 18, performers without a signed release for this use."
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles, explicit or sexualised content, nudity, anyone under 18, performers without a signed release for this use. Two people in frame: no overlapping faces."
       },
       "rights": {
         "status": "needs_source",
@@ -612,7 +620,11 @@
         "active": false,
         "approved_by": null,
         "approved_on": null
-      }
+      },
+      "slot_labels": [
+        "Person on the left",
+        "Person on the right"
+      ]
     },
     {
       "id": "rk_sunset_balcony_sigh",

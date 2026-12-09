@@ -26,7 +26,7 @@ async function request(plugin: any, method: string, url: string) {
 
 test("the plugin exists only while serving (never in the production build)", () => { assert.equal(devCatalogue().apply, "serve"); });
 
-test("the real catalogue + the proposed romance file: 24 from Session 3 (5/5/5/5/4, 21 solo, 3 duo) plus 18 proposed romance_kissing (8 solo, 10 duo) = 42; all needs-source, not validated, inactive, preview pending", { skip: !real }, async () => {
+test("the real catalogue + the proposed romance file: 24 from Session 3 (5/5/5/5/4, 21 solo, 3 duo) plus 18 proposed romance_kissing (5 solo, 13 duo; three two-person clips re-typed after validation) = 42; all needs-source, not validated, inactive, preview pending", { skip: !real }, async () => {
   const saved = process.env.MYTREND_CATALOGUE_FILE, savedX = process.env.MYTREND_CATALOGUE_EXTRA_DIR; delete process.env.MYTREND_CATALOGUE_FILE; delete process.env.MYTREND_CATALOGUE_EXTRA_DIR;
   try {
     const r = await request(devCatalogue(), "GET", "/__dev/catalogue");
@@ -39,7 +39,7 @@ test("the real catalogue + the proposed romance file: 24 from Session 3 (5/5/5/5
     const by = (list: any[], k: (t: any) => string) => Object.fromEntries(Object.entries(list.reduce((a: any, t: any) => ((a[k(t)] = (a[k(t)] ?? 0) + 1), a), {})).sort());
     assert.deepEqual(by(own, (t) => t.category), { action_hero_entry: 5, bollywood_movie_scene: 5, dance: 5, dialogue_reaction: 4, trending_reels: 5 });
     assert.deepEqual(by(own, (t) => String(t.faces)), { "1": 21, "2": 3 });
-    assert.deepEqual(by(prop, (t) => String(t.faces)), { "1": 8, "2": 10 });
+    assert.deepEqual(by(prop, (t) => String(t.faces)), { "1": 5, "2": 13 });
     for (const t of v.templates.filter((t: any) => t.faces === 2)) assert.deepEqual(t.slot_labels, ["Person on the left", "Person on the right"]);
     assert.equal(new Set(v.templates.map((t: any) => t.id)).size, 42);
     for (const t of v.templates) {
