@@ -1,4 +1,4 @@
-// S3-compatible storage (Cloudflare R2 in production). Presigned links are produced by the AWS SDK signer (SigV4) and expire quickly; credentials never leave this process.
+// S3-compatible storage (DigitalOcean Spaces in production; R2, AWS S3 and MinIO also work). Presigned links are produced by the AWS SDK signer (SigV4) and expire quickly; credentials never leave this process.
 // NOT RUN against a real bucket yet (no bucket exists; no account was created). Tested against a loopback fake S3 server (test/helpers_fake_s3.ts, an independent SigV4 implementation) and, across
 // languages, against the worker's own client (test/integration/s3_contract.test.ts).
 // Checksums: recent AWS SDK versions add integrity checksums to every upload by default (and may switch to aws-chunked streaming uploads), which some S3-compatible stores, R2 among them, have

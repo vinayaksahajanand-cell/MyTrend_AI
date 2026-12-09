@@ -227,24 +227,23 @@ describe("source guards", () => {
 
 describe("add a new template from the admin (create + auto-update of the local API pair and the committed seed)", () => {
   const post = (url: string, o: unknown) => req("POST", url, typeof o === "string" ? o : JSON.stringify(o), { "Content-Type": "application/json" });
-  it("creates a record, validates the input and refuses duplicates", async () => {
+  it("creates a record from the title (unique id), validates the input, accepts a brand-new category and gives romance templates the rk_ prefix", async () => {
     let r = await post("/__dev/admin/create", { title: "My New Reel", faces: 1, description: "d" });
-    assert.equal(r.status, 201); assert.equal(r.json.id, "my_new_reel"); assert.equal(r.json.faces, 1);
+    assert.equal(r.status, 200); assert.equal(r.json.id, "my_new_reel"); assert.equal(r.json.faces, 1);
     const row = (await state()).candidates.find((c: any) => c.id === "my_new_reel");
-    assert.ok(row && row.faces === 1 && row.origin === "custom" && row.upload === null);
-    assert.equal((await post("/__dev/admin/create", { title: "My New Reel", faces: 1 })).status, 409);
+    assert.ok(row && row.faces === 1 && row.custom === true && row.upload === null);
+    r = await post("/__dev/admin/create", { title: "My New Reel", faces: 1 });                                           // same title: a unique id, never an overwrite
+    assert.equal(r.status, 200); assert.equal(r.json.id, "my_new_reel_2");
     assert.equal((await post("/__dev/admin/create", { title: "x", faces: 3 })).status, 400);
     assert.equal((await post("/__dev/admin/create", { faces: 1 })).status, 400);
-    assert.equal((await post("/__dev/admin/create", { title: "ok", faces: 1, id: "Bad Id!" })).status, 400);
     assert.equal((await post("/__dev/admin/create", "{ nope")).status, 400);
-    assert.equal((await post("/__dev/admin/create", { title: "bad cat", faces: 1, category: "Not A Slug!" })).status, 400);
-    assert.equal((await post("/__dev/admin/create", { title: "Festival Wish", faces: 1, id: "festival_wish", category: "festival_wishes" })).status, 201);     // a brand-new category is accepted as-is
-    assert.equal((await state()).candidates.find((c: any) => c.id === "festival_wish").category, "festival_wishes");
-    const rk = await post("/__dev/admin/create", { title: "Moonlight Walk", faces: 2, category: "romance_kissing" });                  // romance templates always get the rk_ prefix, so they land in the Private (18+) section
-    assert.equal(rk.status, 201); assert.equal(rk.json.id, "rk_moonlight_walk");
     assert.equal((await req("GET", "/__dev/admin/create")).status, 405);
-    r = await post("/__dev/admin/create", { title: "Two Friends", faces: 2, id: "two_friends", category: "dance" });
-    assert.equal(r.status, 201); assert.deepEqual((await state()).candidates.find((c: any) => c.id === "two_friends").faces, 2);
+    r = await post("/__dev/admin/create", { title: "Festival Wish", faces: 1, category: "festival_wishes" });                // a brand-new category is accepted as-is
+    assert.equal(r.status, 200); assert.equal((await state()).candidates.find((c: any) => c.id === r.json.id).category, "festival_wishes");
+    const rk = await post("/__dev/admin/create", { title: "Moonlight Walk", faces: 2, category: "romance_kissing" });       // romance templates always get the rk_ prefix: they land in the Private (18+) section
+    assert.equal(rk.status, 200); assert.equal(rk.json.id, "rk_moonlight_walk");
+    r = await post("/__dev/admin/create", { title: "Two Friends", faces: 2 });
+    assert.equal(r.status, 200); assert.deepEqual((await state()).candidates.find((c: any) => c.id === "two_friends").faces, 2);
   });
   it("after the MP4 upload the template is in the local registry and catalog (duo gets slot labels)", async () => {
     assert.equal((await put("my_new_reel", "a.mp4", videoA)).status, 200);
@@ -266,7 +265,7 @@ describe("add a new template from the admin (create + auto-update of the local A
     try {
       await new Promise((r) => setTimeout(r, 500));                                                       // the initial sync of an EMPTY admin ran: the seed must be intact
       assert.deepEqual(JSON.parse(readFileSync(path.join(seed, "registry.json"), "utf8")).templates, [old]);
-      assert.equal((await call2("POST", "/__dev/admin/create", JSON.stringify({ title: "Seeded", faces: 1 }), { "Content-Type": "application/json" })).status, 201);
+      assert.equal((await call2("POST", "/__dev/admin/create", JSON.stringify({ title: "Seeded", faces: 1 }), { "Content-Type": "application/json" })).status, 200);
       assert.equal((await call2("PUT", "/__dev/admin/upload/seeded?filename=s.mp4", videoA)).status, 200);
       await new Promise((r) => setTimeout(r, 800));
       const reg = JSON.parse(readFileSync(path.join(seed, "registry.json"), "utf8")).templates, cat = JSON.parse(readFileSync(path.join(seed, "catalog.json"), "utf8")).templates;
