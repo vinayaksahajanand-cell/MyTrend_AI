@@ -1,4 +1,4 @@
-"""Storage interface and a local-folder implementation (owner decision 2026-11-30: replace with Cloudflare R2 later without touching the job core).
+"""Storage interface and a local-folder implementation (owner decision 2026-11-30: replace with S3-compatible storage (DigitalOcean Spaces) later without touching the job core).
 The job core only knows opaque keys of the form uploads/<24 hex>.<jpg|png> (a duo's second photo: uploads/<24 hex>_2.<jpg|png>) and outputs/<24 hex>.mp4; the template sync (template_sync.py) also reads templates/<flat name>.(mp4|json). Keys are validated strictly, so a key can never
 escape the storage root. Writes are atomic (temp file + rename) and files are created private (0600 where the OS supports it)."""
 from __future__ import annotations

@@ -57,6 +57,12 @@ export function retentionSecondsFromEnv(raw: string | undefined): number {
 }
 
 const await_close = (s: JobStore) => { void s.close().catch(() => undefined); };       // a bad setting must not leave an open database file behind
+/** S3_REGION if set; otherwise the region named in a DigitalOcean Spaces endpoint (https://nyc3.digitaloceanspaces.com -> nyc3); otherwise "auto" (other S3-compatible stores). Spaces signs requests for its real region. */
+export function s3RegionFromEnv(env: Env): string {
+  if (env.S3_REGION) return env.S3_REGION;
+  try { const m = /^([a-z0-9]+)\.digitaloceanspaces\.com$/.exec(new URL(env.S3_ENDPOINT ?? "").hostname); if (m) return m[1]; } catch { /* not a URL: S3Storage reports it */ }
+  return "auto";
+}
 const need = (env: Env, name: string) => { const v = env[name]; if (!v) throw new Error(`configuration missing: ${name}`); return v; };
 
 /** WORKER_NOTIFIER: "database-dispatch" (default, nothing to tell: the database dispatches) or "local-http" (a worker on THIS computer, WORKER_NOTIFY_URL, loopback only, development only). */
@@ -89,7 +95,7 @@ export function runtimeFromEnv(env: Env = process.env): Runtime {
   const driver = env.STORAGE_DRIVER || (prod ? "s3" : "local");
   let storage: Storage; let local: LocalStorage | undefined;
   if (driver === "s3") {
-    storage = new S3Storage({ endpoint: need(env, "S3_ENDPOINT"), bucket: need(env, "S3_BUCKET"), accessKeyId: need(env, "S3_ACCESS_KEY_ID"), secretAccessKey: need(env, "S3_SECRET_ACCESS_KEY"), region: env.S3_REGION || "auto" });
+    storage = new S3Storage({ endpoint: need(env, "S3_ENDPOINT"), bucket: need(env, "S3_BUCKET"), accessKeyId: need(env, "S3_ACCESS_KEY_ID"), secretAccessKey: need(env, "S3_SECRET_ACCESS_KEY"), region: s3RegionFromEnv(env) });
   } else if (driver === "local") {
     if (prod) throw new Error("STORAGE_DRIVER=local is refused in production");
     local = new LocalStorage(need(env, "LOCAL_STORAGE_DIR"), need(env, "PUBLIC_BASE_URL"), need(env, "MEDIA_SIGNING_SECRET"));

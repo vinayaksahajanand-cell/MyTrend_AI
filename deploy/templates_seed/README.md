@@ -10,6 +10,6 @@ TEMPLATE_FILES_ROOT=<repo>/templates
 ```
 Notes
 * These are private test footage, not licensed templates (owner decision: pushed regardless of licence).
-* Production (`NODE_ENV=production`) is strict: a catalogue entry needs an `https://` `preview_url`. The seed has none, so in production the previews must be hosted (R2/CDN) and added to `catalog.json`; until then, run the API non-strict (`CATALOG_STRICT` unset, not production).
-* The Serverless worker does not read this folder: it loads templates from R2 (`TEMPLATES_SOURCE=storage`, pinned by `TEMPLATES_REGISTRY_SHA256`). Publishing there is `scripts/publish_template.py`.
+* Production (`NODE_ENV=production`) is strict: a catalogue entry needs an `https://` `preview_url`. The seed has none, so in production the previews must be hosted (DigitalOcean Spaces/CDN) and added to `catalog.json`; until then, run the API non-strict (`CATALOG_STRICT` unset, not production).
+* The Serverless worker does not read this folder: it loads templates from the Space (`TEMPLATES_SOURCE=storage`, pinned by `TEMPLATES_REGISTRY_SHA256`). Publishing there is `scripts/publish_template.py`.
 * This seed is a snapshot. When templates change in the admin, copy `out/dev_admin/local_api/{registry,catalog}.json` here again and add any new `templates/uploads/` files.

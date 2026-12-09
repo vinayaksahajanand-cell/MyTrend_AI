@@ -1,3 +1,5 @@
+> **SUPERSEDED 2026-12-09: storage is DigitalOcean Spaces. Use `docs/SPACES_SETUP_GUIDE.md`.** This Cloudflare R2 guide is kept for history only.
+
 # R2 setup guide (Cloudflare R2 storage for the Serverless test)
 
 Written 2026-12-01. **You do every step in your own browser and terminal. Claude creates no account, bucket, token or payment method, never sees the secret, and does not run the check until you say you ran it.** Nothing here involves RunPod, a GPU or a face image.

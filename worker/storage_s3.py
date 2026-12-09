@@ -1,4 +1,4 @@
-"""S3-compatible object storage (Cloudflare R2, AWS S3, MinIO) for the Serverless worker, standard library only (AWS Signature V4 over http.client).
+"""S3-compatible object storage (DigitalOcean Spaces in production; also AWS S3, MinIO, Cloudflare R2) for the Serverless worker, standard library only (AWS Signature V4 over http.client).
 It implements the same Storage interface and the same strict key rules as LocalStorage, so the job core does not change. NOT used anywhere yet: no bucket,
 account or credential exists (R2 was postponed). Credentials come from environment variables and are never printed, logged or put in error messages.
 Path-style addressing (https://<endpoint>/<bucket>/<key>), region "auto" for R2. Photos are at most 10 MB and outputs a few MB, so objects are sent and
@@ -78,7 +78,11 @@ class S3Storage(Storage):
         missing = [k for k in ("S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY") if not environ.get(k)]
         if missing:
             raise StorageError("storage configuration incomplete: " + ", ".join(missing))     # names only, never values
-        return cls(environ["S3_ENDPOINT"], environ["S3_BUCKET"], environ["S3_ACCESS_KEY_ID"], environ["S3_SECRET_ACCESS_KEY"], environ.get("S3_REGION", "auto"))
+        region = environ.get("S3_REGION")
+        if not region:                                            # DigitalOcean Spaces: https://nyc3.digitaloceanspaces.com -> nyc3 (Spaces signs for its real region); other stores: "auto"
+            m = re.match(r"^https?://([a-z0-9]+)\.digitaloceanspaces\.com(:\d+)?/?$", environ["S3_ENDPOINT"])
+            region = m.group(1) if m else "auto"
+        return cls(environ["S3_ENDPOINT"], environ["S3_BUCKET"], environ["S3_ACCESS_KEY_ID"], environ["S3_SECRET_ACCESS_KEY"], region)
 
     # ------------------------------------------------------------------ transport
     def _request(self, method: str, key: Optional[str] = None, query: Optional[Dict[str, str]] = None, body: bytes = b"") -> Tuple[int, bytes, Dict[str, str]]:

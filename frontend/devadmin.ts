@@ -11,6 +11,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import type { Plugin } from "vite";
 import { loadCatalogueView, type CandidateView } from "./devcatalogue.ts";
+import { defaultSpaces, libraryKey, type SpacesClient } from "./devspaces.ts";
 
 const root = path.resolve(import.meta.dirname);
 const repo = path.resolve(root, "..");
@@ -30,15 +31,20 @@ export interface AdminOptions {
   media: { ffmpeg: string; ffprobe: string };
   /** An existing local API pair (registry.json + catalog.json) whose entries are carried into the generated one; null = none. */
   seedDir: string | null;
+  /** DigitalOcean Spaces (S3-compatible). Set = every upload is also stored there (source video private, poster public) and the catalog gets an https preview_url; null/absent = files stay on this PC only. */
+  spaces?: SpacesClient | null;
 }
 interface Facts { width: number; height: number; fps: number; frames: number; duration_s: number }
-interface UploadRec { original_name: string; size_bytes: number; sha256: string; uploaded_at: string; facts?: Facts | null }
+interface SpacesRec { bucket: string; video_key: string; poster_key: string | null; preview_url: string | null; stored_at: string }
+interface UploadRec { original_name: string; size_bytes: number; sha256: string; uploaded_at: string; facts?: Facts | null; spaces?: SpacesRec | null; spaces_error?: string | null }
+/** A template the owner created in the admin (not from the planning catalogue). */
+interface CustomRec { id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; created_at: string }
 interface ValidationRec {
   status: "pass" | "fail" | "refused" | "error"; technical: string; faces: string; reasons: string[]; sha256: string; ran_at: string; report: string | null;
 }
 interface RightsRec { status: RightsStatus; reviewer: string | null; reviewed_on: string | null; basis: string | null; evidence_ref: string | null; sha256: string | null }
 interface EntryState { upload: UploadRec | null; validation: ValidationRec | null; rights: RightsRec }
-interface State { schema_version: 1; note: string; entries: Record<string, EntryState>; /** ids hidden from the dev lists (soft delete: nothing is removed from catalogue.json or from disk) */ deleted?: string[]; /** display-name overrides (rename), by candidate id */ titles?: Record<string, string> }
+interface State { schema_version: 1; note: string; entries: Record<string, EntryState>; /** ids hidden from the dev lists (soft delete: nothing is removed from catalogue.json or from disk) */ deleted?: string[]; /** display-name overrides (rename), by candidate id */ titles?: Record<string, string>; /** templates created with "Add template" */ custom?: Record<string, CustomRec> }
 
 const NOTE = "Dev-only admin record. rights_cleared = rights reviewed only; it never means validated, production-approved or active. catalogue.json is never written from here.";
 const blankRights = (): RightsRec => ({ status: "needs_review", reviewer: null, reviewed_on: null, basis: null, evidence_ref: null, sha256: null });
@@ -55,6 +61,8 @@ export function isLocalOrigin(origin: string | undefined): boolean {
 }
 /** An MP4 starts with a box whose type at bytes 4..8 is `ftyp`. */
 export function hasFtyp(head: Buffer): boolean { return head.length >= 12 && head.subarray(4, 8).toString("latin1") === "ftyp"; }
+/** "Hero street entry!" -> "hero_street_entry" (lowercase letters, digits and underscores, at most 40 characters). */
+export function slugId(title: string): string { return title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40).replace(/_+$/, ""); }
 export function cleanText(v: unknown): string | null {
   if (typeof v !== "string") return null;
   const t = v.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, FIELD_MAX);
@@ -80,6 +88,7 @@ export function defaultOptions(): AdminOptions {
       timeoutMs: 240_000,
     },
     media: { ffmpeg: process.env.MYTREND_FFMPEG || "ffmpeg", ffprobe: process.env.MYTREND_FFPROBE || "ffprobe" },
+    spaces: (() => { try { return defaultSpaces(mainRepo); } catch (e: any) { console.warn(`[dev admin] Spaces not used: ${String(e?.message || e)}`); return null; } })(),
     seedDir: process.env.MYTREND_LOCAL_API_SEED_DIR ?? path.join(mainRepo, ".worktrees", "template-catalogue", "out", "catalogue", "local_dev"),
   };
 }
@@ -101,7 +110,17 @@ export function createAdminHandler(opts: AdminOptions) {
   const entryOf = (s: State, id: string): EntryState => (s.entries[id] ??= blankEntry());
   const storedPath = (id: string, sha: string) => path.join(uploads, id, `${sha}.mp4`);
   /** Candidates with the admin's rename applied (state.json `titles`); catalogue.json is never written. */
-  const cands = (): CandidateView[] => { const ti = readState().titles ?? {}; return opts.candidates().map((c) => (typeof ti[c.id] === "string" && ti[c.id] ? { ...c, title: ti[c.id] } : c)); };
+  const customView = (c: CustomRec): CandidateView => ({
+    id: c.id, title: c.title, description: c.description, category: c.category, faces: c.faces, slot_labels: c.slot_labels, tier: "custom", sort: 20,
+    rights_status: "unrecorded", validation: { technical: "not_run", faces: "not_run", gpu: "not_planned" }, release: { status: "custom", active: false },
+    preview_url: null, preview_kind: null, target: null, origin: "proposed",
+  });
+  const cands = (): CandidateView[] => {
+    const st = readState(); const ti = st.titles ?? {};
+    const base = opts.candidates(); const have = new Set(base.map((c) => c.id));
+    const all = [...base, ...Object.values(st.custom ?? {}).filter((c) => !have.has(c.id)).map(customView)];
+    return all.map((c) => (typeof ti[c.id] === "string" && ti[c.id] ? { ...c, title: ti[c.id] } : c));
+  };
   const find = (id: string): CandidateView | null => (ID_RE.test(id) ? cands().find((c) => c.id === id) ?? null : null);
 
   const publicView = () => {
@@ -112,7 +131,8 @@ export function createAdminHandler(opts: AdminOptions) {
         id: c.id, title: c.title, category: c.category, faces: c.faces, origin: c.origin,
         admin_status: "enabled", controls_enabled: true,
         release: { status: c.release.status, active: c.release.active },
-        upload: e.upload ? { original_name: e.upload.original_name, size_bytes: e.upload.size_bytes, sha256: e.upload.sha256, uploaded_at: e.upload.uploaded_at } : null,
+        custom: !!s.custom?.[c.id],
+        upload: e.upload ? { original_name: e.upload.original_name, size_bytes: e.upload.size_bytes, sha256: e.upload.sha256, uploaded_at: e.upload.uploaded_at, spaces: e.upload.spaces ? { bucket: e.upload.spaces.bucket, stored_at: e.upload.spaces.stored_at } : null, spaces_error: e.upload.spaces_error ?? null } : null,
         validation: e.validation, rights: e.rights,
         local_gallery: !!e.upload && !!e.upload.facts, poster: e.upload ? existsSync(posterPath(c.id, e.upload.sha256)) : false,
       };
@@ -182,7 +202,8 @@ export function createAdminHandler(opts: AdminOptions) {
       seen.add(c.id);
       registry.push({ id: c.id, file: `uploads/${c.id}/${up.sha256}.mp4`, sha256: up.sha256, frames: f.frames, fps: f.fps, width: f.width, height: f.height, mask: "box", faces: c.faces, active: true, note: "local dev upload (owner), not a production template" });
       const labels = c.slot_labels && c.slot_labels.length === 2 && c.slot_labels[0] !== c.slot_labels[1] ? c.slot_labels : ["Person on the left", "Person on the right"];
-      catalog[c.id] = { title: c.title.slice(0, 80), description: `${c.description || "Owner-uploaded video."} (local demo)`.slice(0, 300), sort: c.sort, ...(c.faces === 2 ? { slot_labels: labels } : {}) };
+      const pv = up.spaces?.preview_url;
+      catalog[c.id] = { title: c.title.slice(0, 80), description: `${c.description || "Owner-uploaded video."} (local demo)`.slice(0, 300), sort: c.sort, ...(pv && /^https:\/\//.test(pv) ? { preview_url: pv } : {}), ...(c.faces === 2 ? { slot_labels: labels } : {}) };
     }
     if (changed) writeState(s);
     const note = "GENERATED by the dev admin from out/dev_admin/state.json: LOCAL development only (not a production registry or catalog).";
@@ -201,6 +222,62 @@ export function createAdminHandler(opts: AdminOptions) {
       s.deleted = [...set].sort(); writeState(s);
       send(res, 200, { id: c.id, deleted: gone });
       void sync();
+    });
+  }
+
+  /** Stores the uploaded video (private) and its poster (public-read) in the Space. Best effort: a failure is recorded on the upload (`spaces_error`) and never loses or blocks the local copy. */
+  async function pushToSpaces(c: CandidateView, up: UploadRec): Promise<void> {
+    const sp = opts.spaces; if (!sp) return;
+    try {
+      const vKey = libraryKey(c.id, up.sha256, "video");
+      if (!(await sp.exists(vKey))) await sp.putFile(vKey, storedPath(c.id, up.sha256), "video/mp4", up.sha256);
+      let pKey: string | null = null; let preview: string | null = null;
+      const poster = posterPath(c.id, up.sha256);
+      if (existsSync(poster)) {
+        pKey = libraryKey(c.id, up.sha256, "poster");
+        const pb = readFileSync(poster);
+        await sp.putFile(pKey, poster, "image/jpeg", createHash("sha256").update(pb).digest("hex"), { publicRead: true });
+        preview = sp.publicUrl(pKey);
+      }
+      up.spaces = { bucket: sp.bucket, video_key: vKey, poster_key: pKey, preview_url: preview, stored_at: new Date().toISOString() }; up.spaces_error = null;
+    } catch (e: any) { up.spaces = null; up.spaces_error = String(e?.message || e).slice(0, 200); }
+  }
+
+  /** "Add template": creates a new template record (no video yet). The id comes from the title and is made unique; the video is then uploaded like any other candidate. */
+  async function create(req: IncomingMessage, res: ServerResponse) {
+    let raw = ""; let over = false;
+    await new Promise<void>((resolve) => { req.on("data", (d) => { raw += d; if (raw.length > 5_000) { over = true; req.destroy(); resolve(); } }); req.on("end", () => resolve()); req.on("error", () => resolve()); });
+    if (over) return send(res, 413, { error: "Body too large." });
+    let b: any; try { b = JSON.parse(raw); } catch { return send(res, 400, { error: "Send JSON {\"title\", \"faces\"}." }); }
+    const title = cleanText(b?.title)?.slice(0, 80); if (!title) return send(res, 400, { error: "A title is required." });
+    if (b?.faces !== 1 && b?.faces !== 2) return send(res, 400, { error: "faces must be 1 (one person) or 2 (two people)." });
+    const faces = b.faces as 1 | 2;
+    const description = cleanText(b.description)?.slice(0, 280) ?? "";
+    const category = cleanText(b.category)?.toLowerCase().replace(/[^a-z0-9_]+/g, "_").slice(0, 40) || "custom";
+    let slots: [string, string] | null = null;
+    if (faces === 2) {
+      const l = cleanText(b.slot_left)?.slice(0, 40) ?? "Person on the left", r = cleanText(b.slot_right)?.slice(0, 40) ?? "Person on the right";
+      if (l === r) return send(res, 400, { error: "The two people need different labels." });
+      slots = [l, r];
+    }
+    const stem = slugId(title); if (stem.length < 2) return send(res, 400, { error: "The title needs at least two letters or digits." });
+    return locked(async () => {
+      const s = readState(); const taken = new Set([...opts.candidates().map((c) => c.id), ...Object.keys(s.custom ?? {}), ...Object.keys(s.entries)]);
+      let id = stem, n = 2; while (taken.has(id)) { const suffix = `_${n++}`; id = stem.slice(0, 40 - suffix.length) + suffix; }
+      const rec: CustomRec = { id, title, description, category, faces, slot_labels: slots, created_at: new Date().toISOString() };
+      s.custom = { ...(s.custom ?? {}), [id]: rec }; writeState(s);
+      send(res, 200, { id, title, faces });
+    });
+  }
+
+  async function publish(res: ServerResponse, c: CandidateView) {
+    if (!opts.spaces) return send(res, 409, { error: "DigitalOcean Spaces is not configured (set S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY, then restart the dev server)." });
+    return locked(async () => {
+      const s = readState(); const e = entryOf(s, c.id);
+      if (!e.upload) return send(res, 409, { error: "Upload a source MP4 first." });
+      await pushToSpaces(c, e.upload); writeState(s);
+      if (e.upload.spaces_error) return send(res, 502, { error: e.upload.spaces_error });
+      send(res, 200, { id: c.id, spaces: e.upload.spaces }); void sync();
     });
   }
 
@@ -242,6 +319,7 @@ export function createAdminHandler(opts: AdminOptions) {
       if (facts && !existsSync(posterPath(c.id, sha))) await makePoster(c.id, sha, dest, facts.duration_s);
       if (!e.upload || e.upload.sha256 !== sha) { e.validation = null; e.rights = blankRights(); } // a different file invalidates earlier results and the rights review
       e.upload = { original_name: displayName(name), size_bytes: size, sha256: sha, uploaded_at: new Date().toISOString(), facts };
+      await pushToSpaces(c, e.upload);                                                       // no-op without Spaces settings; on failure the local copy is kept and the error is shown
       writeState(s);
       send(res, 200, { id: c.id, upload: e.upload });
       void sync();
@@ -334,8 +412,9 @@ export function createAdminHandler(opts: AdminOptions) {
       if (!isLocalHost(req.headers.host)) return send(res, 403, { error: "Admin is available from localhost only." });
       if (!isLocalOrigin(req.headers.origin as string | undefined)) return send(res, 403, { error: "Cross-origin requests are refused." });
       const method = req.method || "GET";
-      if (pathname === "/__dev/admin/state" && method === "GET") { const visible = publicView(), gone = new Set(readState().deleted ?? []); return send(res, 200, { dir: "out/dev_admin", max_upload_bytes: opts.maxBytes, solo_enabled: visible.filter((c) => c.faces === 1).length, duo_enabled: visible.filter((c) => c.faces === 2).length, candidates: visible, deleted: opts.candidates().filter((c) => gone.has(c.id)).map((c) => ({ id: c.id, title: c.title })) }); }
-      const m = /^\/__dev\/admin\/(upload|validate|review|delete|restore|rename)\/([^/]+)$/.exec(pathname);
+      if (pathname === "/__dev/admin/state" && method === "GET") { const visible = publicView(), gone = new Set(readState().deleted ?? []); return send(res, 200, { dir: "out/dev_admin", spaces: opts.spaces ? { configured: true, bucket: opts.spaces.bucket } : { configured: false, bucket: null }, max_upload_bytes: opts.maxBytes, solo_enabled: visible.filter((c) => c.faces === 1).length, duo_enabled: visible.filter((c) => c.faces === 2).length, candidates: visible, deleted: opts.candidates().filter((c) => gone.has(c.id)).map((c) => ({ id: c.id, title: c.title })) }); }
+      if (pathname === "/__dev/admin/create") { if (method !== "POST") return send(res, 405, { error: "POST only" }); return await create(req, res); }
+      const m = /^\/__dev\/admin\/(upload|validate|review|delete|restore|rename|publish)\/([^/]+)$/.exec(pathname);
       if (!m) return send(res, 404, { error: "Not found" });
       const [, action, rawId] = m; const id = decodeURIComponent(rawId);
       const want = action === "upload" ? "PUT" : "POST";
@@ -348,6 +427,7 @@ export function createAdminHandler(opts: AdminOptions) {
       if (action === "upload") return await upload(req, res, c, new URLSearchParams(qs));
       if (action === "rename") return await rename(req, res, c);
       if (action === "validate") return await validate(res, c);
+      if (action === "publish") return await publish(res, c);
       return await review(req, res, c);
     } catch (e: any) {
       if (!res.headersSent) send(res, 500, { error: String(e?.message || e).slice(0, 160) });
