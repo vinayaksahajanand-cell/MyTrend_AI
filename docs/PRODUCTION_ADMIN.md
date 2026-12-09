@@ -23,3 +23,10 @@ Two-person: `-F faces=2 -F slot_label_1="Person on the left" -F slot_label_2="Pe
 
 ## Safety
 Separate owner secret (SHA-256 only on the server, constant-time check, per-IP rate limit applies); not usable with user JWTs or `mtk_` keys; no CORS preflight allowance; ids and file names never become paths; videos are stored under their SHA-256; delete removes the staged file only (nothing in the bucket).
+
+## The admin page (frontend)
+A "Template admin" page (`#/prod-admin`, `frontend/src/screens/ProdAdmin.tsx`) wraps the same API: connect with the owner token, add (solo/duo, category, MP4), list, delete.
+- It exists only in a build made with `VITE_ADMIN_PAGE=1` (a public build has no page and no nav link). `VITE_API_BASE_URL` must point at the API.
+- The token is typed into the page and kept in memory only (never localStorage or a URL); "Forget token" or a reload clears it.
+- The API must allow the page's address: add it to `API_CORS_ORIGINS` (the admin routes use the normal CORS setting; GET, POST, DELETE and the Authorization header are already allowed).
+- Safest use: build and open it only for yourself (for example on localhost against the production API), not on the public site.

@@ -1,0 +1,36 @@
+// Client of the PRODUCTION owner-only template admin (web/lib/admin_templates.ts: /v1/admin/templates). Pure: fetch and token are passed in, nothing is stored.
+// The owner token is NOT a user session: the page keeps it in memory only (never localStorage, never a URL) and sends it only as a Bearer header.
+export interface StagedTemplate { id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; sha256: string; size_bytes: number; duration_s: number; width: number; height: number; uploaded_at: string; validation: string; published: false }
+export interface NewTemplateInput { video: File | Blob; title: string; description?: string; category?: string; faces: 1 | 2; slotLabels?: [string, string] | null; id?: string }
+export type Fetch = typeof fetch;
+
+export class AdminApiError extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
+
+const base = (b: string) => b.replace(/\/+$/, "");
+async function run<T>(f: Fetch, url: string, init: RequestInit, token: string, ok: (b: any) => T): Promise<T> {
+  if (!token.trim()) throw new AdminApiError(0, "Enter the owner token first.");
+  let res: Response;
+  try { res = await f(url, { ...init, headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token.trim()}` } }); }
+  catch { throw new AdminApiError(0, "Could not reach the API (is it running, and does API_CORS_ORIGINS include this page's address?)."); }
+  const body = res.status === 204 ? null : await res.json().catch(() => null);
+  if (res.status === 404 && body?.error?.code === "NOT_FOUND" && init.method === undefined) throw new AdminApiError(404, "The admin is not enabled on this API (ADMIN_TOKEN_SHA256 / ADMIN_TEMPLATES_DIR).");
+  if (res.status === 401) throw new AdminApiError(401, "The owner token was refused.");
+  if (!res.ok) throw new AdminApiError(res.status, String(body?.error?.message || `HTTP ${res.status}`));
+  return ok(body);
+}
+
+export const listStaged = (f: Fetch, baseUrl: string, token: string) => run(f, `${base(baseUrl)}/v1/admin/templates`, {}, token, (b) => (b?.templates ?? []) as StagedTemplate[]);
+export const deleteStaged = (f: Fetch, baseUrl: string, token: string, id: string) => run(f, `${base(baseUrl)}/v1/admin/templates/${encodeURIComponent(id)}`, { method: "DELETE" }, token, () => undefined);
+export function stageTemplate(f: Fetch, baseUrl: string, token: string, n: NewTemplateInput) {
+  const fd = new FormData();
+  fd.append("title", n.title); fd.append("faces", String(n.faces));
+  if (n.description) fd.append("description", n.description);
+  if (n.category) fd.append("category", n.category);
+  if (n.id) fd.append("id", n.id);
+  if (n.faces === 2 && n.slotLabels) { fd.append("slot_label_1", n.slotLabels[0]); fd.append("slot_label_2", n.slotLabels[1]); }
+  fd.append("video", n.video, "template.mp4");
+  return run(f, `${base(baseUrl)}/v1/admin/templates`, { method: "POST", body: fd }, token, (b) => b.template as StagedTemplate);
+}
+
+/** The page and its nav link exist only in a build made with VITE_ADMIN_PAGE=1 (a public build has neither). */
+export const adminPageEnabled = (env: { VITE_ADMIN_PAGE?: string }) => env.VITE_ADMIN_PAGE === "1";

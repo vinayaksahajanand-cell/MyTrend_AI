@@ -1,0 +1,76 @@
+import { useState } from "react";
+import { API_BASE } from "../api.ts";
+import { AdminApiError, deleteStaged, listStaged, stageTemplate, type StagedTemplate } from "../adminApi.ts";
+
+// OWNER-ONLY page for the PRODUCTION API (route #/prod-admin, built only with VITE_ADMIN_PAGE=1). It STAGES templates on the server; publishing stays with scripts/publish_template.py.
+// The owner token lives in this component's memory only: reload or close the tab and it is gone.
+const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
+const CATS = ["general", "dance", "action", "drama", "festival", "romance_kissing"];
+
+export function ProdAdmin() {
+  const [token, setToken] = useState("");
+  const [rows, setRows] = useState<StagedTemplate[] | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [faces, setFaces] = useState<1 | 2>(1);
+
+  async function guard(label: string, fn: () => Promise<void>) {
+    setBusy(true); setMsg(null);
+    try { await fn(); } catch (e) { setMsg({ ok: false, text: `${label} failed: ${e instanceof AdminApiError ? e.message : String((e as Error)?.message || e)}` }); }
+    setBusy(false);
+  }
+  const refresh = () => guard("Load", async () => { setRows(await listStaged(fetch, API_BASE, token)); });
+
+  function onAdd(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget; const d = new FormData(form); const video = d.get("video");
+    if (!(video instanceof File) || !video.size) { setMsg({ ok: false, text: "Choose an MP4 file." }); return; }
+    const a = String(d.get("slot1") || "").trim(), b = String(d.get("slot2") || "").trim();
+    guard("Add", async () => {
+      const t = await stageTemplate(fetch, API_BASE, token, { video, title: String(d.get("title") || "").trim(), description: String(d.get("description") || "").trim(), category: String(d.get("category") || "general"), faces,
+        slotLabels: faces === 2 && a && b ? [a, b] : null });
+      setMsg({ ok: true, text: `Staged "${t.title}" as ${t.id}. Not published yet: run scripts/publish_template.py.` });
+      form.reset(); setFaces(1); setRows(await listStaged(fetch, API_BASE, token));
+    });
+  }
+  function onDelete(t: StagedTemplate) {
+    if (!confirm(`Delete the staged template "${t.title}" (${t.id})? Nothing published is touched.`)) return;
+    guard("Delete", async () => { await deleteStaged(fetch, API_BASE, token, t.id); setMsg({ ok: true, text: `Deleted ${t.id}.` }); setRows(await listStaged(fetch, API_BASE, token)); });
+  }
+
+  return (
+    <section className="adm" data-testid="prod-admin">
+      <h1>Production template admin <span className="pill ok">owner only</span></h1>
+      <p className="muted small">Talks to <code>{API_BASE}</code>. It stages source videos on the server (MP4, up to 10 s). It does <strong>not</strong> publish: after adding, run <code>scripts/publish_template.py</code>. Face validation also stays with the dev tools.</p>
+      <div style={{ display: "flex", gap: 8, maxWidth: 520, margin: "12px 0" }}>
+        <input type="password" autoComplete="off" placeholder="Owner token (kept in memory only)" value={token} onChange={(e) => setToken(e.target.value)} style={{ flex: 1 }} data-testid="prod-token" />
+        <button disabled={busy || !token.trim()} onClick={refresh}>{rows ? "Reload" : "Connect"}</button>
+        {rows && <button className="link" onClick={() => { setToken(""); setRows(null); setMsg(null); }}>Forget token</button>}
+      </div>
+      {msg && <p className={msg.ok ? "muted" : "error"} role="status">{msg.text}</p>}
+      {rows && <>
+        <form onSubmit={onAdd} data-testid="prod-add" style={{ display: "grid", gap: 8, maxWidth: 520, margin: "12px 0", padding: 12, border: "1px solid #8884", borderRadius: 8 }}>
+          <strong>Add a template</strong>
+          <label>Title <input name="title" required maxLength={80} /></label>
+          <label>Description <input name="description" maxLength={300} /></label>
+          <label>Category <select name="category" defaultValue="general">{CATS.map((c) => <option key={c} value={c}>{c.replace(/_/g, " ")}</option>)}</select> <span className="muted small">romance_kissing goes to the private 18+ tab.</span></label>
+          <label>People in the template <select value={faces} onChange={(e) => setFaces(e.target.value === "2" ? 2 : 1)}><option value="1">1 (solo)</option><option value="2">2 (duo)</option></select></label>
+          {faces === 2 && <><label>Person 1 label <input name="slot1" maxLength={40} placeholder="Person on the left" /></label><label>Person 2 label <input name="slot2" maxLength={40} placeholder="Person on the right" /></label></>}
+          <label>Video (MP4, 9:16, up to 10 s) <input name="video" type="file" accept=".mp4,video/mp4" required /></label>
+          <button disabled={busy}>{busy ? "Working..." : "Add template"}</button>
+        </form>
+        <p className="muted small">{rows.length} staged template{rows.length === 1 ? "" : "s"}.</p>
+        {rows.length > 0 && <table className="adm-table"><thead><tr><th>Template</th><th>People</th><th>Length</th><th>File</th><th>Validation</th><th /></tr></thead><tbody>
+          {rows.map((t) => <tr key={t.id}>
+            <td><strong>{t.title}</strong><br /><code>{t.id}</code><br /><span className="muted">{t.category}</span></td>
+            <td>{t.faces}{t.slot_labels && <><br /><span className="muted small">{t.slot_labels.join(" / ")}</span></>}</td>
+            <td>{t.duration_s}s<br /><span className="muted small">{t.width}x{t.height}</span></td>
+            <td>{mb(t.size_bytes)}<br /><span className="sha">{t.sha256.slice(0, 16)}</span></td>
+            <td><span className={`pill ${t.validation === "pass" ? "ok" : "warn"}`}>{t.validation.replace("_", " ")}</span> <span className="pill warn">not published</span></td>
+            <td><button className="link" disabled={busy} onClick={() => onDelete(t)}>Delete</button></td>
+          </tr>)}
+        </tbody></table>}
+      </>}
+    </section>
+  );
+}

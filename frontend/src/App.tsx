@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { MOCK_MODE } from "./api.ts";
 import { signOut, useSession } from "./auth.ts";
 import { AdminTemplates } from "./screens/AdminTemplates.tsx";
+import { ProdAdmin } from "./screens/ProdAdmin.tsx";
+import { adminPageEnabled } from "./adminApi.ts";
 import { AuthScreen } from "./screens/AuthScreen.tsx";
 import { CreateScreen } from "./screens/CreateScreen.tsx";
 import { GalleryScreen } from "./screens/GalleryScreen.tsx";
@@ -22,6 +24,7 @@ export function App() {
   const route = useRoute();
   if (!session) return <AuthScreen />;
   const [page, id] = route;
+  const prodAdmin = adminPageEnabled(import.meta.env as { VITE_ADMIN_PAGE?: string });
   return (
     <>
       <header className="bar">
@@ -30,6 +33,7 @@ export function App() {
           <a href="#/" aria-current={!page ? "page" : undefined}>Templates</a>
           <a href="#/history" aria-current={page === "history" ? "page" : undefined}>My videos</a>
           {import.meta.env.DEV && <a href="#/admin" aria-current={page === "admin" ? "page" : undefined}>Admin (dev)</a>}
+          {prodAdmin && <a href="#/prod-admin" aria-current={page === "prod-admin" ? "page" : undefined}>Template admin</a>}
         </nav>
         <span className="who">{session.email}</span>
         <button className="link" onClick={signOut}>Sign out</button>
@@ -38,6 +42,7 @@ export function App() {
         {page === "create" && id ? <CreateScreen key={id} templateId={id} />
           : page === "job" && id ? <JobScreen key={id} jobId={id} />
           : page === "history" ? <HistoryScreen />
+          : prodAdmin && page === "prod-admin" ? <ProdAdmin />
           : import.meta.env.DEV && page === "admin" ? <AdminTemplates />
           : <GalleryScreen />}
       </main>
