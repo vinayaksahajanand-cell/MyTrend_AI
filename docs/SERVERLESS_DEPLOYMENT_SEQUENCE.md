@@ -29,7 +29,7 @@ Nothing here was run against any real service. No account, bucket, database, end
    `S3_ENDPOINT=... S3_BUCKET=<bucket> S3_ACCESS_KEY_ID=... S3_SECRET_ACCESS_KEY=... py -3.12 scripts/publish_template.py apply --bundle out/publish/<stamp> --confirm-bucket <bucket>` (it refuses a mismatched bucket, refuses to drop ids already published unless `--allow-removal`, reads the registry back and compares its hash).
 8. Copy `out/publish/<stamp>/api/registry.json` and `api/catalog.json` to the API host's data folder (`TEMPLATE_REGISTRY_PATH`, `CATALOG_PATH`). The API reloads them on change; no restart needed.
 9. Set the new `TEMPLATES_REGISTRY_SHA256` on the RunPod endpoint (the registry hash changes with every publish) and let the worker restart (new request after the workers idle out).
-Current admin state (checked): 0 of 17 candidates are publishable: every one is `needs_review` for rights except `dr_duo_couch_banter` (rights cleared, but validation `fail`). Nothing can be published until you review rights and validations pass. Previews (`preview_url`) must be https and hosted somewhere; none is published (the API lists the template without one).
+Template rights are NOT a publishing gate (owner decision 2026-12-09, `docs/DECISIONS.md`): any candidate whose validation is `pass` can be built. Previews (`preview_url`) must be https and hosted somewhere; none is published (the API lists the template without one).
 
 ## 2. Deployment sequence (commands in order)
 Placeholders `<...>` are yours. Secrets are typed by you, never stored in the repository.
@@ -89,17 +89,16 @@ Then add the frontend's exact https origin to the API's `API_CORS_ORIGINS`. A pr
 
 ## 3. What only you can provide
 1. **Approved consent wording and its id** (legal approval): the two texts (`VITE_CONSENT_AGE_TEXT`, `VITE_CONSENT_RIGHTS_TEXT`) and the id for `CONSENT_WORDING_VERSION` (API) = one of `CONSENT_WORDING_VERSIONS` (worker). I wrote none.
-2. **At least one rights-cleared template**: original or licensed MP4(s); rights review and validation in the admin (nothing is publishable today).
+2. **At least one template that passes validation** in the admin (rights status is not a gate, owner decision 2026-12-09).
 3. **Accounts/approvals** (each `[APPROVE]` above): Cloudflare (R2), Supabase, GitHub (PAT `write:packages`; your username for the GHCR path), RunPod (new API key: the earlier one returned 401; endpoint creation; registry credential with `read:packages`), an API host with Docker + a domain, a static host for the frontend.
 4. **Values:** bucket name, R2 endpoint and tokens (3), `VIDEO_RETENTION_DAYS`, the four database role passwords, Supabase ref + anon key, domain names (`api.` and the app), endpoint cost limits (`RATE_PER_HOUR`, max workers, a total spend cap for the first test), email-confirmation choice, whether to pin the registry hash (recommended; means updating the endpoint after every publish).
 5. **Decisions already listed as open:** retention/erasure of consent records, partner agreements, takedown process.
 
 ## 4. Remaining blockers (exact)
 1. Consent wording not approved (items above) - blocks any real user traffic.
-2. No publishable template (0 of 17).
-3. Image: `mytrend-worker:sls-consent-1` is built locally only; not pushed; not run on a GPU. The previous image lacked the consent gate.
-4. RunPod API key invalid (401 earlier); endpoint not created.
-5. Supabase dispatch (`pg_net`/Vault) unverified on a real project (V1-V9).
-6. New and untested against a real Supabase: the production sign-in in `frontend/src/auth.ts` (Supabase REST; no token refresh: the session lasts the token's life, about an hour, then the user signs in again).
-7. Never run end to end: real R2, real Supabase, real Serverless render (`SERVERLESS_FIRST_TEST.md`).
-8. Free-tier/pricing facts for RunPod, Supabase, Cloudflare and GHCR are second-hand until you confirm them in the consoles.
+2. Image: `mytrend-worker:sls-consent-1` is built locally only; not pushed; not run on a GPU. The previous image lacked the consent gate.
+3. RunPod API key invalid (401 earlier); endpoint not created.
+4. Supabase dispatch (`pg_net`/Vault) unverified on a real project (V1-V9).
+5. New and untested against a real Supabase: the production sign-in in `frontend/src/auth.ts` (Supabase REST; no token refresh: the session lasts the token's life, about an hour, then the user signs in again).
+6. Never run end to end: real R2, real Supabase, real Serverless render (`SERVERLESS_FIRST_TEST.md`).
+7. Free-tier/pricing facts for RunPod, Supabase, Cloudflare and GHCR are second-hand until you confirm them in the consoles.

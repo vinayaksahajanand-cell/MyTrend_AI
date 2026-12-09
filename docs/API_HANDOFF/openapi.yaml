@@ -69,6 +69,8 @@ tags:
   - name: Jobs
 security:
   - bearerAuth: []
+  - partnerKey: []
+    partnerEndUser: []
 paths:
   /v1/health:
     get:
@@ -434,6 +436,11 @@ components:
       scheme: bearer
       bearerFormat: mtk_<id>_<secret>
       description: "Partner API key for server-to-server use by other apps (issued by the owner, shown once). Send it as the Bearer token TOGETHER WITH the header X-Mytrend-End-User (your own opaque user id, 1-128 chars). Keep it on your server, never in a browser or mobile app. All job rules (18+ attestation, consent, template review, rate limits) apply unchanged."
+    partnerEndUser:
+      type: apiKey
+      in: header
+      name: X-Mytrend-End-User
+      description: "Partner keys only: your own opaque id for the end user (1-128 characters, letters, digits and _ . @ : -). Use it together with partnerKey. Each id gets its own jobs and limits."
   parameters:
     JobId:
       name: job_id

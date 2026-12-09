@@ -66,17 +66,17 @@ class PublishTemplate(unittest.TestCase):
         self.assertEqual(cat["solo_ok"]["description"], "Fun.")
         self.assertEqual(cat["duo_ok"]["slot_labels"], ["Left person", "Right person"])
 
-    def test_refuses_without_validation_pass_or_rights_cleared(self):
-        self.add("bad_val", 1, validation="fail"); self.add("bad_rights", 1, rights="needs_review")
-        m = self.build(["bad_val", "bad_rights", "solo_ok"])
+    def test_refuses_without_validation_pass_but_rights_status_is_not_a_gate(self):
+        self.add("bad_val", 1, validation="fail"); self.add("unreviewed", 1, rights="needs_review")
+        m = self.build(["bad_val", "unreviewed", "solo_ok"])
         self.assertIn("REFUSED: validation", m["results"]["bad_val"])
-        self.assertIn("REFUSED: rights", m["results"]["bad_rights"])
-        self.assertTrue(m["results"]["solo_ok"].startswith("built"))                              # the valid one still goes ahead
-        self.assertEqual([t["id"] for t in m["templates"]], ["solo_ok"])
+        self.assertTrue(m["results"]["unreviewed"].startswith("built"))                           # owner decision 2026-12-09: rights are not a publishing gate
+        self.assertTrue(m["results"]["solo_ok"].startswith("built"))
+        self.assertEqual(sorted(t["id"] for t in m["templates"]), ["solo_ok", "unreviewed"])
 
-    def test_review_tied_to_another_file_is_refused(self):
+    def test_rights_record_of_another_file_does_not_block(self):
         self.state["entries"]["solo_ok"]["rights"]["sha256"] = "0" * 64; self.save()
-        self.assertIn("REFUSED: rights", self.build(["solo_ok"])["results"]["solo_ok"])
+        self.assertTrue(self.build(["solo_ok"])["results"]["solo_ok"].startswith("built"))
 
     def test_modified_stored_file_is_refused(self):
         sha = self.state["entries"]["solo_ok"]["upload"]["sha256"]

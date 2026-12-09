@@ -6,8 +6,8 @@ pair (out/dev_admin/local_api/). Nothing there reaches the API catalogue of a de
 bucket (worker/template_sync.py, TEMPLATES_SOURCE=storage), and the admin's local entry cannot be used as it is (nested file path, no baked AI label, which the worker's label-baked finalizer needs).
 
 WHAT `build` DOES (no network, no credentials; writes only under --out, never into out/dev_admin):
-  per id it REFUSES unless: the stored upload still has the recorded SHA-256; validation status is "pass" for exactly that SHA; the rights review is "rights_cleared" for exactly that SHA;
-  the template is at most 10 s. Then it bakes the AI label into the video (worker/prep_template.py: one H.264 encode), names the file <id>-<12 hex of the baked sha>.mp4, and writes
+  per id it REFUSES unless: the stored upload still has the recorded SHA-256; validation status is "pass" for exactly that SHA;
+  the template is at most 10 s. (Owner decision 2026-12-09: template rights are NOT a publishing gate; the rights status is only copied into the registry note.) Then it bakes the AI label into the video (worker/prep_template.py: one H.264 encode), names the file <id>-<12 hex of the baked sha>.mp4, and writes
     <out>/templates/registry.json     worker registry (uploaded to the bucket as templates/registry.json)
     <out>/templates/<file>.mp4        the labelled videos (uploaded as templates/<file>.mp4)
     <out>/api/registry.json           BYTE-IDENTICAL copy of the registry: the API reads the same file the worker reads, so ids, faces and SHA-256 cannot disagree
@@ -97,9 +97,7 @@ def check_admin_entry(admin_dir: str, tid: str, state: dict, local_registry: dic
     v = e.get("validation") or {}
     if v.get("status") != "pass" or v.get("sha256") != sha:
         raise Refused("validation is not 'pass' for exactly this file (run the validation in the admin)")
-    r = e.get("rights") or {}
-    if r.get("status") != "rights_cleared" or r.get("sha256") != sha:
-        raise Refused("rights are not 'rights_cleared' for exactly this file (record the rights review in the admin)")
+    # Owner decision 2026-12-09: template rights / licence status is not a publishing gate (docs/DECISIONS.md). Consent and 18+ rules for the people in the photos are unaffected.
     lr = next((x for x in local_registry.get("templates", []) if x.get("id") == tid), None)
     lc = (local_catalog.get("templates") or {}).get(tid)
     if not lr or not lc:
@@ -150,10 +148,10 @@ def build(ids: List[str], admin_dir: str, out: str, base_dir: Optional[str], mas
             if not FILE_NAME_RE.match(final):
                 raise Refused("derived file name is not valid")
             os.replace(tmp, os.path.join(out, "templates", final))
-            note = "Published by scripts/publish_template.py. Source file sha256 %s; rights review recorded by %s on %s." % (
-                entry["upload"]["sha256"][:16], str((entry.get("rights") or {}).get("reviewer") or "unknown")[:60], str((entry.get("rights") or {}).get("reviewed_on") or "unknown")[:10])
+            note = "Published by scripts/publish_template.py. Source file sha256 %s; rights status: %s (owner decision 2026-12-09: not a gate)." % (
+                entry["upload"]["sha256"][:16], str((entry.get("rights") or {}).get("status") or "not recorded")[:30])
             if RESTRICTED.search(note):
-                raise Refused("the recorded reviewer text contains a restricted-footage phrase; fix the review record")
+                raise Refused("the recorded rights status contains a restricted-footage phrase; fix the review record")
             reg.append({"id": tid, "file": final, "sha256": baked["sha256"], "frames": baked["frames"], "fps": fps, "width": baked["width"], "height": baked["height"],
                         "mask": mask, "faces": int(lr["faces"]), "active": True, "label_region": baked["label_region"], "source_sha256": entry["upload"]["sha256"], "note": note})
             c = {"title": str(lc["title"])[:80], "description": clean_description(str(lc.get("description", "")))[:300], "sort": lc.get("sort", 1000)}
