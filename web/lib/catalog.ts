@@ -17,7 +17,15 @@ export interface PublicTemplate {
   height: number;
   preview_url: string | null;
   slot_labels?: [string, string];                 // two-person only: who is "person 1" and "person 2" (the order of photo and photo_2)
+  section: TemplateSection;                       // "private" = the app's Private (18+) tab; "main" = everything else. Display grouping only: consent rules are identical.
+  private_category?: PrivateCategory;             // only when section is "private"
 }
+export type TemplateSection = "main" | "private";
+export type PrivateCategory = "romance" | "kissing";
+export const TEMPLATE_SECTIONS: readonly TemplateSection[] = ["main", "private"];
+/** Same rule as frontend/src/private.ts: ids with the rk_ prefix are the Private (romance / kissing) templates; an id containing "kiss" is Kissing, the rest Romance. */
+export const isPrivateId = (id: string): boolean => id.startsWith("rk_");
+export const privateCategoryOf = (id: string): PrivateCategory => (/kiss/i.test(id) ? "kissing" : "romance");
 
 interface RegistryEntry { id: string; frames: number; fps: number; width: number; height: number; active?: boolean; faces?: number }
 interface CatalogEntry { title: string; description?: string; preview_url?: string | null; slot_labels?: unknown; sort?: number; listed?: boolean }
@@ -64,7 +72,7 @@ export class Catalog {
     }
   }
 
-  list(): PublicTemplate[] { this.reload(); return [...this.items.values()]; }
+  list(section?: TemplateSection): PublicTemplate[] { this.reload(); const all = [...this.items.values()]; return section ? all.filter((t) => t.section === section) : all; }
   get(id: string): PublicTemplate | null { this.reload(); return typeof id === "string" ? this.items.get(id) ?? null : null; }
 }
 
@@ -81,7 +89,8 @@ export function build(registry: { templates?: RegistryEntry[] }, catalog: { temp
     if (faces !== 1 && faces !== 2) throw new Error(`catalog: faces must be 1 or 2 (${e.id})`);
     if (!(e.fps > 0) || !(e.frames >= 1) || !(e.width >= 1) || !(e.height >= 1)) throw new Error(`catalog: bad numbers in the registry entry ${e.id}`);
     if (typeof c.title !== "string" || !c.title.trim() || c.title.length > 80) throw new Error(`catalog: title missing or too long (${e.id})`);
-    const t: PublicTemplate = { id: e.id, title: c.title, faces, duration_s: Math.round((e.frames / e.fps) * 100) / 100, width: e.width, height: e.height, preview_url: c.preview_url ?? null };
+    const t: PublicTemplate = { id: e.id, title: c.title, faces, duration_s: Math.round((e.frames / e.fps) * 100) / 100, width: e.width, height: e.height, preview_url: c.preview_url ?? null, section: isPrivateId(e.id) ? "private" : "main" };
+    if (t.section === "private") t.private_category = privateCategoryOf(e.id);
     if (c.description) t.description = String(c.description).slice(0, 300);
     if (c.preview_url != null && !/^https:\/\//.test(c.preview_url)) throw new Error(`catalog: preview_url must be https (${e.id})`);
     if (faces === 2) {

@@ -101,7 +101,12 @@ paths:
       description: |
         Returns only active templates. `faces` tells the app how many photos to ask for: **1 = one person (single photo), 2 = two people (two photos, two 18+ confirmations)**.
         For a two-person template `slot_labels` names the two people in the order of `photo` and `photo_2` (for example left and right). `preview_url` is null until a preview exists.
+
+        **Private tab:** every template has `section`: `main` or `private`. `private` templates are the romance and kissing ones (they also carry `private_category`: `romance` or `kissing`). Use `?section=private` to fetch exactly the Private tab, `?section=main` for the rest, or no parameter for all of them.
+        The app should show the Private tab only after the visitor declares they are 18 or older. That is a display choice for the app; it does **not** replace the per-person `age_confirmed` / `rights_confirmed` declarations, which the API and worker enforce for every template, private or not.
       x-implementation-status: implemented
+      parameters:
+        - {name: section, in: query, required: false, schema: {type: string, enum: [main, private]}, description: "Only the templates of this section. Any other value is `400 INVALID_REQUEST`."}
       x-backed-by: "web/lib/catalog.ts: facts (faces, size, duration, active) come from the SAME registry file the GPU worker loads (worker/templates.py); display data (title, description, preview_url, slot_labels, order) from a catalog file. A template is listed only if it is active in the registry AND in the catalog. The real catalog content still has to be authored (web/data/dev is sample data)."
       responses:
         "200":
@@ -111,8 +116,9 @@ paths:
               schema: {$ref: "#/components/schemas/TemplateList"}
               example:
                 templates:
-                  - {id: mock_solo_1, title: Mock solo dance 1, faces: 1, duration_s: 5.4, width: 720, height: 1280, preview_url: null}
-                  - {id: mock_duo_1, title: Mock duo scene (two people), faces: 2, duration_s: 10.0, width: 1440, height: 768, preview_url: null}
+                  - {id: mock_solo_1, title: Mock solo dance 1, faces: 1, duration_s: 5.4, width: 720, height: 1280, preview_url: null, section: main}
+                  - {id: mock_duo_1, title: Mock duo scene (two people), faces: 2, duration_s: 10.0, width: 1440, height: 768, preview_url: null, section: main}
+                  - {id: rk_mock_rose_gift, title: Mock rose gift (two people), faces: 2, duration_s: 4.0, width: 720, height: 1280, preview_url: null, section: private, private_category: romance, slot_labels: [Person on the left, Person on the right]}
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "429": {$ref: "#/components/responses/RateLimited"}
         "500": {$ref: "#/components/responses/ServerError"}
@@ -512,13 +518,15 @@ components:
         width: {type: integer}
         height: {type: integer}
         preview_url: {type: [string, "null"], description: "An https preview image or clip; null until one exists."}
+        section: {type: string, enum: [main, private], description: "`private` = the Private (18+) tab (romance and kissing); `main` = all other templates. Display grouping only."}
+        private_category: {type: string, enum: [romance, kissing], description: "Only when `section` is `private`."}
         slot_labels:
           type: array
           description: "Two-person templates only: who is person 1 and person 2, in the order of photo and photo_2."
           items: {type: string}
           minItems: 2
           maxItems: 2
-      required: [id, faces, duration_s, width, height]
+      required: [id, faces, duration_s, width, height, section]
     TemplateList:
       type: object
       properties:

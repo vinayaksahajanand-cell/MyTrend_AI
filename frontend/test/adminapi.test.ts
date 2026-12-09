@@ -1,7 +1,7 @@
 // The production admin client: token handling, request shape, error mapping. No network: fetch is a fake.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { AdminApiError, adminPageEnabled, deleteStaged, listStaged, stageTemplate, type Fetch } from "../src/adminApi.ts";
+import { AdminApiError, adminPageEnabled, createPartner, deleteStaged, listPartners, revokePartner, listStaged, stageTemplate, type Fetch } from "../src/adminApi.ts";
 
 const reply = (status: number, body: unknown): Response => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 function fake(status: number, body: unknown) { const calls: { url: string; init: RequestInit }[] = []; const f = (async (url: string, init: RequestInit) => { calls.push({ url, init }); return reply(status, body); }) as unknown as Fetch; return { f, calls }; }
@@ -36,6 +36,16 @@ describe("admin client", () => {
   it("delete uses DELETE on an encoded id and accepts 204", async () => {
     const { f, calls } = fake(204, null);
     await deleteStaged(f, "https://a", "t", "a/b"); assert.equal(calls[0].init.method, "DELETE"); assert.equal(calls[0].url, "https://a/v1/admin/templates/a%2Fb");
+  });
+  it("API users: list, create (returns the key once, JSON body), revoke", async () => {
+    assert.deepEqual(await listPartners(fake(200, { partners: [{ id: "ab12cd34" }] }).f, "https://a", "t"), [{ id: "ab12cd34" }]);
+    const c = fake(201, { partner: { id: "ab12cd34", name: "Acme" }, key: "mtk_ab12cd34_x" });
+    const r = await createPartner(c.f, "https://a", "t", "Acme", "2999-12-31");
+    assert.equal(r.key, "mtk_ab12cd34_x"); assert.equal(c.calls[0].url, "https://a/v1/admin/partners"); assert.equal(c.calls[0].init.method, "POST");
+    assert.deepEqual(JSON.parse(String(c.calls[0].init.body)), { name: "Acme", expires: "2999-12-31" });
+    assert.deepEqual(JSON.parse(String((await (async () => { const x = fake(201, { partner: {}, key: "k" }); await createPartner(x.f, "https://a", "t", "N"); return x.calls[0].init.body; })()))), { name: "N" });
+    const v = fake(200, { partner: { id: "ab12cd34", status: "revoked" } });
+    assert.equal((await revokePartner(v.f, "https://a", "t", "ab12cd34")).status, "revoked"); assert.equal(v.calls[0].init.method, "DELETE");
   });
   it("the page exists only when VITE_ADMIN_PAGE=1", () => { assert.equal(adminPageEnabled({}), false); assert.equal(adminPageEnabled({ VITE_ADMIN_PAGE: "0" }), false); assert.equal(adminPageEnabled({ VITE_ADMIN_PAGE: "1" }), true); });
 });

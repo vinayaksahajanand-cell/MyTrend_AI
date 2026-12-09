@@ -92,13 +92,13 @@ describe("stage / list / delete", () => {
     await expect(stageTemplate(cfg, await parseNewTemplate(fd({ title: "Long", faces: "1" })), async () => facts(10.5))).rejects.toMatchObject({ status: 400 });
     await expect(stageTemplate(cfg, await parseNewTemplate(fd({ title: "Broken", faces: "1" })), async () => { throw new Error("x"); })).rejects.toMatchObject({ status: 400 });
     expect(await listStaged(cfg)).toEqual([]);
-    expect(existsSync(path.join(dir, "uploads", "long")) ? readdirCount(path.join(dir, "uploads", "long")) : 0).toBe(0);
+    expect(existsSync(path.join(dir, "uploads", "long"))).toBe(false); expect(existsSync(path.join(dir, "uploads", "broken"))).toBe(false);
     await stageTemplate(cfg, await parseNewTemplate(fd({ title: "Exactly ten", faces: "1" })), async () => facts(10));
   });
   it("delete removes the file and the staged entry, and the id can be staged again", async () => {
     const t = await stageTemplate(cfg, await parseNewTemplate(fd({ title: "Gone", faces: "1" })), async () => facts());
     await deleteStaged(cfg, "gone");
-    expect(existsSync(path.join(dir, "uploads", "gone", t.sha256 + ".mp4"))).toBe(false);
+    expect(existsSync(path.join(dir, "uploads", "gone"))).toBe(false);
     expect(await listStaged(cfg)).toEqual([]);
     expect(JSON.parse(readFileSync(path.join(dir, "local_api", "registry.json"), "utf8")).templates).toEqual([]);
     await expect(deleteStaged(cfg, "gone")).rejects.toMatchObject({ status: 404 });
@@ -107,5 +107,3 @@ describe("stage / list / delete", () => {
   });
 });
 
-import { readdirSync } from "node:fs";
-function readdirCount(p: string) { return readdirSync(p).length; }

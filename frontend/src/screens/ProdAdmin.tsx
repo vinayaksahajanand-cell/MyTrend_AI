@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { API_BASE } from "../api.ts";
-import { AdminApiError, deleteStaged, listStaged, stageTemplate, type StagedTemplate } from "../adminApi.ts";
+import { AdminApiError, createPartner, deleteStaged, listPartners, listStaged, revokePartner, stageTemplate, type Partner, type StagedTemplate } from "../adminApi.ts";
 
 // OWNER-ONLY page for the PRODUCTION API (route #/prod-admin, built only with VITE_ADMIN_PAGE=1). It STAGES templates on the server; publishing stays with scripts/publish_template.py.
 // The owner token lives in this component's memory only: reload or close the tab and it is gone.
@@ -12,6 +12,8 @@ export function ProdAdmin() {
   const [rows, setRows] = useState<StagedTemplate[] | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [partners, setPartners] = useState<Partner[] | null>(null);
+  const [newKey, setNewKey] = useState<{ name: string; key: string } | null>(null);
   const [faces, setFaces] = useState<1 | 2>(1);
 
   async function guard(label: string, fn: () => Promise<void>) {
@@ -19,7 +21,23 @@ export function ProdAdmin() {
     try { await fn(); } catch (e) { setMsg({ ok: false, text: `${label} failed: ${e instanceof AdminApiError ? e.message : String((e as Error)?.message || e)}` }); }
     setBusy(false);
   }
-  const refresh = () => guard("Load", async () => { setRows(await listStaged(fetch, API_BASE, token)); });
+  const refresh = () => guard("Load", async () => {
+    setRows(await listStaged(fetch, API_BASE, token));
+    try { setPartners(await listPartners(fetch, API_BASE, token)); } catch (e) { setPartners(e instanceof AdminApiError && e.status === 404 ? null : []); }   // 404 = PARTNER_KEYS_PATH not set on the API: the section stays hidden
+  });
+  function onAddUser(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget; const d = new FormData(form); const name = String(d.get("name") || "").trim(); const expires = String(d.get("expires") || "");
+    guard("Add API user", async () => {
+      const r = await createPartner(fetch, API_BASE, token, name, expires || undefined);
+      setNewKey({ name: r.partner.name, key: r.key }); setMsg({ ok: true, text: `Created API user "${r.partner.name}". Copy the key below now.` });
+      form.reset(); setPartners(await listPartners(fetch, API_BASE, token));
+    });
+  }
+  function onRevoke(p: Partner) {
+    if (!confirm(`Revoke "${p.name}" (${p.id})? Its key stops working on the next request.`)) return;
+    guard("Revoke", async () => { await revokePartner(fetch, API_BASE, token, p.id); setMsg({ ok: true, text: `Revoked ${p.id}.` }); setPartners(await listPartners(fetch, API_BASE, token)); });
+  }
 
   function onAdd(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -45,7 +63,7 @@ export function ProdAdmin() {
       <div style={{ display: "flex", gap: 8, maxWidth: 520, margin: "12px 0" }}>
         <input type="password" autoComplete="off" placeholder="Owner token (kept in memory only)" value={token} onChange={(e) => setToken(e.target.value)} style={{ flex: 1 }} data-testid="prod-token" />
         <button disabled={busy || !token.trim()} onClick={refresh}>{rows ? "Reload" : "Connect"}</button>
-        {rows && <button className="link" onClick={() => { setToken(""); setRows(null); setMsg(null); }}>Forget token</button>}
+        {rows && <button className="link" onClick={() => { setToken(""); setRows(null); setPartners(null); setNewKey(null); setMsg(null); }}>Forget token</button>}
       </div>
       {msg && <p className={msg.ok ? "muted" : "error"} role="status">{msg.text}</p>}
       {rows && <>
@@ -71,6 +89,25 @@ export function ProdAdmin() {
           </tr>)}
         </tbody></table>}
       </>}
+      {rows && partners && <section data-testid="prod-users" style={{ marginTop: 24 }}>
+        <h2>API users</h2>
+        <p className="muted small">An API user is a partner app that calls this API from its own server with a key (<code>mtk_...</code>) plus an <code>X-Mytrend-End-User</code> header. People who sign up in the app are managed in Supabase, not here.</p>
+        <form onSubmit={onAddUser} style={{ display: "grid", gap: 8, maxWidth: 520, margin: "12px 0", padding: 12, border: "1px solid #8884", borderRadius: 8 }}>
+          <strong>Add an API user</strong>
+          <label>Name <input name="name" required maxLength={80} placeholder="e.g. Acme app" /></label>
+          <label>Expires (optional) <input name="expires" type="date" /></label>
+          <button disabled={busy}>Create key</button>
+        </form>
+        {newKey && <div role="alert" style={{ maxWidth: 640, padding: 12, border: "1px solid #c80", borderRadius: 8, margin: "8px 0" }} data-testid="prod-newkey">
+          <strong>Key for {newKey.name}. Copy it now: it is not stored and cannot be shown again.</strong><br />
+          <code style={{ wordBreak: "break-all" }}>{newKey.key}</code><br />
+          <button onClick={() => navigator.clipboard?.writeText(newKey.key)}>Copy</button> <button className="link" onClick={() => setNewKey(null)}>I copied it, hide</button>
+        </div>}
+        {partners.length > 0 ? <table className="adm-table"><thead><tr><th>Name</th><th>Id</th><th>Status</th><th>Created</th><th>Expires</th><th /></tr></thead><tbody>
+          {partners.map((p) => <tr key={p.id}><td><strong>{p.name}</strong></td><td><code>{p.id}</code></td><td><span className={`pill ${p.status === "active" ? "ok" : "warn"}`}>{p.status}</span></td><td>{p.created.slice(0, 10)}</td><td>{p.expires ? p.expires.slice(0, 10) : "never"}</td>
+            <td>{p.status === "active" && <button className="link" disabled={busy} onClick={() => onRevoke(p)}>Revoke</button>}</td></tr>)}
+        </tbody></table> : <p className="muted small">No API users yet.</p>}
+      </section>}
     </section>
   );
 }

@@ -18,7 +18,7 @@ describe("catalog", () => {
     expect(c.get("off_y")).toBeNull();
     expect(c.get("nope")).toBeNull();
     const a = c.get("solo_a")!;
-    expect(a).toEqual({ id: "solo_a", title: "Solo A", description: "A one-person test template.", faces: 1, duration_s: 5.4, width: 720, height: 1280, preview_url: "https://example.invalid/previews/solo_a.jpg" });
+    expect(a).toEqual({ id: "solo_a", title: "Solo A", description: "A one-person test template.", faces: 1, duration_s: 5.4, width: 720, height: 1280, preview_url: "https://example.invalid/previews/solo_a.jpg", section: "main" });
     expect(Object.keys(a)).not.toContain("sha256");                                       // no file path, hash or mask ever reaches the app
     expect(c.get("duo_a")).toMatchObject({ faces: 2, duration_s: 10, slot_labels: ["Person on the left", "Person on the right"] });
     expect(c.get("solo_b")).toMatchObject({ faces: 1, preview_url: null });

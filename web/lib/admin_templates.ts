@@ -65,6 +65,9 @@ const blankRights = () => ({ status: "needs_review", reviewer: null, reviewed_on
 
 export interface StagedTemplate { id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; sha256: string; size_bytes: number; duration_s: number; width: number; height: number; uploaded_at: string; validation: string; published: false }
 
+/** Removes a template's upload folder when it holds nothing (rmdir fails, harmlessly, if a file is still there). */
+const dropEmpty = (dir: string) => fs.rmdir(dir).catch(() => undefined);
+
 // One writer at a time per process (state.json is a read-modify-write file).
 let chain: Promise<unknown> = Promise.resolve();
 function locked<T>(fn: () => Promise<T>): Promise<T> { const run = chain.then(fn, fn); chain = run.catch(() => undefined); return run; }
@@ -179,8 +182,8 @@ export function stageTemplate(cfg: AdminConfig, n: NewTemplate, probe: Probe = f
     const tmp = path.join(path.dirname(dest), ".tmp-" + process.pid + "-" + Date.now());
     await fs.writeFile(tmp, n.video, { mode: 0o600 });
     let facts: Facts;
-    try { facts = await probe(tmp); } catch { await fs.rm(tmp, { force: true }); throw new ApiError("INVALID_REQUEST", "video not readable", 400, "The video could not be read. Use an H.264 MP4."); }
-    if (!(facts.duration_s <= ADMIN_MAX_SECONDS + 0.0001)) { await fs.rm(tmp, { force: true }); throw new ApiError("INVALID_REQUEST", "too long", 400, `The video is longer than ${ADMIN_MAX_SECONDS} seconds.`); }
+    try { facts = await probe(tmp); } catch { await fs.rm(tmp, { force: true }); await dropEmpty(path.dirname(dest)); throw new ApiError("INVALID_REQUEST", "video not readable", 400, "The video could not be read. Use an H.264 MP4."); }
+    if (!(facts.duration_s <= ADMIN_MAX_SECONDS + 0.0001)) { await fs.rm(tmp, { force: true }); await dropEmpty(path.dirname(dest)); throw new ApiError("INVALID_REQUEST", "too long", 400, `The video is longer than ${ADMIN_MAX_SECONDS} seconds.`); }
     await fs.rename(tmp, dest);
     const when = now().toISOString();
     st.entries[id] = { upload: { original_name: n.originalName, size_bytes: n.video.length, sha256: sha, uploaded_at: when, facts }, validation: null, rights: blankRights() };
@@ -202,7 +205,7 @@ export function deleteStaged(cfg: AdminConfig, id: string): Promise<void> {
     const st = await readJson<State>(stateFile, emptyState());
     const e = st.entries[id];
     if (!e?.upload || (st.deleted ?? []).includes(id)) throw new ApiError("NOT_FOUND", "no such staged template", 404, "No such template.");
-    if (SHA_RE.test(e.upload.sha256)) await fs.rm(path.join(cfg.dir, "uploads", id, e.upload.sha256 + ".mp4"), { force: true });
+    if (SHA_RE.test(e.upload.sha256)) { await fs.rm(path.join(cfg.dir, "uploads", id, e.upload.sha256 + ".mp4"), { force: true }); await dropEmpty(path.join(cfg.dir, "uploads", id)); }
     e.upload = null; e.validation = null;
     st.deleted = [...(st.deleted ?? []), id];
     await writeJsonAtomic(stateFile, st);

@@ -30,3 +30,9 @@ A "Template admin" page (`#/prod-admin`, `frontend/src/screens/ProdAdmin.tsx`) w
 - The token is typed into the page and kept in memory only (never localStorage or a URL); "Forget token" or a reload clears it.
 - The API must allow the page's address: add it to `API_CORS_ORIGINS` (the admin routes use the normal CORS setting; GET, POST, DELETE and the Authorization header are already allowed).
 - Safest use: build and open it only for yourself (for example on localhost against the production API), not on the public site.
+
+## API users (partner keys)
+The admin also manages **API users**: partner apps that call this API from their own server with `Authorization: Bearer mtk_<id>_<secret>` plus an `X-Mytrend-End-User` header. (People who sign up in the app are Supabase accounts, not managed here.)
+- Needs `PARTNER_KEYS_PATH` (a writable file on a persistent volume; same file and format as `web/scripts/partner-key.mjs`). Without it the routes answer 404 and the page hides the section.
+- `GET /v1/admin/partners` lists (never the hash or secret). `POST /v1/admin/partners` with JSON `{"name":"Acme app","expires":"2027-12-31"}` creates a key and returns it **once** in `key`. `DELETE /v1/admin/partners/<id>` revokes it. The verifier re-reads the file on change, so a new key works and a revoked key stops at once, no restart.
+- The page's "API users" section does the same: create (the key is shown once with a Copy button), list, revoke.

@@ -25,10 +25,10 @@ export function partnerUserId(keyId: string, endUser: string): string {
 
 /** Reads the key file on every request when it changed (mtime), so a revoked key stops working at once without a restart. A missing or unreadable file means NO key is valid. */
 export function createPartnerVerifier(path: string, now: () => number = Date.now): PartnerVerifier {
-  let cache: { mtime: number; keys: Map<string, PartnerKeyRecord> } | null = null;
+  let cache: { mtime: string; keys: Map<string, PartnerKeyRecord> } | null = null;
   const load = (): Map<string, PartnerKeyRecord> => {
     try {
-      const m = statSync(path).mtimeMs;
+      const st = statSync(path), m = `${st.mtimeMs}:${st.size}`;      // size too: two writes inside one timestamp tick (a key created then revoked at once) must not look unchanged
       if (!cache || cache.mtime !== m) {
         const doc = JSON.parse(readFileSync(path, "utf8"));
         const keys = new Map<string, PartnerKeyRecord>();

@@ -2,6 +2,7 @@
 // The owner token is NOT a user session: the page keeps it in memory only (never localStorage, never a URL) and sends it only as a Bearer header.
 export interface StagedTemplate { id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; sha256: string; size_bytes: number; duration_s: number; width: number; height: number; uploaded_at: string; validation: string; published: false }
 export interface NewTemplateInput { video: File | Blob; title: string; description?: string; category?: string; faces: 1 | 2; slotLabels?: [string, string] | null; id?: string }
+export interface Partner { id: string; name: string; status: "active" | "revoked"; created: string; expires: string | null }
 export type Fetch = typeof fetch;
 
 export class AdminApiError extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
@@ -31,6 +32,12 @@ export function stageTemplate(f: Fetch, baseUrl: string, token: string, n: NewTe
   fd.append("video", n.video, "template.mp4");
   return run(f, `${base(baseUrl)}/v1/admin/templates`, { method: "POST", body: fd }, token, (b) => b.template as StagedTemplate);
 }
+
+export const listPartners = (f: Fetch, baseUrl: string, token: string) => run(f, `${base(baseUrl)}/v1/admin/partners`, {}, token, (b) => (b?.partners ?? []) as Partner[]);
+/** Creates an API user (partner key). The returned `key` is shown ONCE: the server stores only its hash. */
+export const createPartner = (f: Fetch, baseUrl: string, token: string, name: string, expires?: string) =>
+  run(f, `${base(baseUrl)}/v1/admin/partners`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, ...(expires ? { expires } : {}) }) }, token, (b) => ({ key: String(b.key), partner: b.partner as Partner }));
+export const revokePartner = (f: Fetch, baseUrl: string, token: string, id: string) => run(f, `${base(baseUrl)}/v1/admin/partners/${encodeURIComponent(id)}`, { method: "DELETE" }, token, (b) => b.partner as Partner);
 
 /** The page and its nav link exist only in a build made with VITE_ADMIN_PAGE=1 (a public build has neither). */
 export const adminPageEnabled = (env: { VITE_ADMIN_PAGE?: string }) => env.VITE_ADMIN_PAGE === "1";
