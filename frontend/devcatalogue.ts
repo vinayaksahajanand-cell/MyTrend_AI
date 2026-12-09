@@ -10,7 +10,9 @@ import type { Plugin } from "vite";
 import { mediaIndex } from "./devmedia.ts";
 
 const root = path.resolve(import.meta.dirname);
-export const DEFAULT_CATALOGUE_FILE = path.resolve(root, "..", ".worktrees", "template-catalogue", "catalogue", "catalogue.json");
+// The catalogue plan is committed at catalogue/catalogue.json (a fresh clone has it); the old git-ignored worktree copy is only a fallback for the original developer's PC.
+const IN_REPO_CATALOGUE = path.resolve(root, "..", "catalogue", "catalogue.json");
+export const DEFAULT_CATALOGUE_FILE = existsSync(IN_REPO_CATALOGUE) ? IN_REPO_CATALOGUE : path.resolve(root, "..", ".worktrees", "template-catalogue", "catalogue", "catalogue.json");
 const PREVIEW_TYPES: Record<string, string> = { ".mp4": "video/mp4", ".webm": "video/webm", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp" };
 
 export interface CandidateView {

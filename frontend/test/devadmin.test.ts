@@ -217,8 +217,8 @@ describe("source guards", () => {
   it("writes only under the admin dir and touches no production area", () => {
     for (const bad of [/openapi/i, /worker/i, /(write|rename|rm|copy)\w*\([^)]*catalogue/i, /createReadStream/, /activate\w*\s*[:=(]/i]) assert.ok(!bad.test(src.replace(/^\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "")), String(bad));
     assert.ok(!existsSync(path.join(repoRoot, "out", "dev_admin", "uploads")) || true);
-    // the committed-seed mirror (owner request 2026-12-09) is the ONLY writer outside the admin dir: opt-in through `opts.mirror`, additive, and installed by the Vite plugin only
-    assert.equal((src.match(/copyFileSync\(/g) ?? []).length, 1);
+    // the committed-seed mirror (owner request 2026-12-09) is the ONLY writer outside the admin dir (the seed import writes only inside it): opt-in through `opts.mirror`, additive, and installed by the Vite plugin only
+    assert.equal((src.match(/copyFileSync\(/g) ?? []).length, 2);   // the seed mirror and the seed import: both opt-in, installed by the Vite plugin only
     assert.match(src, /if \(opts\.mirror\) mirrorToSeed/);
     assert.ok(!/mirror:\s*\{/.test(src.slice(0, src.indexOf("export function devAdmin"))));
   });
@@ -278,5 +278,28 @@ describe("add a new template from the admin (create + auto-update of the local A
       assert.ok(!reg2.find((t: any) => t.id === "seeded") && !cat2.seeded && reg2.find((t: any) => t.id === "old_one"));
       assert.ok(existsSync(path.join(filesDir, "uploads", "seeded", `${sha(videoA)}.mp4`)));
     } finally { s2.close(); }
+  });
+});
+
+describe("a fresh clone: the admin imports the committed seed", () => {
+  it("registers seed videos (matching SHA-256 only) as uploads, creates the missing template records, and skips a corrupt or already-present entry", async () => {
+    const seed = path.join(tmp, "seed3"), filesDir = path.join(tmp, "tpl3"); mkdirSync(seed, { recursive: true }); mkdirSync(path.join(filesDir, "uploads", "seed_one"), { recursive: true }); mkdirSync(path.join(filesDir, "source"), { recursive: true });
+    writeFileSync(path.join(filesDir, "uploads", "seed_one", `${sha(videoA)}.mp4`), videoA); writeFileSync(path.join(filesDir, "source", "bad.mp4"), videoB);
+    const ent = (id: string, file: string, hash: string, faces: number) => ({ id, file, sha256: hash, frames: 60, fps: 30, width: 1080, height: 1920, mask: "box", faces, active: true, note: "category=dance" });
+    writeFileSync(path.join(seed, "registry.json"), JSON.stringify({ templates: [ent("seed_one", `uploads/seed_one/${sha(videoA)}.mp4`, sha(videoA), 2), ent("bad_hash", "source/bad.mp4", "f".repeat(64), 1), ent("t_solo_a", "source/missing.mp4", sha(videoA), 1)] }));
+    writeFileSync(path.join(seed, "catalog.json"), JSON.stringify({ templates: { seed_one: { title: "Seed One", description: "From the seed (local demo)" } } }));
+    const o3: AdminOptions = { ...opts, dir: path.join(tmp, "dev_admin3"), importSeed: { seedDir: seed, filesDir } };
+    const h3 = createAdminHandler(o3); const s3 = http.createServer((q, s) => h3(q, s, () => { s.statusCode = 404; s.end("{}"); }));
+    await new Promise<void>((r) => s3.listen(0, "127.0.0.1", r)); const p3 = (s3.address() as AddressInfo).port;
+    const get3 = (url: string) => new Promise<any>((resolve, reject) => { http.get({ host: "127.0.0.1", port: p3, path: url }, (res) => { const c: Buffer[] = []; res.on("data", (d) => c.push(d)); res.on("end", () => resolve(JSON.parse(Buffer.concat(c).toString()))); }).on("error", reject); });
+    try {
+      await new Promise((r) => setTimeout(r, 1500));
+      const st3 = await get3("/__dev/admin/state"); const row = st3.candidates.find((c: any) => c.id === "seed_one");
+      assert.ok(row && row.faces === 2 && row.category === "dance" && row.title === "Seed One" && row.upload?.sha256 === sha(videoA));
+      assert.ok(!st3.candidates.find((c: any) => c.id === "bad_hash"));                                             // wrong hash: never imported
+      assert.equal(st3.candidates.find((c: any) => c.id === "t_solo_a").upload, null);                              // video missing: not imported
+      const reg = JSON.parse(readFileSync(path.join(o3.dir, "local_api", "registry.json"), "utf8")).templates;
+      assert.ok(reg.find((t: any) => t.id === "seed_one" && t.faces === 2));
+    } finally { s3.close(); }
   });
 });

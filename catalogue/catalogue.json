@@ -1,0 +1,1186 @@
+{
+  "schema_version": 1,
+  "_note": "24 production CANDIDATES, all needs_source, inactive. Placeholder sourcing briefs only: no source, licence, evidence or approval has been found or invented. Private-test and mock templates are NOT part of this file. Schema: catalogue.schema.json; gates: scripts/catalogue_lib.py.",
+  "templates": [
+    {
+      "id": "tr_mirror_glow_up",
+      "title": "Mirror glow-up",
+      "description": "A quick mirror reveal: casual look, beat drop, polished look.",
+      "category": "trending_reels",
+      "tags": [
+        "reel",
+        "transformation"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 100,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): One adult performer facing a mirror or camera, casual to styled reveal on a beat drop, face mostly frontal.",
+        "shot_notes": "Single take or one hidden cut at the beat; steady phone-style framing; face stays unobstructed.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "tr_outfit_swap_beat",
+      "title": "Outfit swap on the beat",
+      "description": "Three fast outfit changes on the beat, face to camera.",
+      "category": "trending_reels",
+      "tags": [
+        "reel",
+        "multi-cut",
+        "outfit"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 110,
+      "gpu_validation_set": true,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): One performer, 3-4 jump cuts on the beat with different outfits, same framing each cut.",
+        "shot_notes": "Hard cuts, punch-in zoom allowed; face height stable across cuts. Also serves as the multi-cut stress case.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "tr_cafe_vlog_walk",
+      "title": "Cafe vlog walk",
+      "description": "Walking into a cafe and turning to camera with a smile.",
+      "category": "trending_reels",
+      "tags": [
+        "vlog",
+        "lifestyle"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 120,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): Handheld walk-in to a cafe, performer turns to camera mid-shot, natural light.",
+        "shot_notes": "Slight handheld motion; no sunglasses or masks; avoid readable brand logos.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "tr_car_selfie_lipsync",
+      "title": "Car selfie lip-sync",
+      "description": "Selfie-angle lip-sync in a parked car.",
+      "category": "trending_reels",
+      "tags": [
+        "lipsync",
+        "selfie"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 130,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): Phone-mounted selfie angle, performer lip-syncs to a short licensed or original audio line.",
+        "shot_notes": "Face large in frame (close selfie); steady; daylight; no hand covering the face.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "tr_slowmo_hair_flip",
+      "title": "Slow-motion hair flip",
+      "description": "A slow-motion hair flip with a glossy cinematic look.",
+      "category": "trending_reels",
+      "tags": [
+        "slowmo",
+        "beauty"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 140,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): Slow-motion head turn with hair movement, soft backlight, plain background.",
+        "shot_notes": "High frame rate source conformed to 30 fps; hair must not cover the face at the key frames.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "bw_rain_romance_walk",
+      "title": "Rain romance walk",
+      "description": "A romantic walk in the rain, movie-style music-video mood.",
+      "category": "bollywood_movie_scene",
+      "tags": [
+        "romance",
+        "rain",
+        "movie-style"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 150,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): ORIGINAL or licensed movie-style scene: performer walks slowly toward camera in rain, dramatic lighting. No real film footage.",
+        "shot_notes": "Medium close-up, shallow depth of field; keep rain from hiding the face.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "bw_hero_slowmo_closeup",
+      "title": "Hero slow-motion close-up",
+      "description": "A slow-motion hero close-up with a dramatic turn to camera.",
+      "category": "bollywood_movie_scene",
+      "tags": [
+        "hero",
+        "slowmo",
+        "movie-style"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 160,
+      "gpu_validation_set": true,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): ORIGINAL or licensed movie-style close-up: performer turns to camera in slow motion, strong key light.",
+        "shot_notes": "Face 400+ px tall; single shot; no burned-in subtitles or logos.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "bw_wedding_sangeet_entry",
+      "title": "Sangeet grand entry",
+      "description": "A festive wedding-sangeet entrance with a confident walk.",
+      "category": "bollywood_movie_scene",
+      "tags": [
+        "wedding",
+        "festive",
+        "entry"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 170,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): ORIGINAL or licensed festive scene: performer walks in through decorated entrance, warm lighting, cheering extras.",
+        "shot_notes": "Extras must be behind and small; only one clear foreground face.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "bw_train_platform_goodbye",
+      "title": "Platform goodbye",
+      "description": "An emotional farewell on a railway platform, movie style.",
+      "category": "bollywood_movie_scene",
+      "tags": [
+        "emotional",
+        "movie-style"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 180,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): ORIGINAL or licensed scene: performer on a platform looks back with emotion as a train departs.",
+        "shot_notes": "Face visible in profile-to-frontal turn; avoid passing people crossing the face.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "bw_mass_dialogue_closeup",
+      "title": "Mass-style dialogue close-up",
+      "description": "A punchy mass-style dialogue delivered straight to camera.",
+      "category": "bollywood_movie_scene",
+      "tags": [
+        "dialogue",
+        "mass",
+        "movie-style"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 190,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): ORIGINAL or licensed scene: performer delivers a short dramatic line to camera with a dolly push-in.",
+        "shot_notes": "Frontal face; mouth visible; no subtitles burned in.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "dn_bhangra_solo",
+      "title": "Bhangra solo",
+      "description": "High-energy solo bhangra with big arm moves.",
+      "category": "dance",
+      "tags": [
+        "dance",
+        "bhangra",
+        "energetic"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 200,
+      "gpu_validation_set": true,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): One performer, full-body to waist-up bhangra, energetic, plain or festive background.",
+        "shot_notes": "Face stays visible through arm movement; camera steady; waist-up framing preferred.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "dn_garba_twirl",
+      "title": "Garba twirl",
+      "description": "A graceful garba twirl in festive clothes.",
+      "category": "dance",
+      "tags": [
+        "dance",
+        "garba",
+        "festive"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 210,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): One performer in traditional dress, circular garba steps with twirls.",
+        "shot_notes": "Avoid dupatta covering the face; keep face above 250 px.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "dn_hiphop_street_solo",
+      "title": "Street hip-hop solo",
+      "description": "Street-style hip-hop solo with a freeze at the end.",
+      "category": "dance",
+      "tags": [
+        "dance",
+        "hiphop",
+        "street"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 220,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): One performer, urban backdrop, groove then freeze pose facing camera.",
+        "shot_notes": "No cap brim shadowing the face; steady camera.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "dn_classical_mudra_closeup",
+      "title": "Classical mudra close-up",
+      "description": "A close-up classical dance with expressive hand mudras.",
+      "category": "dance",
+      "tags": [
+        "dance",
+        "classical",
+        "closeup"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 230,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): One performer, close-up with expressive eyes and hand mudras; traditional makeup allowed.",
+        "shot_notes": "Hands must not cover the face for long; frontal to three-quarter view.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "dn_duo_sync_steps",
+      "title": "Duo sync steps",
+      "description": "Two friends hit the same steps in sync, side by side.",
+      "category": "dance",
+      "tags": [
+        "dance",
+        "duo",
+        "sync"
+      ],
+      "tier": "production_candidate",
+      "faces": 2,
+      "slot_labels": [
+        "Person on the left",
+        "Person on the right"
+      ],
+      "sort": 240,
+      "gpu_validation_set": true,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 160
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): Two performers side by side, synchronised steps, both faces clear and about the same size.",
+        "shot_notes": "Stable left/right positions throughout; no crossing; both faces 160+ px.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "ah_slowmo_walk_explosion",
+      "title": "Slow-motion walk-away",
+      "description": "A hero strides toward camera in slow motion with a blast behind.",
+      "category": "action_hero_entry",
+      "tags": [
+        "action",
+        "hero",
+        "slowmo"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 250,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): ORIGINAL or licensed action shot: performer walks toward camera, practical or licensed VFX blast behind.",
+        "shot_notes": "Face unobstructed by smoke; no real film footage.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "ah_rooftop_leap",
+      "title": "Rooftop landing",
+      "description": "A hero lands on a rooftop and rises to face the camera.",
+      "category": "action_hero_entry",
+      "tags": [
+        "action",
+        "rooftop"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 260,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): ORIGINAL or licensed action shot: landing crouch, rise, look to camera.",
+        "shot_notes": "Face visible at the rise; avoid wide shots where the face is tiny.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "ah_car_door_hero_exit",
+      "title": "Car-door hero exit",
+      "description": "A cool step out of a car with sunglasses off.",
+      "category": "action_hero_entry",
+      "tags": [
+        "action",
+        "car",
+        "entry"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 270,
+      "gpu_validation_set": true,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): ORIGINAL or licensed shot: performer steps out of a car and removes sunglasses toward camera.",
+        "shot_notes": "Sunglasses off at the key frames; face 300+ px.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "ah_rain_standoff",
+      "title": "Rain standoff",
+      "description": "A tense standoff in heavy rain, eyes locked on camera.",
+      "category": "action_hero_entry",
+      "tags": [
+        "action",
+        "rain",
+        "tense"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 280,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): ORIGINAL or licensed moody shot: performer faces camera in rain, slow push-in.",
+        "shot_notes": "Keep rain from hiding the face; moderate contrast.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "ah_cape_wind_entry",
+      "title": "Wind-swept entry",
+      "description": "A dramatic wind-swept entrance with a flowing coat.",
+      "category": "action_hero_entry",
+      "tags": [
+        "action",
+        "entry",
+        "stylised"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 290,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): ORIGINAL or licensed shot: coat flowing in wind, performer walks into frame and stops.",
+        "shot_notes": "Hair and coat must not cover the face; frontal stop frame.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "dr_shocked_reaction",
+      "title": "Shocked reaction",
+      "description": "A priceless shocked reaction to something off-screen.",
+      "category": "dialogue_reaction",
+      "tags": [
+        "reaction",
+        "comedy"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 300,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): One performer reacts with shock to an off-screen event: eyes wide, jaw drop, then a double-take.",
+        "shot_notes": "Frontal close-up, 3-6 s; hands may rise but must not cover the face.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "dr_proud_nod",
+      "title": "Proud nod",
+      "description": "A slow approving nod with a satisfied smile.",
+      "category": "dialogue_reaction",
+      "tags": [
+        "reaction",
+        "approval"
+      ],
+      "tier": "production_candidate",
+      "faces": 1,
+      "sort": 310,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 250
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): One performer gives a slow nod and smile to camera, clean background.",
+        "shot_notes": "Steady close-up; face 400+ px.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "dr_duo_couch_banter",
+      "title": "Couch banter",
+      "description": "Two people trade a funny line on a couch.",
+      "category": "dialogue_reaction",
+      "tags": [
+        "dialogue",
+        "duo",
+        "comedy"
+      ],
+      "tier": "production_candidate",
+      "faces": 2,
+      "slot_labels": [
+        "Person on the left",
+        "Person on the right"
+      ],
+      "sort": 320,
+      "gpu_validation_set": true,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 160
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): Two performers seated side by side on a couch, trading short lines and reacting; both faces visible.",
+        "shot_notes": "Static camera, no cuts; stable left/right seating; both faces 160+ px.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    },
+    {
+      "id": "dr_duo_face_off",
+      "title": "Face-off",
+      "description": "A tense face-off between two people with a final smirk.",
+      "category": "dialogue_reaction",
+      "tags": [
+        "dialogue",
+        "duo",
+        "tense"
+      ],
+      "tier": "production_candidate",
+      "faces": 2,
+      "slot_labels": [
+        "Person on the left",
+        "Person on the right"
+      ],
+      "sort": 330,
+      "gpu_validation_set": false,
+      "target": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "max_duration_s": 8,
+        "min_face_px": 160
+      },
+      "sourcing_brief": {
+        "summary": "PLACEHOLDER BRIEF (no source searched yet): Two performers facing each other in profile-to-camera, tense exchange, one smirks at the end.",
+        "shot_notes": "Both faces visible to camera at the end; stable positions.",
+        "audio": "Licensed or original audio only (decided at sourcing); the AI output keeps the template's own track.",
+        "avoid": "Real film or TV footage, identifiable real actors, third-party logos, burned-in subtitles."
+      },
+      "rights": {
+        "status": "needs_source",
+        "source": null,
+        "licence": null,
+        "evidence": null,
+        "checked_on": null
+      },
+      "file": null,
+      "validation": {
+        "technical": "not_run",
+        "faces": "not_run",
+        "gpu": "not_planned",
+        "report": null,
+        "checked_on": null
+      },
+      "release": {
+        "status": "candidate",
+        "active": false,
+        "approved_by": null,
+        "approved_on": null
+      }
+    }
+  ]
+}

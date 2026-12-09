@@ -6,7 +6,7 @@
 // All candidates (solo and duo) have controls; duo candidates are validated for exactly 2 faces.
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { copyFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import type { Plugin } from "vite";
@@ -33,6 +33,9 @@ export interface AdminOptions {
   /** Optional: after every sync, ADD/UPDATE the committed seed pair (registry.json + catalog.json in `seedDir`) and copy new upload videos under `filesDir` (same relative paths), so a template created here
    *  is ready for API testing from a clone. Never removes anything and never runs when absent (the tests do not set it). */
   mirror?: { seedDir: string; filesDir: string } | null;
+  /** Optional: at start-up, import the committed seed into an EMPTY or partial admin (a fresh clone): for every seed template whose video exists under `filesDir` and matches its SHA-256, register it as an upload
+   *  (candidate or, when no candidate has that id, a created template) so the admin lists it and the local API pair serves it. Never overwrites an existing upload, never imports an id the admin deleted. */
+  importSeed?: { seedDir: string; filesDir: string } | null;
 }
 interface CustomRec { id: string; title: string; description: string; category: string; faces: 1 | 2; created_at: string }
 interface Facts { width: number; height: number; fps: number; frames: number; duration_s: number }
@@ -80,7 +83,7 @@ export function defaultOptions(): AdminOptions {
     candidates: () => loadCatalogueView().view.templates,
     probe: {
       python: process.env.MYTREND_PROBE_PYTHON || (existsSync(venvPy) ? venvPy : "python"),
-      script: process.env.MYTREND_PROBE_SCRIPT || path.join(mainRepo, ".worktrees", "template-catalogue", "scripts", "catalogue_probe.py"),
+      script: process.env.MYTREND_PROBE_SCRIPT || (existsSync(path.join(mainRepo, "scripts", "catalogue_probe.py")) ? path.join(mainRepo, "scripts", "catalogue_probe.py") : path.join(mainRepo, ".worktrees", "template-catalogue", "scripts", "catalogue_probe.py")),
       timeoutMs: 240_000,
     },
     media: { ffmpeg: process.env.MYTREND_FFMPEG || "ffmpeg", ffprobe: process.env.MYTREND_FFPROBE || "ffprobe" },
@@ -221,7 +224,29 @@ export function createAdminHandler(opts: AdminOptions) {
     atomicJson(path.join(m.seedDir, "catalog.json"), { _generated_by: "frontend/devadmin.ts", _note: note, templates: cat });
   }
   const sync = () => locked(doSync).catch(() => undefined);
-  void sync();                                                                              // the pair exists from the start, so the API can be pointed at it
+  /** See AdminOptions.importSeed. Runs once at start-up, before the first sync. */
+  async function importSeed(): Promise<void> {
+    const m = opts.importSeed; if (!m) return;
+    const sr = readJson(path.join(m.seedDir, "registry.json")), sc = readJson(path.join(m.seedDir, "catalog.json"));
+    for (const r of Array.isArray(sr?.templates) ? sr.templates : []) {
+      try {
+        const id = String(r?.id ?? ""); if (!ID_RE.test(id) || !/^[0-9a-f]{64}$/.test(String(r?.sha256 ?? "")) || typeof r?.file !== "string") continue;
+        const src = path.resolve(m.filesDir, r.file); if (!src.startsWith(path.resolve(m.filesDir) + path.sep) || !existsSync(src)) continue;
+        let st = readState(); if ((st.deleted ?? []).includes(id) || st.entries[id]?.upload) continue;
+        const hash = createHash("sha256").update(readFileSync(src)).digest("hex"); if (hash !== r.sha256) continue;      // a changed or corrupt file is never imported
+        if (!cands().some((c) => c.id === id)) {
+          const c = sc?.templates?.[id] ?? {}; const cat = /category=([a-z0-9_]{1,40})/.exec(String(r.note ?? ""))?.[1] ?? "custom";
+          st = readState(); (st.custom ??= []).push({ id, title: String(c.title ?? id).slice(0, 80), description: String(c.description ?? "").replace(/ \(local demo\)$/, "").slice(0, 300), category: cat, faces: r.faces === 2 ? 2 : 1, created_at: new Date().toISOString() }); writeState(st);
+        }
+        const dst = storedPath(id, hash); mkdirSync(path.dirname(dst), { recursive: true }); if (!existsSync(dst)) copyFileSync(src, dst);
+        const facts: Facts = { width: Number(r.width), height: Number(r.height), fps: Number(r.fps), frames: Number(r.frames), duration_s: Number(r.frames) / Number(r.fps) };
+        st = readState(); const e = entryOf(st, id);
+        e.upload = { original_name: `${id}.mp4`, size_bytes: statSync(dst).size, sha256: hash, uploaded_at: new Date().toISOString(), facts }; writeState(st);
+        void makePoster(id, hash, dst, facts.duration_s);
+      } catch { /* one bad seed entry never blocks the others */ }
+    }
+  }
+  void (opts.importSeed ? locked(importSeed).catch(() => undefined) : Promise.resolve()).then(() => sync());           // the pair exists from the start, so the API can be pointed at it
 
   const isGone = (id: string) => (readState().deleted ?? []).includes(id);
   /** Soft delete / restore: only the dev lists change (a list of hidden ids in state.json). catalogue.json, uploaded files and records are kept. */
@@ -413,7 +438,8 @@ export function devAdmin(): Plugin {
     apply: "serve",
     configureServer(server) {
       const mirror = process.env.MYTREND_SEED_MIRROR === "0" ? null : { seedDir: path.join(repo, "deploy", "templates_seed"), filesDir: path.join(repo, "templates") };
-      server.middlewares.use(createAdminHandler({ ...defaultOptions(), mirror }));
+      const importSeed = process.env.MYTREND_SEED_IMPORT === "0" ? null : { seedDir: path.join(repo, "deploy", "templates_seed"), filesDir: path.join(repo, "templates") };
+      server.middlewares.use(createAdminHandler({ ...defaultOptions(), mirror, importSeed }));
     },
   };
 }

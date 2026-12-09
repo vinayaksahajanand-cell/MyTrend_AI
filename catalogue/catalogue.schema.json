@@ -1,0 +1,350 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mytrend-catalogue/1",
+  "title": "Mytrend_AI template catalogue (source of truth for candidates)",
+  "description": "Human-edited planning file. scripts/catalogue_build.py projects it into the existing worker registry + API catalog pair (web/lib/catalog.ts). The API contract (PublicTemplate) is NOT changed by this file; fields such as category, rights and validation never reach the API. scripts/catalogue_lib.py is the authoritative validator (it also enforces the release gates, which JSON Schema cannot express).",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "templates"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "_note": {
+      "type": "string"
+    },
+    "templates": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entry"
+      }
+    }
+  },
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "description",
+        "category",
+        "tier",
+        "faces",
+        "target",
+        "sourcing_brief",
+        "file",
+        "validation",
+        "release"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,40}$",
+          "description": "Same rule as worker/templates.py ID_RE. Stable: the app sends it as template_id."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "category": {
+          "enum": [
+            "trending_reels",
+            "bollywood_movie_scene",
+            "dance",
+            "action_hero_entry",
+            "dialogue_reaction"
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tier": {
+          "enum": [
+            "production_candidate",
+            "private_test"
+          ],
+          "description": "Informational label only. No guard exists on tier, id or footage folder (owner decision 2026-12-04)."
+        },
+        "faces": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "slot_labels": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "description": "Two-person only: who is person 1 (photo) and person 2 (photo_2)."
+        },
+        "sort": {
+          "type": "integer"
+        },
+        "gpu_validation_set": {
+          "type": "boolean",
+          "description": "Member of the small representative set planned for a later real GPU validation (planning flag only)."
+        },
+        "target": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "width",
+            "height",
+            "fps",
+            "max_duration_s"
+          ],
+          "properties": {
+            "width": {
+              "enum": [
+                720,
+                1080
+              ]
+            },
+            "height": {
+              "enum": [
+                1280,
+                1920
+              ]
+            },
+            "fps": {
+              "const": 30
+            },
+            "max_duration_s": {
+              "type": "number",
+              "maximum": 10
+            },
+            "min_face_px": {
+              "type": "integer",
+              "description": "Planning guide: minimum face height in pixels in the finished template."
+            }
+          }
+        },
+        "sourcing_brief": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "summary"
+          ],
+          "properties": {
+            "summary": {
+              "type": "string",
+              "description": "What the footage must show (a PLACEHOLDER brief until a real source is found)."
+            },
+            "shot_notes": {
+              "type": "string"
+            },
+            "audio": {
+              "type": "string"
+            },
+            "avoid": {
+              "type": "string"
+            }
+          }
+        },
+        "rights": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "type": "string",
+              "description": "Free-form note, for example needs_source, source_found_unverified, rights_cleared. Informational only."
+            },
+            "source": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Where the footage comes from (URL or contract reference). Never invented."
+            },
+            "licence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "evidence": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Path or reference of the licence/release document held by the owner."
+            },
+            "checked_on": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "note": {
+              "type": "string"
+            }
+          },
+          "description": "OPTIONAL informational note. No licence, rights or consent gate exists (owner decision 2026-12-04); nothing here can block a release."
+        },
+        "file": {
+          "description": "null until a real source file exists. path is relative to the templates files root.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path",
+                "sha256",
+                "frames",
+                "fps",
+                "width",
+                "height",
+                "mask"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "frames": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "fps": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "width": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "mask": {
+                  "enum": [
+                    "box",
+                    "occlusion"
+                  ]
+                },
+                "label_region": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  },
+                  "minItems": 4,
+                  "maxItems": 4
+                },
+                "preview_file": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Local preview made from a held file (never uploaded)."
+                }
+              }
+            }
+          ]
+        },
+        "validation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "technical",
+            "faces",
+            "gpu"
+          ],
+          "properties": {
+            "technical": {
+              "enum": [
+                "not_run",
+                "pass",
+                "fail"
+              ]
+            },
+            "faces": {
+              "enum": [
+                "not_run",
+                "pass",
+                "fail"
+              ],
+              "description": "Face count/visibility check against `faces`."
+            },
+            "gpu": {
+              "enum": [
+                "not_planned",
+                "planned",
+                "passed",
+                "failed"
+              ]
+            },
+            "report": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "checked_on": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          }
+        },
+        "release": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "active"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "candidate",
+                "approved_for_production",
+                "rejected"
+              ]
+            },
+            "active": {
+              "type": "boolean",
+              "description": "The owner's switch. true makes the build emit an ACTIVE + LISTED template, and only if every release gate passes (otherwise the build fails)."
+            },
+            "approved_by": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "approved_on": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          }
+        }
+      }
+    }
+  }
+}
