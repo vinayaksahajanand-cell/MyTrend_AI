@@ -29,6 +29,24 @@ export function AdminTemplates() {
     catch (e: any) { setMsg(`${label} failed (${id}): ${String(e?.message || e)}`); }
     setBusy(null); await load();
   }
+  const [nt, setNt] = useState({ title: "", description: "", faces: "1", category: "custom" });
+  const [ntFile, setNtFile] = useState<File | null>(null);
+  /** Add a NEW template: create the record, upload its MP4 and run the validation in one step; the local API pair and the committed seed update themselves. */
+  async function createTemplate(e: React.FormEvent) {
+    e.preventDefault(); setBusy("new"); setMsg(null);
+    try {
+      const r = await fetch("/__dev/admin/create", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: nt.title, description: nt.description, faces: Number(nt.faces), category: nt.category }) });
+      const b = await r.json().catch(() => ({})); if (!r.ok) throw new Error(b?.error || `HTTP ${r.status}`);
+      if (ntFile) {
+        const u = await fetch(`/__dev/admin/upload/${encodeURIComponent(b.id)}?filename=${encodeURIComponent(ntFile.name)}`, { method: "PUT", body: ntFile }); const ub = await u.json().catch(() => ({}));
+        if (!u.ok) throw new Error(`created ${b.id}, but the upload failed: ${ub?.error || u.status}`);
+        const v = await fetch(`/__dev/admin/validate/${encodeURIComponent(b.id)}`, { method: "POST" }); const vb = await v.json().catch(() => ({}));
+        setMsg(`Created ${b.id}: uploaded, validation ${vb?.validation?.status ?? (v.ok ? "done" : "failed")}. It is now in the local API registry/catalog and the committed seed (deploy/templates_seed).`);
+      } else setMsg(`Created ${b.id}. Upload its MP4 below: nothing is listed in the API until a video exists.`);
+      setNt({ title: "", description: "", faces: "1", category: "custom" }); setNtFile(null);
+    } catch (er: any) { setMsg(`Create failed: ${String(er?.message || er)}`); }
+    setBusy(null); await load();
+  }
   const upload = (id: string, f: File) => call(id, "Upload", () => fetch(`/__dev/admin/upload/${encodeURIComponent(id)}?filename=${encodeURIComponent(f.name)}`, { method: "PUT", body: f }));
   const validate = (id: string) => call(id, "Validation", () => fetch(`/__dev/admin/validate/${encodeURIComponent(id)}`, { method: "POST" }));
   const remove = (id: string, title: string) => { if (window.confirm(`Delete "${title}" from the dev lists?\n\nThis only hides it here and in the gallery's candidate list (it can be restored below). catalogue.json and any uploaded file are not touched.`)) void call(id, "Delete", () => fetch(`/__dev/admin/delete/${encodeURIComponent(id)}`, { method: "POST" })); };
@@ -41,6 +59,16 @@ export function AdminTemplates() {
     <section className="adm" data-testid="admin">
       <h1>Template admin <span className="pill dev">development only</span></h1>
       <p className="muted small">Upload an <strong>MP4</strong> (9:16, up to {Math.round(st.max_upload_bytes / 1048576)} MB) against a candidate: a poster image is made and the template then shows up in your <strong>localhost gallery</strong> with a play button (start the local API on <code>out/dev_admin/local_api/</code>, see docs). Jobs on it are simulated. Delete only hides a candidate from the dev lists (restore below); <code>catalogue.json</code> is never changed and nothing reaches production. Rights review is switched off for now.</p>
+      <form onSubmit={createTemplate} data-testid="admin-create" className="admcreate">
+        <h2>Add a template</h2>
+        <label>Title <input required maxLength={80} value={nt.title} onChange={(e) => setNt({ ...nt, title: e.target.value })} data-create="title" /></label>{" "}
+        <label>People <select value={nt.faces} onChange={(e) => setNt({ ...nt, faces: e.target.value })} data-create="faces"><option value="1">1 (solo)</option><option value="2">2 (duo)</option></select></label>{" "}
+        <label>Category <select value={nt.category} onChange={(e) => setNt({ ...nt, category: e.target.value })} data-create="category">{["custom", ...Array.from(new Set(st.candidates.map((c) => c.category)))].filter((v, i, a) => a.indexOf(v) === i).map((c) => <option key={c} value={c}>{c}</option>)}</select></label>{" "}
+        <label>Description <input maxLength={300} value={nt.description} onChange={(e) => setNt({ ...nt, description: e.target.value })} data-create="description" /></label>{" "}
+        <label>MP4 (optional now) <input type="file" accept=".mp4,video/mp4" onChange={(e) => setNtFile(e.target.files?.[0] ?? null)} data-create="file" /></label>{" "}
+        <button type="submit" disabled={busy === "new" || !nt.title.trim()} data-create="submit">{busy === "new" ? "Creating..." : "Create template"}</button>
+        <p className="muted small">The id is made from the title. After the video is uploaded the template is written automatically to the local API registry and catalogue and to the committed seed, so it is ready for API testing.</p>
+      </form>
       {msg && <p role="status" data-testid="admin-msg"><strong>{msg}</strong></p>}
       <p className="muted small">{st.candidates.length} candidates: {st.solo_enabled} solo and {st.duo_enabled} duo, all with controls (duo files are checked for exactly 2 faces).</p>
       <table>

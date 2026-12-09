@@ -7,7 +7,7 @@ interface Candidate {
   id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: string[] | null;
   rights_status: string; validation: { technical: string; faces: string }; release: { active: boolean };
   preview_url: string | null; preview_kind: "video" | "image" | null; target: { width: number; height: number; max_duration_s: number } | null;
-  origin: "catalogue" | "proposed";
+  origin: "catalogue" | "proposed" | "custom";
 }
 interface View { source: string; count: number; invalid: number; proposed: number; skipped: number; templates: Candidate[] }
 

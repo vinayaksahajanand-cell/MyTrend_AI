@@ -18,7 +18,7 @@ export interface CandidateView {
   rights_status: string; validation: { technical: string; faces: string; gpu: string }; release: { status: string; active: boolean };
   preview_url: string | null; preview_kind: "video" | "image" | null; target: { width: number; height: number; fps: number; max_duration_s: number } | null;
   /** "catalogue" = Session 3's catalogue.json; "proposed" = an extra candidate file in frontend/dev_catalogue/ that Session 3 has not merged yet. */
-  origin: "catalogue" | "proposed";
+  origin: "catalogue" | "proposed" | "custom";
 }
 /** `proposed` = how many entries came from the extra files, `skipped` = malformed or duplicate-id entries and unreadable extra files (never silently dropped from the count shown to the owner). */
 export interface CatalogueView { source: string; count: number; invalid: number; proposed: number; skipped: number; templates: CandidateView[] }

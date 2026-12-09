@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
@@ -215,8 +215,58 @@ describe("soft delete and restore (dev lists only)", () => {
 describe("source guards", () => {
   const src = readFileSync(path.join(import.meta.dirname, "..", "devadmin.ts"), "utf8");
   it("writes only under the admin dir and touches no production area", () => {
-    for (const bad of [/templates["'/\\]/, /openapi/i, /worker/i, /(write|rename|rm|copy)\w*\([^)]*catalogue/i, /createReadStream/, /activate\w*\s*[:=(]/i]) assert.ok(!bad.test(src.replace(/^\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "")), String(bad));
+    for (const bad of [/openapi/i, /worker/i, /(write|rename|rm|copy)\w*\([^)]*catalogue/i, /createReadStream/, /activate\w*\s*[:=(]/i]) assert.ok(!bad.test(src.replace(/^\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "")), String(bad));
     assert.ok(!existsSync(path.join(repoRoot, "out", "dev_admin", "uploads")) || true);
+    // the committed-seed mirror (owner request 2026-12-09) is the ONLY writer outside the admin dir: opt-in through `opts.mirror`, additive, and installed by the Vite plugin only
+    assert.equal((src.match(/copyFileSync\(/g) ?? []).length, 1);
+    assert.match(src, /if \(opts\.mirror\) mirrorToSeed/);
+    assert.ok(!/mirror:\s*\{/.test(src.slice(0, src.indexOf("export function devAdmin"))));
   });
   it("is dev-server only", () => { assert.match(src, /apply: "serve"/); assert.match(readFileSync(path.join(import.meta.dirname, "..", "vite.config.ts"), "utf8"), /devAdmin\(\)/); assert.match(readFileSync(path.join(import.meta.dirname, "..", "src", "App.tsx"), "utf8"), /import\.meta\.env\.DEV && page === "admin"/); });
+});
+
+describe("add a new template from the admin (create + auto-update of the local API pair and the committed seed)", () => {
+  const post = (url: string, o: unknown) => req("POST", url, typeof o === "string" ? o : JSON.stringify(o), { "Content-Type": "application/json" });
+  it("creates a record, validates the input and refuses duplicates", async () => {
+    let r = await post("/__dev/admin/create", { title: "My New Reel", faces: 1, description: "d" });
+    assert.equal(r.status, 201); assert.equal(r.json.id, "my_new_reel"); assert.equal(r.json.faces, 1);
+    const row = (await state()).candidates.find((c: any) => c.id === "my_new_reel");
+    assert.ok(row && row.faces === 1 && row.origin === "custom" && row.upload === null);
+    assert.equal((await post("/__dev/admin/create", { title: "My New Reel", faces: 1 })).status, 409);
+    assert.equal((await post("/__dev/admin/create", { title: "x", faces: 3 })).status, 400);
+    assert.equal((await post("/__dev/admin/create", { faces: 1 })).status, 400);
+    assert.equal((await post("/__dev/admin/create", { title: "ok", faces: 1, id: "Bad Id!" })).status, 400);
+    assert.equal((await post("/__dev/admin/create", "{ nope")).status, 400);
+    assert.equal((await req("GET", "/__dev/admin/create")).status, 405);
+    r = await post("/__dev/admin/create", { title: "Two Friends", faces: 2, id: "two_friends", category: "dance" });
+    assert.equal(r.status, 201); assert.deepEqual((await state()).candidates.find((c: any) => c.id === "two_friends").faces, 2);
+  });
+  it("after the MP4 upload the template is in the local registry and catalog (duo gets slot labels)", async () => {
+    assert.equal((await put("my_new_reel", "a.mp4", videoA)).status, 200);
+    assert.equal((await put("two_friends", "b.mp4", videoB)).status, 200);
+    await new Promise((r) => setTimeout(r, 800));
+    const reg = JSON.parse(readFileSync(path.join(opts.dir, "local_api", "registry.json"), "utf8")).templates; const cat = JSON.parse(readFileSync(path.join(opts.dir, "local_api", "catalog.json"), "utf8")).templates;
+    const a = reg.find((t: any) => t.id === "my_new_reel"), b = reg.find((t: any) => t.id === "two_friends");
+    assert.ok(a && a.faces === 1 && a.sha256 === sha(videoA) && cat.my_new_reel.title === "My New Reel");
+    assert.ok(b && b.faces === 2 && cat.two_friends.slot_labels.length === 2);
+  });
+  it("with the mirror on, the committed seed is updated additively and the video is copied; an empty admin never wipes the seed", async () => {
+    const seed = path.join(tmp, "seed"), filesDir = path.join(tmp, "tpl"); mkdirSync(seed, { recursive: true });
+    const old = { id: "old_one", file: "source/old.mp4", sha256: "a".repeat(64), frames: 30, fps: 30, width: 720, height: 1280, mask: "box", faces: 1, active: true };
+    writeFileSync(path.join(seed, "registry.json"), JSON.stringify({ templates: [old] })); writeFileSync(path.join(seed, "catalog.json"), JSON.stringify({ templates: { old_one: { title: "Old" } } }));
+    const o2: AdminOptions = { ...opts, dir: path.join(tmp, "dev_admin2"), mirror: { seedDir: seed, filesDir } };
+    const h2 = createAdminHandler(o2); const s2 = http.createServer((q, s) => h2(q, s, () => { s.statusCode = 404; s.end("{}"); }));
+    await new Promise<void>((r) => s2.listen(0, "127.0.0.1", r)); const p2 = (s2.address() as AddressInfo).port;
+    const call2 = (method: string, url: string, body?: Buffer | string, headers: Record<string, string> = {}) => new Promise<{ status: number }>((resolve, reject) => { const rq = http.request({ host: "127.0.0.1", port: p2, method, path: url, headers }, (res) => { res.resume(); res.on("end", () => resolve({ status: res.statusCode! })); }); rq.on("error", reject); if (body !== undefined) rq.write(body); rq.end(); });
+    try {
+      await new Promise((r) => setTimeout(r, 500));                                                       // the initial sync of an EMPTY admin ran: the seed must be intact
+      assert.deepEqual(JSON.parse(readFileSync(path.join(seed, "registry.json"), "utf8")).templates, [old]);
+      assert.equal((await call2("POST", "/__dev/admin/create", JSON.stringify({ title: "Seeded", faces: 1 }), { "Content-Type": "application/json" })).status, 201);
+      assert.equal((await call2("PUT", "/__dev/admin/upload/seeded?filename=s.mp4", videoA)).status, 200);
+      await new Promise((r) => setTimeout(r, 800));
+      const reg = JSON.parse(readFileSync(path.join(seed, "registry.json"), "utf8")).templates, cat = JSON.parse(readFileSync(path.join(seed, "catalog.json"), "utf8")).templates;
+      assert.ok(reg.find((t: any) => t.id === "old_one") && reg.find((t: any) => t.id === "seeded") && cat.old_one && cat.seeded.title === "Seeded");
+      assert.equal(sha(readFileSync(path.join(filesDir, "uploads", "seeded", `${sha(videoA)}.mp4`))), sha(videoA));
+    } finally { s2.close(); }
+  });
 });
