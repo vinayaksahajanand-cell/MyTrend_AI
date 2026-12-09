@@ -267,6 +267,11 @@ describe("add a new template from the admin (create + auto-update of the local A
       const reg = JSON.parse(readFileSync(path.join(seed, "registry.json"), "utf8")).templates, cat = JSON.parse(readFileSync(path.join(seed, "catalog.json"), "utf8")).templates;
       assert.ok(reg.find((t: any) => t.id === "old_one") && reg.find((t: any) => t.id === "seeded") && cat.old_one && cat.seeded.title === "Seeded");
       assert.equal(sha(readFileSync(path.join(filesDir, "uploads", "seeded", `${sha(videoA)}.mp4`))), sha(videoA));
+      assert.equal((await call2("POST", "/__dev/admin/delete/seeded")).status, 200);                      // an explicit Delete removes it from the seed too; the video file stays
+      await new Promise((r) => setTimeout(r, 600));
+      const reg2 = JSON.parse(readFileSync(path.join(seed, "registry.json"), "utf8")).templates, cat2 = JSON.parse(readFileSync(path.join(seed, "catalog.json"), "utf8")).templates;
+      assert.ok(!reg2.find((t: any) => t.id === "seeded") && !cat2.seeded && reg2.find((t: any) => t.id === "old_one"));
+      assert.ok(existsSync(path.join(filesDir, "uploads", "seeded", `${sha(videoA)}.mp4`)));
     } finally { s2.close(); }
   });
 });

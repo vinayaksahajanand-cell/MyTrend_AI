@@ -42,32 +42,6 @@
       "note": "local dev upload (owner), not a production template"
     },
     {
-      "id": "dn_bhangra_solo",
-      "file": "uploads/dn_bhangra_solo/8f75e865e26275379aaad2c3c60f40acfdf598cffa026f40ed55a50b038499df.mp4",
-      "sha256": "8f75e865e26275379aaad2c3c60f40acfdf598cffa026f40ed55a50b038499df",
-      "frames": 300,
-      "fps": 30,
-      "width": 1080,
-      "height": 1920,
-      "mask": "box",
-      "faces": 1,
-      "active": true,
-      "note": "local dev upload (owner), not a production template"
-    },
-    {
-      "id": "dn_garba_twirl",
-      "file": "uploads/dn_garba_twirl/19410d6b0ef3ddab9991ca32fb2a680d0a8c1e115cf6f46acf27f35bc9b700de.mp4",
-      "sha256": "19410d6b0ef3ddab9991ca32fb2a680d0a8c1e115cf6f46acf27f35bc9b700de",
-      "frames": 300,
-      "fps": 30,
-      "width": 1080,
-      "height": 1920,
-      "mask": "box",
-      "faces": 1,
-      "active": true,
-      "note": "local dev upload (owner), not a production template"
-    },
-    {
       "id": "dn_classical_mudra_closeup",
       "file": "uploads/dn_classical_mudra_closeup/f7246d9a28f3595bbea3f32b6a7978499a65830ad0eeecf26e538324ad11366f.mp4",
       "sha256": "f7246d9a28f3595bbea3f32b6a7978499a65830ad0eeecf26e538324ad11366f",

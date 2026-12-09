@@ -21,16 +21,6 @@
       "description": "A festive wedding-sangeet entrance with a confident walk. (local demo)",
       "sort": 170
     },
-    "dn_bhangra_solo": {
-      "title": "Bhangra solo",
-      "description": "High-energy solo bhangra with big arm moves. (local demo)",
-      "sort": 200
-    },
-    "dn_garba_twirl": {
-      "title": "Garba twirl",
-      "description": "A graceful garba twirl in festive clothes. (local demo)",
-      "sort": 210
-    },
     "dn_classical_mudra_closeup": {
       "title": "Classical mudra close-up",
       "description": "A close-up classical dance with expressive hand mudras. (local demo)",
