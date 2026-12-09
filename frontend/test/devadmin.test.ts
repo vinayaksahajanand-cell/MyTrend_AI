@@ -237,6 +237,9 @@ describe("add a new template from the admin (create + auto-update of the local A
     assert.equal((await post("/__dev/admin/create", { faces: 1 })).status, 400);
     assert.equal((await post("/__dev/admin/create", { title: "ok", faces: 1, id: "Bad Id!" })).status, 400);
     assert.equal((await post("/__dev/admin/create", "{ nope")).status, 400);
+    assert.equal((await post("/__dev/admin/create", { title: "bad cat", faces: 1, category: "Not A Slug!" })).status, 400);
+    assert.equal((await post("/__dev/admin/create", { title: "Festival Wish", faces: 1, id: "festival_wish", category: "festival_wishes" })).status, 201);     // a brand-new category is accepted as-is
+    assert.equal((await state()).candidates.find((c: any) => c.id === "festival_wish").category, "festival_wishes");
     assert.equal((await req("GET", "/__dev/admin/create")).status, 405);
     r = await post("/__dev/admin/create", { title: "Two Friends", faces: 2, id: "two_friends", category: "dance" });
     assert.equal(r.status, 201); assert.deepEqual((await state()).candidates.find((c: any) => c.id === "two_friends").faces, 2);

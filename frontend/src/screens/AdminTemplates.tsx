@@ -29,13 +29,16 @@ export function AdminTemplates() {
     catch (e: any) { setMsg(`${label} failed (${id}): ${String(e?.message || e)}`); }
     setBusy(null); await load();
   }
+  const NEW = "__new__";
+  const slug = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
   const [nt, setNt] = useState({ title: "", description: "", faces: "1", category: "custom" });
+  const [newCat, setNewCat] = useState("");
   const [ntFile, setNtFile] = useState<File | null>(null);
   /** Add a NEW template: create the record, upload its MP4 and run the validation in one step; the local API pair and the committed seed update themselves. */
   async function createTemplate(e: React.FormEvent) {
     e.preventDefault(); setBusy("new"); setMsg(null);
     try {
-      const r = await fetch("/__dev/admin/create", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: nt.title, description: nt.description, faces: Number(nt.faces), category: nt.category }) });
+      const r = await fetch("/__dev/admin/create", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: nt.title, description: nt.description, faces: Number(nt.faces), category: nt.category === NEW ? slug(newCat) : nt.category }) });
       const b = await r.json().catch(() => ({})); if (!r.ok) throw new Error(b?.error || `HTTP ${r.status}`);
       if (ntFile) {
         const u = await fetch(`/__dev/admin/upload/${encodeURIComponent(b.id)}?filename=${encodeURIComponent(ntFile.name)}`, { method: "PUT", body: ntFile }); const ub = await u.json().catch(() => ({}));
@@ -43,7 +46,7 @@ export function AdminTemplates() {
         const v = await fetch(`/__dev/admin/validate/${encodeURIComponent(b.id)}`, { method: "POST" }); const vb = await v.json().catch(() => ({}));
         setMsg(`Created ${b.id}: uploaded, validation ${vb?.validation?.status ?? (v.ok ? "done" : "failed")}. It is now in the local API registry/catalog and the committed seed (deploy/templates_seed).`);
       } else setMsg(`Created ${b.id}. Upload its MP4 below: nothing is listed in the API until a video exists.`);
-      setNt({ title: "", description: "", faces: "1", category: "custom" }); setNtFile(null);
+      setNt({ title: "", description: "", faces: "1", category: "custom" }); setNewCat(""); setNtFile(null);
     } catch (er: any) { setMsg(`Create failed: ${String(er?.message || er)}`); }
     setBusy(null); await load();
   }
@@ -63,10 +66,11 @@ export function AdminTemplates() {
         <h2>Add a template</h2>
         <label>Title <input required maxLength={80} value={nt.title} onChange={(e) => setNt({ ...nt, title: e.target.value })} data-create="title" /></label>{" "}
         <label>People <select value={nt.faces} onChange={(e) => setNt({ ...nt, faces: e.target.value })} data-create="faces"><option value="1">1 (solo)</option><option value="2">2 (duo)</option></select></label>{" "}
-        <label>Category <select value={nt.category} onChange={(e) => setNt({ ...nt, category: e.target.value })} data-create="category">{["custom", ...Array.from(new Set(st.candidates.map((c) => c.category)))].filter((v, i, a) => a.indexOf(v) === i).map((c) => <option key={c} value={c}>{c}</option>)}</select></label>{" "}
+        <label>Category <select value={nt.category} onChange={(e) => setNt({ ...nt, category: e.target.value })} data-create="category">{["custom", ...Array.from(new Set(st.candidates.map((c) => c.category)))].filter((v, i, a) => a.indexOf(v) === i).map((c) => <option key={c} value={c}>{c}</option>)}<option value={NEW}>+ New category...</option></select></label>{" "}
+        {nt.category === NEW && <><label>New category name <input required maxLength={40} value={newCat} onChange={(e) => setNewCat(e.target.value)} data-create="new-category" placeholder="e.g. festival wishes" /></label> <span className="muted small">id: <code>{slug(newCat) || "..."}</code></span>{" "}</>}
         <label>Description <input maxLength={300} value={nt.description} onChange={(e) => setNt({ ...nt, description: e.target.value })} data-create="description" /></label>{" "}
         <label>MP4 (optional now) <input type="file" accept=".mp4,video/mp4" onChange={(e) => setNtFile(e.target.files?.[0] ?? null)} data-create="file" /></label>{" "}
-        <button type="submit" disabled={busy === "new" || !nt.title.trim()} data-create="submit">{busy === "new" ? "Creating..." : "Create template"}</button>
+        <button type="submit" disabled={busy === "new" || !nt.title.trim() || (nt.category === NEW && !slug(newCat))} data-create="submit">{busy === "new" ? "Creating..." : "Create template"}</button>
         <p className="muted small">The id is made from the title. After the video is uploaded the template is written automatically to the local API registry and catalogue and to the committed seed, so it is ready for API testing.</p>
       </form>
       {msg && <p role="status" data-testid="admin-msg"><strong>{msg}</strong></p>}

@@ -13,7 +13,7 @@ interface View { source: string; count: number; invalid: number; proposed: numbe
 
 const CATEGORIES: [string, string][] = [["all", "All"], ["trending_reels", "Trending"], ["bollywood_movie_scene", "Bollywood"], ["dance", "Dance"], ["action_hero_entry", "Action"], ["dialogue_reaction", "Dialogue"], ["romance_kissing", "Romance"]];
 const RIGHTS: Record<string, string> = { needs_source: "Needs source", source_found_unverified: "Source unverified", rights_cleared: "Rights cleared", restricted_private: "Restricted" };
-export const categoryLabel = (c: string) => CATEGORIES.find(([v]) => v === c)?.[1] ?? c;
+export const categoryLabel = (c: string) => CATEGORIES.find(([v]) => v === c)?.[1] ?? (c.replace(/_/g, " ").replace(/^./, (m) => m.toUpperCase()) || c);
 export const rightsLabel = (r: string) => RIGHTS[r] ?? r;
 export const isValidated = (c: Candidate) => c.validation.technical === "pass" && c.validation.faces === "pass";
 
@@ -39,7 +39,7 @@ export function CandidateCatalogue() {
       <h2>Catalogue candidates ({view.count}) <span className="pill dev">development only</span></h2>
       <p className="muted small">Planning entries from <code>{view.source}</code>{view.proposed > 0 && <> plus {view.proposed} <span className="pill">Proposed</span> entries that are not in that catalogue yet</>}. They are <strong>not templates yet</strong>: no footage, rights or validation exist, none is active, and none can be used to create a video.{view.invalid + view.skipped > 0 && ` ${view.invalid + view.skipped} malformed, duplicate or unreadable entr${view.invalid + view.skipped === 1 ? "y was" : "ies were"} skipped.`}</p>
       <div className="chips" role="tablist" aria-label="Candidate categories">
-        {CATEGORIES.map(([v, label]) => (
+        {[...CATEGORIES, ...Array.from(new Set(view.templates.map((x) => x.category))).filter((v) => !CATEGORIES.some(([k]) => k === v)).map((v): [string, string] => [v, categoryLabel(v)])].map(([v, label]) => (
           <button key={v} role="tab" aria-selected={cat === v} data-cat={v} onClick={() => setCat(v)}>{label} <span className="muted">{count(v)}</span></button>
         ))}
       </div>
