@@ -1,0 +1,212 @@
+// OWNER-ONLY template admin for the production API: upload a SOURCE template video, check it, list it, delete it. It STAGES templates; it does not publish them.
+// Publishing (bake the AI label, build registry.json, compute the TEMPLATES_REGISTRY_SHA256 pin, upload to the bucket) stays with scripts/publish_template.py, which needs Python and ffmpeg
+// and an owner decision. This module writes the SAME on-disk layout as the dev admin (frontend/devadmin.ts) under ADMIN_TEMPLATES_DIR, so that script reads it with --admin-dir unchanged:
+//   state.json                      entries[id].upload {original_name,size_bytes,sha256,uploaded_at,facts}, custom[id], deleted[]
+//   uploads/<id>/<sha256>.mp4       the source video
+//   local_api/registry.json, catalog.json   the staged pair (never read by the API's own catalog unless the operator points TEMPLATE_REGISTRY_PATH/CATALOG_PATH at it)
+// FAILS CLOSED and stays invisible: with ADMIN_TOKEN_SHA256 or ADMIN_TEMPLATES_DIR unset every admin route answers the same 404 as an unknown path.
+// The owner token is NOT a user JWT and NOT a partner key (mtk_): it is a separate random secret; only its SHA-256 is configured on the server. Comparison is constant-time.
+import { createHash, timingSafeEqual } from "node:crypto";
+import { spawn } from "node:child_process";
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import { ApiError } from "./errors";
+import { bearerToken } from "./auth";
+
+export const ADMIN_MAX_BYTES = 200 * 1024 * 1024;
+export const ADMIN_MAX_SECONDS = 10;                       // same rule as the worker (Limits.max_template_seconds) and the strict catalog review
+export const ADMIN_ID_RE = /^[a-z0-9_]{1,40}$/;
+const SHA_RE = /^[0-9a-f]{64}$/;
+const TOKEN_HASH_RE = /^[0-9a-f]{64}$/;
+
+type Env = Record<string, string | undefined>;
+export interface Facts { width: number; height: number; fps: number; frames: number; duration_s: number }
+export type Probe = (file: string) => Promise<Facts>;
+
+export interface AdminConfig { tokenSha256: string; dir: string; ffprobe: string }
+/** null = admin is not enabled (the routes then behave like unknown paths). */
+export function adminConfigFromEnv(env: Env = process.env): AdminConfig | null {
+  const tokenSha256 = (env.ADMIN_TOKEN_SHA256 ?? "").trim().toLowerCase();
+  const dir = (env.ADMIN_TEMPLATES_DIR ?? "").trim();
+  if (!tokenSha256 || !dir) return null;
+  if (!TOKEN_HASH_RE.test(tokenSha256)) return null;       // a malformed setting must not enable anything
+  return { tokenSha256, dir: path.resolve(dir), ffprobe: (env.ADMIN_FFPROBE ?? "ffprobe").trim() || "ffprobe" };
+}
+
+const NOT_FOUND = () => new ApiError("NOT_FOUND", "no such route", 404, "No such route.");
+
+/** Throws the generic 404 when admin is off, 401 for a missing/wrong owner token. Returns the config. */
+export function requireAdmin(req: Request, cfg: AdminConfig | null): AdminConfig {
+  if (!cfg) throw NOT_FOUND();
+  const tok = bearerToken(req);
+  const got = createHash("sha256").update(tok).digest();
+  const want = Buffer.from(cfg.tokenSha256, "hex");
+  if (got.length !== want.length || !timingSafeEqual(got, want)) { console.warn("admin_rejected"); throw new ApiError("UNAUTHENTICATED", "wrong owner token"); }
+  return cfg;
+}
+
+// ---- input rules
+export function slugId(title: string): string { return title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40).replace(/_+$/, ""); }
+function text(v: unknown, max: number): string | null {
+  if (typeof v !== "string") return null;
+  const t = v.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max);
+  return t || null;
+}
+const bad = (why: string) => new ApiError("INVALID_REQUEST", why, 400, "The template request is not valid: " + why);
+/** An MP4 starts with a box whose type at bytes 4..8 is `ftyp`. */
+export function hasFtyp(head: Buffer): boolean { return head.length >= 12 && head.subarray(4, 8).toString("latin1") === "ftyp"; }
+
+// ---- state (same shape as the dev admin's state.json; unknown keys are preserved)
+interface UploadRec { original_name: string; size_bytes: number; sha256: string; uploaded_at: string; facts: Facts }
+interface CustomRec { id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; created_at: string }
+interface State { schema_version: 1; note: string; entries: Record<string, { upload: UploadRec | null; validation: unknown; rights: unknown }>; deleted?: string[]; custom?: Record<string, CustomRec>; [k: string]: unknown }
+const NOTE = "Staged by the production admin API. NOT published: run scripts/publish_template.py (validation must pass for the exact file) to build the bundle and the registry pin.";
+const blankRights = () => ({ status: "needs_review", reviewer: null, reviewed_on: null, basis: null, evidence_ref: null, sha256: null });
+
+export interface StagedTemplate { id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; sha256: string; size_bytes: number; duration_s: number; width: number; height: number; uploaded_at: string; validation: string; published: false }
+
+// One writer at a time per process (state.json is a read-modify-write file).
+let chain: Promise<unknown> = Promise.resolve();
+function locked<T>(fn: () => Promise<T>): Promise<T> { const run = chain.then(fn, fn); chain = run.catch(() => undefined); return run; }
+
+async function readJson<T>(file: string, fallback: T): Promise<T> {
+  try { return JSON.parse(await fs.readFile(file, "utf8")) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return fallback; throw e; }
+}
+async function writeJsonAtomic(file: string, doc: unknown) {
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  const tmp = file + ".tmp-" + process.pid + "-" + Date.now();
+  await fs.writeFile(tmp, JSON.stringify(doc, null, 2) + "\n", { mode: 0o600 });
+  await fs.rename(tmp, file);
+}
+const emptyState = (): State => ({ schema_version: 1, note: NOTE, entries: {}, deleted: [], custom: {} });
+
+function view(id: string, st: State): StagedTemplate | null {
+  const e = st.entries[id], c = st.custom?.[id];
+  if (!e?.upload || !c || (st.deleted ?? []).includes(id)) return null;
+  const v = e.validation as { status?: string; sha256?: string } | null;
+  return { id, title: c.title, description: c.description, category: c.category, faces: c.faces, slot_labels: c.slot_labels, sha256: e.upload.sha256, size_bytes: e.upload.size_bytes,
+    duration_s: e.upload.facts.duration_s, width: e.upload.facts.width, height: e.upload.facts.height, uploaded_at: e.upload.uploaded_at,
+    validation: v && v.sha256 === e.upload.sha256 && v.status ? v.status : "not_run", published: false };
+}
+
+/** Rewrites local_api/{registry,catalog}.json from the state (the pair scripts/publish_template.py reads). Only staged, not deleted templates. */
+async function writeLocalApi(dir: string, st: State) {
+  const templates: unknown[] = []; const catalog: Record<string, unknown> = {};
+  for (const id of Object.keys(st.entries).sort()) {
+    const t = view(id, st); const e = st.entries[id];
+    if (!t || !e.upload) continue;
+    const f = e.upload.facts;
+    templates.push({ id, file: `uploads/${id}/${e.upload.sha256}.mp4`, sha256: e.upload.sha256, frames: f.frames, fps: f.fps, width: f.width, height: f.height, mask: "box", faces: t.faces, active: true });
+    catalog[id] = { title: t.title, description: t.description, ...(t.faces === 2 ? { slot_labels: t.slot_labels } : {}), sort: 1000 };
+  }
+  await writeJsonAtomic(path.join(dir, "local_api", "registry.json"), { _note: NOTE, templates });
+  await writeJsonAtomic(path.join(dir, "local_api", "catalog.json"), { _note: NOTE, templates: catalog });
+}
+
+export async function listStaged(cfg: AdminConfig): Promise<StagedTemplate[]> {
+  const st = await readJson<State>(path.join(cfg.dir, "state.json"), emptyState());
+  return Object.keys(st.entries).sort().map((id) => view(id, st)).filter((x): x is StagedTemplate => !!x);
+}
+export async function getStaged(cfg: AdminConfig, id: string): Promise<StagedTemplate> {
+  if (!ADMIN_ID_RE.test(id)) throw NOT_FOUND();
+  const st = await readJson<State>(path.join(cfg.dir, "state.json"), emptyState());
+  const t = view(id, st);
+  if (!t) throw new ApiError("NOT_FOUND", "no such staged template", 404, "No such template.");
+  return t;
+}
+
+/** ffprobe: width, height, fps, frames, duration of the first video stream. Anything unreadable is refused (fails closed: the 10 s rule must be checkable). */
+export function ffprobeFacts(cmd: string, timeoutMs = 30000): Probe {
+  return (file) => new Promise<Facts>((resolve, reject) => {
+    const p = spawn(cmd, ["-v", "error", "-select_streams", "v:0", "-count_frames", "-show_entries", "stream=width,height,avg_frame_rate,nb_read_frames:format=duration", "-of", "json", file], { stdio: ["ignore", "pipe", "ignore"] });
+    let out = ""; let done = false;
+    const finish = (fn: () => void) => { if (!done) { done = true; clearTimeout(t); fn(); } };
+    const t = setTimeout(() => { p.kill("SIGKILL"); finish(() => reject(new Error("ffprobe timeout"))); }, timeoutMs);
+    p.stdout.on("data", (d) => { out += d; if (out.length > 100_000) p.kill("SIGKILL"); });
+    p.on("error", () => finish(() => reject(new Error("ffprobe not available"))));
+    p.on("close", (code) => finish(() => {
+      try {
+        if (code !== 0) throw new Error("ffprobe failed");
+        const j = JSON.parse(out); const s = j.streams?.[0]; const [n, d] = String(s?.avg_frame_rate ?? "0/1").split("/").map(Number);
+        const fps = d ? n / d : 0; const frames = Number(s?.nb_read_frames); const width = Number(s?.width), height = Number(s?.height);
+        if (!(fps > 0) || !(frames >= 1) || !(width >= 1) || !(height >= 1)) throw new Error("unreadable video");
+        resolve({ width, height, fps: Math.round(fps * 1000) / 1000, frames, duration_s: Math.round((frames / fps) * 100) / 100 });
+      } catch (e) { reject(e); }
+    }));
+  });
+}
+
+export interface NewTemplate { video: Buffer; originalName: string; title: string; description: string; category: string; faces: 1 | 2; slotLabels: [string, string] | null; id?: string }
+
+/** Parses the multipart form of POST /v1/admin/templates. Fields: video (file), title, description?, category?, faces (1|2), slot_label_1/slot_label_2 (two-person), id?. */
+export async function parseNewTemplate(fd: FormData): Promise<NewTemplate> {
+  const allowed = new Set(["video", "title", "description", "category", "faces", "slot_label_1", "slot_label_2", "id"]);
+  const seen = new Set<string>(); const f: Record<string, string> = {}; let video: Buffer | null = null; let originalName = "upload.mp4";
+  for (const [name, value] of fd.entries()) {
+    if (seen.has(name) || !allowed.has(name)) throw bad("unexpected or repeated field");
+    seen.add(name);
+    if (typeof value === "string") { if (name === "video") throw bad("video must be a file"); f[name] = value; }
+    else { if (name !== "video") throw bad("a file where text was expected"); if (value.size > ADMIN_MAX_BYTES) throw bad("video too large"); video = Buffer.from(await value.arrayBuffer()); originalName = path.basename(value.name || "upload.mp4").replace(/[^\w.\- ()]/g, "_").slice(0, 120); }
+  }
+  if (!video || video.length === 0) throw bad("video is required");
+  if (video.length > ADMIN_MAX_BYTES) throw bad("video too large");
+  if (!hasFtyp(video.subarray(0, 16))) throw bad("the file is not an MP4");
+  const title = text(f.title, 80); if (!title) throw bad("title is required (at most 80 characters)");
+  const faces = f.faces === "2" ? 2 : f.faces === "1" ? 1 : null; if (!faces) throw bad("faces must be 1 or 2");
+  let slotLabels: [string, string] | null = null;
+  if (faces === 2) {
+    const a = text(f.slot_label_1, 40) ?? "Person on the left", b = text(f.slot_label_2, 40) ?? "Person on the right";
+    if (a === b) throw bad("the two slot labels must differ");
+    slotLabels = [a, b];
+  } else if (f.slot_label_1 !== undefined || f.slot_label_2 !== undefined) throw bad("slot labels belong to a two-person template");
+  let category = (text(f.category, 40) ?? "general").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "general";
+  let id = f.id !== undefined ? f.id.trim() : slugId(title);
+  if (category === "romance_kissing" && !id.startsWith("rk_")) id = `rk_${id}`.slice(0, 40);     // same private-section rule as the dev admin
+  if (!ADMIN_ID_RE.test(id)) throw bad("id must be lowercase letters, digits and underscores (1-40)");
+  return { video, originalName, title, description: (text(f.description, 300) ?? ""), category, faces, slotLabels, id };
+}
+
+/** Stores one template. Refuses an id that is already staged (never overwrites), a video longer than 10 s, or one ffprobe cannot read. */
+export function stageTemplate(cfg: AdminConfig, n: NewTemplate, probe: Probe = ffprobeFacts(cfg.ffprobe), now: () => Date = () => new Date()): Promise<StagedTemplate> {
+  return locked(async () => {
+    const id = n.id!;
+    const stateFile = path.join(cfg.dir, "state.json");
+    const st = await readJson<State>(stateFile, emptyState());
+    if (st.entries[id]?.upload && !(st.deleted ?? []).includes(id)) throw new ApiError("INVALID_REQUEST", "duplicate id", 409, "A template with this id is already staged.");
+    const sha = createHash("sha256").update(n.video).digest("hex");
+    const dest = path.join(cfg.dir, "uploads", id, sha + ".mp4");
+    await fs.mkdir(path.dirname(dest), { recursive: true });
+    const tmp = path.join(path.dirname(dest), ".tmp-" + process.pid + "-" + Date.now());
+    await fs.writeFile(tmp, n.video, { mode: 0o600 });
+    let facts: Facts;
+    try { facts = await probe(tmp); } catch { await fs.rm(tmp, { force: true }); throw new ApiError("INVALID_REQUEST", "video not readable", 400, "The video could not be read. Use an H.264 MP4."); }
+    if (!(facts.duration_s <= ADMIN_MAX_SECONDS + 0.0001)) { await fs.rm(tmp, { force: true }); throw new ApiError("INVALID_REQUEST", "too long", 400, `The video is longer than ${ADMIN_MAX_SECONDS} seconds.`); }
+    await fs.rename(tmp, dest);
+    const when = now().toISOString();
+    st.entries[id] = { upload: { original_name: n.originalName, size_bytes: n.video.length, sha256: sha, uploaded_at: when, facts }, validation: null, rights: blankRights() };
+    st.custom = { ...(st.custom ?? {}), [id]: { id, title: n.title, description: n.description, category: n.category, faces: n.faces, slot_labels: n.slotLabels, created_at: when } };
+    st.deleted = (st.deleted ?? []).filter((x) => x !== id);
+    await writeJsonAtomic(stateFile, st);
+    await writeLocalApi(cfg.dir, st);
+    const t = view(id, st)!;
+    console.info(`admin_template_staged id=${id} faces=${n.faces}`);
+    return t;
+  });
+}
+
+/** Soft delete (the dev admin's rule): the id is hidden and leaves the staged pair; the stored video is removed. Nothing in the bucket or in a published registry is touched. */
+export function deleteStaged(cfg: AdminConfig, id: string): Promise<void> {
+  return locked(async () => {
+    if (!ADMIN_ID_RE.test(id)) throw NOT_FOUND();
+    const stateFile = path.join(cfg.dir, "state.json");
+    const st = await readJson<State>(stateFile, emptyState());
+    const e = st.entries[id];
+    if (!e?.upload || (st.deleted ?? []).includes(id)) throw new ApiError("NOT_FOUND", "no such staged template", 404, "No such template.");
+    if (SHA_RE.test(e.upload.sha256)) await fs.rm(path.join(cfg.dir, "uploads", id, e.upload.sha256 + ".mp4"), { force: true });
+    e.upload = null; e.validation = null;
+    st.deleted = [...(st.deleted ?? []), id];
+    await writeJsonAtomic(stateFile, st);
+    await writeLocalApi(cfg.dir, st);
+    console.info(`admin_template_deleted id=${id}`);
+  });
+}

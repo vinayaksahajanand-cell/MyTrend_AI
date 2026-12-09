@@ -1,0 +1,25 @@
+# Production template admin (owner-only)
+
+The Vite "Template Admin" only runs on a developer PC. The production API has its own small admin so the owner can stage new templates on the server.
+
+**What it does:** upload a source MP4 with title/faces/category, check it (real MP4, readable by ffprobe, at most 10 s), list, view, delete.
+**What it does not do:** publish. Baking the AI label, building `registry.json`, the `TEMPLATES_REGISTRY_SHA256` pin and the bucket upload stay with `scripts/publish_template.py` (needs Python + ffmpeg and the owner's approval). The face check (`validation`) also stays with the dev tools, so a staged template shows `validation: not_run`.
+
+## Turn it on
+1. Make an owner token and its hash (command in `web/production.env.example`). Keep the token secret; put only the hash in `ADMIN_TOKEN_SHA256`.
+2. Set `ADMIN_TEMPLATES_DIR` to a persistent private folder (mounted volume). `ffprobe` must be installed on the server.
+3. Restart. With either setting missing the routes answer the same 404 as any unknown path.
+
+## Use it
+```
+curl -H "Authorization: Bearer $OWNER_TOKEN" https://API/v1/admin/templates
+curl -H "Authorization: Bearer $OWNER_TOKEN" -F video=@clip.mp4 -F title="Cape entry" -F faces=1 -F category=action https://API/v1/admin/templates
+curl -X DELETE -H "Authorization: Bearer $OWNER_TOKEN" https://API/v1/admin/templates/cape_entry
+```
+Two-person: `-F faces=2 -F slot_label_1="Person on the left" -F slot_label_2="Person on the right"`. Category `romance_kissing` gives the id an `rk_` prefix (private 18+ tab). Same id twice = 409.
+
+## Layout (same as the dev admin, so `scripts/publish_template.py --admin-dir <ADMIN_TEMPLATES_DIR>` reads it)
+`state.json`, `uploads/<id>/<sha256>.mp4`, `local_api/registry.json`, `local_api/catalog.json`. The API's own catalog is not changed by this.
+
+## Safety
+Separate owner secret (SHA-256 only on the server, constant-time check, per-IP rate limit applies); not usable with user JWTs or `mtk_` keys; no CORS preflight allowance; ids and file names never become paths; videos are stored under their SHA-256; delete removes the staged file only (nothing in the bucket).
