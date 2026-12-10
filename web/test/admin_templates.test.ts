@@ -60,6 +60,16 @@ describe("routes", () => {
 });
 
 describe("parseNewTemplate", () => {
+  it("accepts any owner-chosen category: free text becomes a safe id, empty or unusable text falls back to general, over-long text is cut", async () => {
+    const cat = async (c: string) => (await parseNewTemplate(fd({ title: "T", faces: "1", category: c }))).category;
+    expect(await cat("Festival Wishes!")).toBe("festival_wishes");
+    expect(await cat("  --Movie   scene--  ")).toBe("movie_scene");
+    expect(await cat("Brand 2026")).toBe("brand_2026");
+    expect(await cat("!!!")).toBe("general");
+    expect(await cat("")).toBe("general");
+    expect((await cat("a".repeat(60))).length).toBe(40);
+    expect((await parseNewTemplate(fd({ title: "T", faces: "1" }))).category).toBe("general");              // no category field at all
+  });
   it("builds the id from the title, adds rk_ for romance_kissing, and keeps solo/duo rules", async () => {
     expect((await parseNewTemplate(fd({ title: "Hero street entry!", faces: "1" }))).id).toBe("hero_street_entry");
     const r = await parseNewTemplate(fd({ title: "Rain walk", faces: "2", category: "Romance Kissing", slot_label_1: "Her", slot_label_2: "Him" }));

@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { API_BASE } from "../api.ts";
 import { AdminApiError, createPartner, deleteStaged, listPartners, listPublished, listStaged, publishTemplate, rejectTemplate, revokePartner, stageTemplate, type Partner, type PublishedList, type StagedTemplate } from "../adminApi.ts";
+import { NEW_CATEGORY, categoryChoices, categoryLabel, slugCategory } from "../categories.ts";
 
 // OWNER-ONLY page for the PRODUCTION API (route #/prod-admin, built only with VITE_ADMIN_PAGE=1). Add a template, then Publish it: the server adds the AI label, updates the registry and uploads to the bucket.
 // The owner token lives in this component's memory only: reload or close the tab and it is gone.
 const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
-const CATS = ["general", "dance", "action", "drama", "festival", "romance_kissing"];
 
 export function ProdAdmin() {
   const [token, setToken] = useState("");
@@ -17,6 +17,10 @@ export function ProdAdmin() {
   const [liveTab, setLiveTab] = useState<"all" | "private" | "main">("private");
   const [newKey, setNewKey] = useState<{ name: string; key: string } | null>(null);
   const [faces, setFaces] = useState<1 | 2>(1);
+  const [cat, setCat] = useState("general");                  // a category id, or NEW_CATEGORY while the owner types a new one
+  const [newCat, setNewCat] = useState("");
+  const choices = categoryChoices((rows ?? []).map((r) => r.category));
+  const category = cat === NEW_CATEGORY ? slugCategory(newCat) : cat;
 
   async function guard(label: string, fn: () => Promise<void>) {
     setBusy(true); setMsg(null);
@@ -46,12 +50,13 @@ export function ProdAdmin() {
     e.preventDefault();
     const form = e.currentTarget; const d = new FormData(form); const video = d.get("video");
     if (!(video instanceof File) || !video.size) { setMsg({ ok: false, text: "Choose an MP4 file." }); return; }
+    if (!category) { setMsg({ ok: false, text: "Type a name for the new category (letters and digits)." }); return; }
     const a = String(d.get("slot1") || "").trim(), b = String(d.get("slot2") || "").trim();
     guard("Add", async () => {
-      const t = await stageTemplate(fetch, API_BASE, token, { video, title: String(d.get("title") || "").trim(), description: String(d.get("description") || "").trim(), category: String(d.get("category") || "general"), faces,
+      const t = await stageTemplate(fetch, API_BASE, token, { video, title: String(d.get("title") || "").trim(), description: String(d.get("description") || "").trim(), category, faces,
         slotLabels: faces === 2 && a && b ? [a, b] : null });
-      setMsg({ ok: true, text: `Added "${t.title}" as ${t.id}. Click Publish in the list to show it to users.` });
-      form.reset(); setFaces(1); setRows(await listStaged(fetch, API_BASE, token));
+      setMsg({ ok: true, text: `Added "${t.title}" as ${t.id}${t.category !== "general" ? ` in "${categoryLabel(t.category)}"` : ""}. Click Publish in the list to show it to users.` });
+      form.reset(); setFaces(1); setCat(t.category); setNewCat(""); setRows(await listStaged(fetch, API_BASE, token));       // the new category is now in the list and stays selected for the next upload
     });
   }
   function onPublish(t: StagedTemplate) {
@@ -75,29 +80,39 @@ export function ProdAdmin() {
 
   return (
     <section className="adm" data-testid="prod-admin">
-      <h1>Production template admin <span className="pill ok">owner only</span></h1>
-      <p className="muted small">Talks to <code>{API_BASE}</code>. Add a source video (MP4, up to 10 s), then press <strong>Publish</strong>: the server adds the AI label, updates the template list and uploads to the bucket. Check the video yourself first: there is no automatic face check.</p>
-      <div style={{ display: "flex", gap: 8, maxWidth: 520, margin: "12px 0" }}>
-        <input type="password" autoComplete="off" placeholder="Owner token (kept in memory only)" value={token} onChange={(e) => setToken(e.target.value)} style={{ flex: 1 }} data-testid="prod-token" />
-        <button disabled={busy || !token.trim()} onClick={refresh}>{rows ? "Reload" : "Connect"}</button>
+      <header className="page-head">
+        <h1>Template admin <span className="pill ok">owner only</span></h1>
+        <p className="muted">Talks to <code>{API_BASE}</code>. Add a source video (MP4, up to 10 s), then press <strong>Publish</strong>: the server adds the AI label, updates the template list and uploads it to the bucket. Look at the video yourself first: there is no automatic face check.</p>
+      </header>
+      <div className="card token-row">
+        <input type="password" autoComplete="off" placeholder="Owner token (kept in memory only)" value={token} onChange={(e) => setToken(e.target.value)} data-testid="prod-token" />
+        <button className="primary" disabled={busy || !token.trim()} onClick={refresh}>{rows ? "Reload" : "Connect"}</button>
         {rows && <button className="link" onClick={() => { setToken(""); setRows(null); setLive(undefined); setPartners(null); setNewKey(null); setMsg(null); }}>Forget token</button>}
       </div>
-      {msg && <p className={msg.ok ? "muted" : "error"} role="status">{msg.text}</p>}
+      {msg && <p className={`notice ${msg.ok ? "ok" : "bad"}`} role="status">{msg.text}</p>}
       {rows && <>
-        <form onSubmit={onAdd} data-testid="prod-add" style={{ display: "grid", gap: 8, maxWidth: 520, margin: "12px 0", padding: 12, border: "1px solid #8884", borderRadius: 8 }}>
-          <strong>Add a template</strong>
-          <label>Title <input name="title" required maxLength={80} /></label>
-          <label>Description <input name="description" maxLength={300} /></label>
-          <label>Category <select name="category" defaultValue="general">{CATS.map((c) => <option key={c} value={c}>{c.replace(/_/g, " ")}</option>)}</select> <span className="muted small">romance_kissing goes to the private 18+ tab.</span></label>
-          <label>People in the template <select value={faces} onChange={(e) => setFaces(e.target.value === "2" ? 2 : 1)}><option value="1">1 (solo)</option><option value="2">2 (duo)</option></select></label>
-          {faces === 2 && <><label>Person 1 label <input name="slot1" maxLength={40} placeholder="Person on the left" /></label><label>Person 2 label <input name="slot2" maxLength={40} placeholder="Person on the right" /></label></>}
-          <label>Video (MP4, 9:16, up to 10 s) <input name="video" type="file" accept=".mp4,video/mp4" required /></label>
-          <button disabled={busy}>{busy ? "Working..." : "Add template"}</button>
+        <form onSubmit={onAdd} data-testid="prod-add" className="card form-card">
+          <h2>Add a template</h2>
+          <div className="fields">
+            <label>Title <input name="title" required maxLength={80} placeholder="e.g. Rooftop dance" /></label>
+            <label>Description <input name="description" maxLength={300} placeholder="One short line users will see" /></label>
+            <label>Category <select name="category" value={cat} onChange={(e) => setCat(e.target.value)}>
+              {choices.map((c) => <option key={c} value={c}>{categoryLabel(c)}</option>)}
+              <option value={NEW_CATEGORY}>+ New category...</option>
+            </select>
+              <span className="hint">{cat === "romance_kissing" ? "This one goes to the private 18+ tab." : "Pick one, or create your own."}</span></label>
+            {cat === NEW_CATEGORY && <label>New category name <input required maxLength={40} value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="e.g. festival wishes" data-testid="prod-newcat" autoFocus />
+              <span className="hint">Saved as <code>{slugCategory(newCat) || "..."}</code>. It appears as a filter in the app as soon as a template uses it.</span></label>}
+            <label>People in the template <select value={faces} onChange={(e) => setFaces(e.target.value === "2" ? 2 : 1)}><option value="1">1 (solo)</option><option value="2">2 (duo)</option></select></label>
+            {faces === 2 && <><label>Person 1 label <input name="slot1" maxLength={40} placeholder="Person on the left" /></label><label>Person 2 label <input name="slot2" maxLength={40} placeholder="Person on the right" /></label></>}
+            <label className="wide">Video (MP4, 9:16, up to 10 s) <input name="video" type="file" accept=".mp4,video/mp4" required /></label>
+          </div>
+          <button className="primary" disabled={busy || (cat === NEW_CATEGORY && !category)}>{busy ? "Working..." : "Add template"}</button>
         </form>
         <p className="muted small">{rows.length} staged template{rows.length === 1 ? "" : "s"}.</p>
         {rows.length > 0 && <table className="adm-table"><thead><tr><th>Template</th><th>People</th><th>Length</th><th>File</th><th>Validation</th><th /></tr></thead><tbody>
           {rows.map((t) => <tr key={t.id}>
-            <td><strong>{t.title}</strong><br /><code>{t.id}</code><br /><span className="muted">{t.category}</span>{t.partner && <><br /><span className="pill warn" title="Registered by a partner key: private to that key">partner {t.partner}</span></>}</td>
+            <td><strong>{t.title}</strong><br /><code>{t.id}</code><br /><span className="pill cat">{categoryLabel(t.category)}</span>{t.partner && <><br /><span className="pill warn" title="Registered by a partner key: private to that key">partner {t.partner}</span></>}</td>
             <td>{t.faces}{t.slot_labels && <><br /><span className="muted small">{t.slot_labels.join(" / ")}</span></>}</td>
             <td>{t.duration_s}s<br /><span className="muted small">{t.width}x{t.height}</span></td>
             <td>{mb(t.size_bytes)}<br /><span className="sha">{t.sha256.slice(0, 16)}</span></td>
@@ -106,7 +121,7 @@ export function ProdAdmin() {
           </tr>)}
         </tbody></table>}
       </>}
-      {rows && live !== undefined && <section data-testid="prod-live" style={{ marginTop: 24 }}>
+      {rows && live !== undefined && <section data-testid="prod-live" className="adm-section">
         <h2>Published (live) templates <span className="muted small">({live ? live.templates.length : 0})</span></h2>
         {live === null ? <p className="muted small">This API does not have the published-templates call yet (it needs the latest version).</p> : <>
           <p className="muted small">What this API serves to apps right now. Private = the 18+ tab (romance and kissing).{" "}
@@ -124,19 +139,21 @@ export function ProdAdmin() {
           {live.withheld.length > 0 && <p className="muted small">Withheld by the production review (not shown to apps): {live.withheld.map((w) => `${w.id} (${w.reasons.join("; ")})`).join(", ")}</p>}
         </>}
       </section>}
-      {rows && partners && <section data-testid="prod-users" style={{ marginTop: 24 }}>
+      {rows && partners && <section data-testid="prod-users" className="adm-section">
         <h2>API users</h2>
         <p className="muted small">An API user is a partner app that calls this API from its own server with a key (<code>mtk_...</code>) plus an <code>X-Mytrend-End-User</code> header. People who sign up in the app are managed in Supabase, not here.</p>
-        <form onSubmit={onAddUser} style={{ display: "grid", gap: 8, maxWidth: 520, margin: "12px 0", padding: 12, border: "1px solid #8884", borderRadius: 8 }}>
-          <strong>Add an API user</strong>
-          <label>Name <input name="name" required maxLength={80} placeholder="e.g. Acme app" /></label>
-          <label>Expires (optional) <input name="expires" type="date" /></label>
-          <button disabled={busy}>Create key</button>
+        <form onSubmit={onAddUser} className="card form-card">
+          <h2>Add an API user</h2>
+          <div className="fields">
+            <label>Name <input name="name" required maxLength={80} placeholder="e.g. Acme app" /></label>
+            <label>Expires (optional) <input name="expires" type="date" /></label>
+          </div>
+          <button className="primary" disabled={busy}>Create key</button>
         </form>
-        {newKey && <div role="alert" style={{ maxWidth: 640, padding: 12, border: "1px solid #c80", borderRadius: 8, margin: "8px 0" }} data-testid="prod-newkey">
-          <strong>Key for {newKey.name}. Copy it now: it is not stored and cannot be shown again.</strong><br />
-          <code style={{ wordBreak: "break-all" }}>{newKey.key}</code><br />
-          <button onClick={() => navigator.clipboard?.writeText(newKey.key)}>Copy</button> <button className="link" onClick={() => setNewKey(null)}>I copied it, hide</button>
+        {newKey && <div role="alert" className="notice warn keybox" data-testid="prod-newkey">
+          <strong>Key for {newKey.name}. Copy it now: it is not stored and cannot be shown again.</strong>
+          <code>{newKey.key}</code>
+          <div><button className="primary" onClick={() => navigator.clipboard?.writeText(newKey.key)}>Copy</button> <button className="link" onClick={() => setNewKey(null)}>I copied it, hide</button></div>
         </div>}
         {partners.length > 0 ? <table className="adm-table"><thead><tr><th>Name</th><th>Id</th><th>Status</th><th>Created</th><th>Expires</th><th /></tr></thead><tbody>
           {partners.map((p) => <tr key={p.id}><td><strong>{p.name}</strong></td><td><code>{p.id}</code></td><td><span className={`pill ${p.status === "active" ? "ok" : "warn"}`}>{p.status}</span></td><td>{p.created.slice(0, 10)}</td><td>{p.expires ? p.expires.slice(0, 10) : "never"}</td>

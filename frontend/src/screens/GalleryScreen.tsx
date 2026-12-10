@@ -4,6 +4,7 @@ import { api, explain } from "../api.ts";
 import { DevPlayer, posterUrl, useDevMedia, type DevMediaIndex } from "./DevMedia.tsx";
 import { CandidateCatalogue } from "./CandidateCatalogue.tsx";
 import { PRIVATE_CATEGORIES, lockPrivate, privateUnlocked, splitPrivate, unlockPrivate, type PrivateCategory } from "../private.ts";
+import { categoryCounts, categoryLabel } from "../categories.ts";
 
 type Filter = "all" | 1 | 2;
 const isTest = (t: Template) => /^test:/i.test(t.title) || t.id.startsWith("mock_fail_");
@@ -12,6 +13,7 @@ export function GalleryScreen() {
   const [templates, setTemplates] = useState<Template[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
+  const [catFilter, setCatFilter] = useState("all");            // "all" or a category id taken from the templates the API returned
   const [showTests, setShowTests] = useState(false);
   const [privCat, setPrivCat] = useState<PrivateCategory>("romance");
   const [unlocked, setUnlocked] = useState(() => privateUnlocked(typeof localStorage === "undefined" ? null : localStorage));
@@ -24,18 +26,29 @@ export function GalleryScreen() {
   if (!templates) return <p className="muted">Loading templates...</p>;
   const tests = templates.filter(isTest);
   const { main, priv } = splitPrivate(templates.filter((t) => !isTest(t)));
-  const real = main.filter((t) => filter === "all" || t.faces === filter);
+  const cats = categoryCounts(main);
+  const activeCat = cats.some((c) => c.id === catFilter) ? catFilter : "all";           // a category that no longer exists falls back to All
+  const real = main.filter((t) => (filter === "all" || t.faces === filter) && (activeCat === "all" || t.category === activeCat));
   const privShown = priv[privCat].filter((t) => filter === "all" || t.faces === filter);
   const privCount = priv.romance.length + priv.kissing.length;
   return (
     <>
-      <h1>Choose a trend</h1>
+      <div className="hero">
+        <h1>Choose a trend</h1>
+        <p className="muted">Pick a template, add your photo, and get your own video in minutes.</p>
+      </div>
       <div className="tabs" role="tablist">
         {([["all", "All"], [1, "One person"], [2, "Two people"]] as [Filter, string][]).map(([f, label]) => (
           <button key={String(f)} role="tab" aria-selected={filter === f} onClick={() => setFilter(f)}>{label}</button>
         ))}
       </div>
-      {real.length === 0 && <p className="muted">No templates here yet.</p>}
+      {cats.length > 0 && (
+        <div className="chips cats" role="tablist" aria-label="Categories" data-testid="category-chips">
+          <button role="tab" aria-selected={activeCat === "all"} onClick={() => setCatFilter("all")}>All categories</button>
+          {cats.map((c) => <button key={c.id} role="tab" aria-selected={activeCat === c.id} data-cat={c.id} onClick={() => setCatFilter(c.id)}>{categoryLabel(c.id)} <span className="count">{c.count}</span></button>)}
+        </div>
+      )}
+      {real.length === 0 && <p className="muted empty">No templates here yet.</p>}
       <div className="grid">{real.map((t) => <TemplateCard key={t.id} t={t} m={media[t.id]} />)}</div>
       {import.meta.env.DEV && privCount > 0 && (
         <section className="private" data-testid="private-section" aria-label="Private">
@@ -87,6 +100,7 @@ function TemplateCard({ t, m }: { t: Template; m?: DevMediaIndex[string] }) {
         <strong>{t.title}</strong>
         <span className="muted small">{t.faces === 2 ? "Two people" : "One person"} · {t.duration_s} s · {t.width === t.height ? "square" : t.width > t.height ? "landscape" : "portrait"}</span>
         {t.description && <span className="small">{t.description}</span>}
+        <span className="tfoot">{t.category ? <span className="pill cat">{categoryLabel(t.category)}</span> : <span />}<span className="usehint">Use this template →</span></span>
       </div>
     </a>
   );
