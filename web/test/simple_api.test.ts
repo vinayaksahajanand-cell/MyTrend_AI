@@ -96,8 +96,8 @@ describe("simple partner API", () => {
 
   it("is partner-only: no key, a user token, a bad key and a non-partner X-API-Key are all refused", async () => {
     const user = await mint("11111111-1111-4111-8111-111111111111");
-    for (const h of [{}, { "x-api-key": "not-a-key" }, { "x-api-key": `mtk_${ID}_${"f".repeat(48)}` }, { "x-api-key": user }]) expect((await start({ category: "dance", ...OK }, { image: png(1) }, h)).status).toBe(401);
-    const asUser = await call(generate.POST, "POST", "/v1/generate", { token: user, body: form({ category: "dance", ...OK }, {}, [["image", png(1)]]) });
+    for (const h of [{} as Record<string, string>, { "x-api-key": "not-a-key" }, { "x-api-key": `mtk_${ID}_${"f".repeat(48)}` }, { "x-api-key": user }]) expect((await start({ category: "dance", ...OK }, { image: png(1) }, h)).status).toBe(401);
+    const asUser = await call(generate.POST, "POST", "/v1/generate", { token: user, body: form({ category: "dance", ...OK } as any, {}, [["image", png(1)]]) });
     expect(asUser.status).toBe(401);
     expect(env.store.rows.size).toBe(0);
   });
