@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { API_BASE } from "../api.ts";
-import { AdminApiError, createPartner, deleteStaged, listPartners, listStaged, publishTemplate, revokePartner, stageTemplate, type Partner, type StagedTemplate } from "../adminApi.ts";
+import { AdminApiError, createPartner, deleteStaged, listPartners, listPublished, listStaged, publishTemplate, revokePartner, stageTemplate, type Partner, type PublishedList, type StagedTemplate } from "../adminApi.ts";
 
 // OWNER-ONLY page for the PRODUCTION API (route #/prod-admin, built only with VITE_ADMIN_PAGE=1). Add a template, then Publish it: the server adds the AI label, updates the registry and uploads to the bucket.
 // The owner token lives in this component's memory only: reload or close the tab and it is gone.
@@ -13,6 +13,8 @@ export function ProdAdmin() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [partners, setPartners] = useState<Partner[] | null>(null);
+  const [live, setLive] = useState<PublishedList | null | undefined>(undefined);        // undefined = not loaded, null = this API has no such call yet
+  const [liveTab, setLiveTab] = useState<"all" | "private" | "main">("private");
   const [newKey, setNewKey] = useState<{ name: string; key: string } | null>(null);
   const [faces, setFaces] = useState<1 | 2>(1);
 
@@ -23,6 +25,7 @@ export function ProdAdmin() {
   }
   const refresh = () => guard("Load", async () => {
     setRows(await listStaged(fetch, API_BASE, token));
+    try { setLive(await listPublished(fetch, API_BASE, token)); } catch { setLive(null); }
     try { setPartners(await listPartners(fetch, API_BASE, token)); } catch (e) { setPartners(e instanceof AdminApiError && e.status === 404 ? null : []); }   // 404 = PARTNER_KEYS_PATH not set on the API: the section stays hidden
   });
   function onAddUser(e: React.FormEvent<HTMLFormElement>) {
@@ -72,7 +75,7 @@ export function ProdAdmin() {
       <div style={{ display: "flex", gap: 8, maxWidth: 520, margin: "12px 0" }}>
         <input type="password" autoComplete="off" placeholder="Owner token (kept in memory only)" value={token} onChange={(e) => setToken(e.target.value)} style={{ flex: 1 }} data-testid="prod-token" />
         <button disabled={busy || !token.trim()} onClick={refresh}>{rows ? "Reload" : "Connect"}</button>
-        {rows && <button className="link" onClick={() => { setToken(""); setRows(null); setPartners(null); setNewKey(null); setMsg(null); }}>Forget token</button>}
+        {rows && <button className="link" onClick={() => { setToken(""); setRows(null); setLive(undefined); setPartners(null); setNewKey(null); setMsg(null); }}>Forget token</button>}
       </div>
       {msg && <p className={msg.ok ? "muted" : "error"} role="status">{msg.text}</p>}
       {rows && <>
@@ -98,6 +101,24 @@ export function ProdAdmin() {
           </tr>)}
         </tbody></table>}
       </>}
+      {rows && live !== undefined && <section data-testid="prod-live" style={{ marginTop: 24 }}>
+        <h2>Published (live) templates <span className="muted small">({live ? live.templates.length : 0})</span></h2>
+        {live === null ? <p className="muted small">This API does not have the published-templates call yet (it needs the latest version).</p> : <>
+          <p className="muted small">What this API serves to apps right now. Private = the 18+ tab (romance and kissing).{" "}
+            {(["private", "main", "all"] as const).map((k) => <button key={k} className="link" style={{ fontWeight: liveTab === k ? 700 : 400, marginRight: 8 }} onClick={() => setLiveTab(k)}>{k === "all" ? "All" : k === "private" ? "Private" : "Main"} ({k === "all" ? live.templates.length : live.templates.filter((t) => t.section === k).length})</button>)}</p>
+          {live.templates.filter((t) => liveTab === "all" || t.section === liveTab).length === 0 ? <p className="muted small">None published here yet.</p> :
+            <table className="adm-table"><thead><tr><th>Template</th><th>Tab</th><th>People</th><th>Length</th><th>Preview</th></tr></thead><tbody>
+              {live.templates.filter((t) => liveTab === "all" || t.section === liveTab).map((t) => <tr key={t.id}>
+                <td><strong>{t.title}</strong><br /><code>{t.id}</code></td>
+                <td>{t.section}{t.private_category && <><br /><span className="muted small">{t.private_category}</span></>}</td>
+                <td>{t.faces}{t.slot_labels && <><br /><span className="muted small">{t.slot_labels.join(" / ")}</span></>}</td>
+                <td>{t.duration_s}s<br /><span className="muted small">{t.width}x{t.height}</span></td>
+                <td>{t.preview_url ? <a href={t.preview_url} target="_blank" rel="noreferrer">preview</a> : <span className="muted small">none</span>}</td>
+              </tr>)}
+            </tbody></table>}
+          {live.withheld.length > 0 && <p className="muted small">Withheld by the production review (not shown to apps): {live.withheld.map((w) => `${w.id} (${w.reasons.join("; ")})`).join(", ")}</p>}
+        </>}
+      </section>}
       {rows && partners && <section data-testid="prod-users" style={{ marginTop: 24 }}>
         <h2>API users</h2>
         <p className="muted small">An API user is a partner app that calls this API from its own server with a key (<code>mtk_...</code>) plus an <code>X-Mytrend-End-User</code> header. People who sign up in the app are managed in Supabase, not here.</p>
