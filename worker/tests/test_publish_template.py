@@ -137,6 +137,68 @@ class PublishTemplate(unittest.TestCase):
             pt.apply(os.path.join(self.d, "only_solo"), "bkt", False, env=env)
         pt.apply(os.path.join(self.d, "only_solo"), "bkt", True, env=env)                       # explicit removal is possible
 
+    # ------------------------------------------------------------------ preview pictures
+    def test_makes_a_labelled_jpeg_preview_per_template_and_sets_https_url_only_with_a_base(self):
+        m = self.build(["solo_ok", "duo_ok"]); out = os.path.join(self.d, "out1")
+        self.assertEqual(sorted(m["previews"]), ["duo_ok", "solo_ok"]); self.assertEqual(m["preview_errors"], {})
+        for tid, name in m["previews"].items():
+            with open(os.path.join(out, "previews", name), "rb") as fh:
+                self.assertEqual(fh.read(3), b"\xff\xd8\xff")                                      # a real JPEG
+        cat = json.load(open(os.path.join(out, "api", "catalog.json")))["templates"]
+        self.assertNotIn("preview_url", cat["solo_ok"])                                           # no base address given: nothing is claimed
+        m2 = pt.build(["solo_ok", "duo_ok"], self.admin, os.path.join(self.d, "out2"), None, "box", preview_base_url="https://cdn.example.com/t/")
+        cat2 = json.load(open(os.path.join(self.d, "out2", "api", "catalog.json")))["templates"]
+        self.assertEqual(cat2["solo_ok"]["preview_url"], "https://cdn.example.com/t/previews/" + m2["previews"]["solo_ok"])
+        pt.verify(os.path.join(self.d, "out2"))
+
+    def test_preview_base_must_be_https(self):
+        for bad in ("http://cdn.example.com", "cdn.example.com", "https://cdn.example.com/a?x=1", "javascript:alert(1)"):
+            with self.assertRaises(SystemExit):
+                pt.build(["solo_ok"], self.admin, os.path.join(self.d, "bad"), None, "box", preview_base_url=bad)
+
+    def test_earlier_templates_get_a_preview_in_a_later_bundle(self):
+        self.build(["solo_ok"], "b1")
+        m = pt.build(["duo_ok"], self.admin, os.path.join(self.d, "b2"), os.path.join(self.d, "b1"), "box", preview_base_url="https://cdn.example.com")
+        self.assertEqual(sorted(m["previews"]), ["duo_ok", "solo_ok"])
+        cat = json.load(open(os.path.join(self.d, "b2", "api", "catalog.json")))["templates"]
+        self.assertTrue(all(c["preview_url"].startswith("https://cdn.example.com/previews/") for c in cat.values()))
+
+    def test_verify_refuses_a_missing_or_foreign_or_non_https_preview(self):
+        pt.build(["solo_ok"], self.admin, os.path.join(self.d, "o"), None, "box", preview_base_url="https://cdn.example.com")
+        out = os.path.join(self.d, "o"); cp = os.path.join(out, "api", "catalog.json"); good = open(cp).read()
+        name = os.listdir(os.path.join(out, "previews"))[0]
+        pt.verify(out)
+        os.remove(os.path.join(out, "previews", name))
+        with self.assertRaises(pt.Refused):
+            pt.verify(out)                                                                          # file missing
+        shutil.copy(os.path.join(self.d, "o", "templates", os.listdir(os.path.join(out, "templates"))[0]), os.path.join(out, "previews", name))
+        with self.assertRaises(pt.Refused):
+            pt.verify(out)                                                                          # not a JPEG
+        with open(os.path.join(out, "previews", name), "wb") as fh:
+            fh.write(b"\xff\xd8\xff" + b"0" * 600)
+        pt.verify(out)
+        for bad in (good.replace("https://", "http://"), good.replace("previews/" + name, "previews/other-aaaaaaaaaaaa.jpg"), good.replace("previews/" + name, "x/../" + name.replace("solo_ok", "zzz"))):
+            open(cp, "w").write(bad)
+            with self.assertRaises(pt.Refused):
+                pt.verify(out)
+
+    def test_apply_uploads_previews_before_the_registry(self):
+        pt.build(["solo_ok"], self.admin, os.path.join(self.d, "o"), None, "box", preview_base_url="https://cdn.example.com")
+        puts = []
+        class Fake:
+            def put_file(s, key, path): puts.append(key)
+            def get_file(s, key, dest):
+                if key != "templates/registry.json" or not puts: raise pt.StorageNotFound("nf")
+                shutil.copyfile(os.path.join(self.d, "o", "templates", "registry.json"), dest)
+        import worker.storage_s3 as s3mod
+        orig = s3mod.S3Storage.from_env
+        s3mod.S3Storage.from_env = classmethod(lambda cls, env: Fake())
+        self.addCleanup(setattr, s3mod.S3Storage, "from_env", orig)
+        pt.apply(os.path.join(self.d, "o"), "bkt", False, env={"S3_BUCKET": "bkt"})
+        self.assertTrue(any(k.startswith("previews/") and k.endswith(".jpg") for k in puts))
+        self.assertEqual(puts[-1], "templates/registry.json")
+        self.assertLess(max(i for i, k in enumerate(puts) if k.startswith("previews/")), len(puts) - 1)
+
 
 if __name__ == "__main__":
     unittest.main()

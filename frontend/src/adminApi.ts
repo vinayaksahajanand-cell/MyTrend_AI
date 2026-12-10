@@ -21,6 +21,11 @@ async function run<T>(f: Fetch, url: string, init: RequestInit, token: string, o
   return ok(body);
 }
 
+export interface PublishedTemplate { id: string; title: string; description?: string; faces: 1 | 2; duration_s: number; width: number; height: number; preview_url: string | null; slot_labels?: [string, string]; section: "main" | "private"; private_category?: "romance" | "kissing" }
+export interface PublishedList { templates: PublishedTemplate[]; withheld: { id: string; reasons: string[] }[] }
+/** What is LIVE on this API right now (published, not staged). section = "private" gives the Private tab only. A 404 means the API predates this call. */
+export const listPublished = (f: Fetch, baseUrl: string, token: string, section?: "private" | "main") =>
+  run(f, `${base(baseUrl)}/v1/admin/catalog${section ? `?section=${section}` : ""}`, {}, token, (b): PublishedList => ({ templates: (b?.templates ?? []) as PublishedTemplate[], withheld: (b?.withheld ?? []) as PublishedList["withheld"] }));
 export const listStaged = (f: Fetch, baseUrl: string, token: string) => run(f, `${base(baseUrl)}/v1/admin/templates`, {}, token, (b) => (b?.templates ?? []) as StagedTemplate[]);
 /** One click: bakes the AI label, updates the registry and catalog, uploads to the bucket. Slow (a minute or so): the server encodes the video. */
 export const publishTemplate = (f: Fetch, baseUrl: string, token: string, id: string) =>

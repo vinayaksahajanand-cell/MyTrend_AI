@@ -11,7 +11,10 @@ WHAT `build` DOES (no network, no credentials; writes only under --out, never in
     <out>/templates/registry.json     worker registry (uploaded to the bucket as templates/registry.json)
     <out>/templates/<file>.mp4        the labelled videos (uploaded as templates/<file>.mp4)
     <out>/api/registry.json           BYTE-IDENTICAL copy of the registry: the API reads the same file the worker reads, so ids, faces and SHA-256 cannot disagree
-    <out>/api/catalog.json            display data (title, description, slot labels, order) the API lists
+    <out>/api/catalog.json            display data (title, description, slot labels, order, preview_url) the API lists
+    <out>/previews/<id>-<12 hex>.jpg  one still picture per template, taken from the LABELLED video (so the AI label shows); with --preview-base-url the catalog gets
+                                      preview_url = <base>/previews/<file> (https only), which the API's production mode needs. The previews folder is uploaded by `apply`
+                                      under the key prefix previews/ ; making that prefix publicly readable (CDN or public folder) is a bucket setting, not done here.
     <out>/PUBLISH_MANIFEST.json       ids, hashes and TEMPLATES_REGISTRY_SHA256 (the pin for the worker endpoint)
   and verifies the bundle offline exactly as the worker would (registry loads, every hash matches, template_sync from a folder that mimics the bucket).
   --base-dir <earlier bundle> keeps the templates published earlier (bundles are cumulative: the registry in the bucket is replaced as a whole).
@@ -21,7 +24,7 @@ refuses to drop an id that is in the bucket's current registry (unless --allow-r
 back and compares its hash. Credentials come from the environment (S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY), never from a file in the repository.
 
 usage:
-  py -3.12 scripts/publish_template.py build  --ids id1,id2 [--admin-dir out/dev_admin] [--out out/publish/<stamp>] [--base-dir DIR] [--mask box|occlusion]
+  py -3.12 scripts/publish_template.py build  --ids id1,id2 [--admin-dir out/dev_admin] [--out out/publish/<stamp>] [--base-dir DIR] [--mask box|occlusion] [--preview-base-url https://cdn.example.com]
   py -3.12 scripts/publish_template.py verify --bundle DIR
   py -3.12 scripts/publish_template.py apply  --bundle DIR --confirm-bucket NAME [--allow-removal]
 """
@@ -33,6 +36,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 from datetime import datetime, timezone
@@ -52,6 +56,9 @@ ID_RE = re.compile(r"^[a-z0-9_]+$")
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 RESTRICTED = re.compile(r"third.?party|private technical test|technical testing only|not for (public|commercial)|never public", re.I)   # web/lib/catalog_review.ts
 LABEL_PNG = os.path.join(REPO, "worker", "assets", "ai_label.png")
+PREVIEW_DIR = "previews"
+PREVIEW_NAME_RE = re.compile(r"^[a-z0-9_]+-[0-9a-f]{12}\.jpg$")
+PREVIEW_BASE_RE = re.compile(r"^https://[A-Za-z0-9.-]+(:\d+)?(/[A-Za-z0-9._~/-]*)?$")
 
 
 class Refused(Exception):
@@ -79,6 +86,25 @@ def write_json(path: str, doc) -> None:
 
 
 # ---------------------------------------------------------------- gate for one admin template
+def check_preview_base(url: Optional[str]) -> Optional[str]:
+    """None, or an https base address without a query or a trailing slash (the API refuses any preview_url that is not https)."""
+    if url is None:
+        return None
+    u = url.strip().rstrip("/")
+    if not PREVIEW_BASE_RE.match(u):
+        raise SystemExit("--preview-base-url must be an https address without a query, for example https://cdn.example.com/templates")
+    return u
+
+
+def make_preview(video: str, dest: str, seconds: float) -> None:
+    """One JPEG still (540 px wide) from the labelled video, about a third of the way in (at most 1 s). Raises RuntimeError if ffmpeg cannot make it."""
+    at = max(0.0, min(1.0, seconds / 3.0))
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "%.2f" % at, "-i", video, "-frames:v", "1", "-vf", "scale=540:-2", "-q:v", "4", dest],
+                       capture_output=True, text=True, timeout=120)
+    if r.returncode != 0 or not os.path.exists(dest) or os.path.getsize(dest) < 500:
+        raise RuntimeError("preview picture could not be made: " + (r.stderr or "")[-160:])
+
+
 def check_admin_entry(admin_dir: str, tid: str, state: dict, local_registry: dict, local_catalog: dict) -> Tuple[str, dict, dict, dict]:
     """(source path, state entry, local registry entry, local catalog entry) or Refused with the exact reason."""
     if not ID_RE.match(tid):
@@ -114,7 +140,8 @@ def clean_description(text: str) -> str:
 
 
 # ---------------------------------------------------------------- bundle build / verify
-def build(ids: List[str], admin_dir: str, out: str, base_dir: Optional[str], mask: str, label_png: str = LABEL_PNG) -> Dict:
+def build(ids: List[str], admin_dir: str, out: str, base_dir: Optional[str], mask: str, label_png: str = LABEL_PNG, preview_base_url: Optional[str] = None) -> Dict:
+    preview_base_url = check_preview_base(preview_base_url)
     if mask not in ("box", "occlusion"):
         raise SystemExit("--mask must be box or occlusion")
     if os.path.exists(out) and os.listdir(out):
@@ -168,6 +195,18 @@ def build(ids: List[str], admin_dir: str, out: str, base_dir: Optional[str], mas
             if os.path.exists(leftover):
                 os.remove(leftover)
     reg.sort(key=lambda t: t["id"])
+    previews: Dict[str, str] = {}; preview_errors: Dict[str, str] = {}
+    for t in reg:                                                              # a still of every published template (earlier ones too), from the labelled file
+        name = "%s-%s.jpg" % (t["id"], t["sha256"][:12])
+        try:
+            os.makedirs(os.path.join(out, PREVIEW_DIR), exist_ok=True)
+            make_preview(os.path.join(out, "templates", t["file"]), os.path.join(out, PREVIEW_DIR, name), float(t["frames"]) / float(t["fps"]))
+            previews[t["id"]] = name
+            if preview_base_url and t["id"] in cat:
+                cat[t["id"]]["preview_url"] = "%s/%s/%s" % (preview_base_url, PREVIEW_DIR, name)
+        except (RuntimeError, OSError, ValueError, ZeroDivisionError, subprocess.TimeoutExpired) as exc:
+            preview_errors[t["id"]] = str(exc)[:160]
+            cat.get(t["id"], {}).pop("preview_url", None)                      # never point at a picture that does not exist
     doc = {"_note": "Production registry published by scripts/publish_template.py.", "templates": reg}
     write_json(os.path.join(out, "templates", "registry.json"), doc)
     os.makedirs(os.path.join(out, "api"), exist_ok=True)
@@ -175,7 +214,8 @@ def build(ids: List[str], admin_dir: str, out: str, base_dir: Optional[str], mas
     write_json(os.path.join(out, "api", "catalog.json"), {"_note": "Production catalog published by scripts/publish_template.py.", "templates": {k: cat[k] for k in sorted(cat)}})
     reg_sha = sha256_file(os.path.join(out, "templates", "registry.json"))
     manifest = {"created": datetime.now(timezone.utc).isoformat(timespec="seconds"), "templates_registry_sha256": reg_sha,
-                "templates": [{"id": t["id"], "file": t["file"], "sha256": t["sha256"], "faces": t["faces"]} for t in reg], "results": results}
+                "templates": [{"id": t["id"], "file": t["file"], "sha256": t["sha256"], "faces": t["faces"]} for t in reg], "results": results,
+                "preview_base_url": preview_base_url, "previews": previews, "preview_errors": preview_errors}
     write_json(os.path.join(out, "PUBLISH_MANIFEST.json"), manifest)
     if reg:
         verify(out)
@@ -202,6 +242,19 @@ def verify(bundle: str) -> str:
             raise Refused("%s: the note marks restricted footage" % t["id"])
         if sha256_file(os.path.join(bundle, "templates", t["file"])) != t["sha256"]:
             raise Refused("%s: file does not match the registry SHA-256" % t["id"])
+    for tid, c in cat.items():                                                     # a preview_url must be https and point at a real JPEG of THIS template inside the bundle
+        pu = c.get("preview_url")
+        if pu is None:
+            continue
+        name = str(pu).rsplit("/", 1)[-1]
+        if not str(pu).startswith("https://") or not PREVIEW_NAME_RE.match(name) or not name.startswith(tid + "-"):
+            raise Refused("%s: preview_url must be an https address ending in %s-<12 hex>.jpg" % (tid, tid))
+        pth = os.path.join(bundle, PREVIEW_DIR, name)
+        if not os.path.isfile(pth):
+            raise Refused("%s: the preview picture %s is missing from the bundle" % (tid, name))
+        with open(pth, "rb") as fh:
+            if fh.read(3) != b"\xff\xd8\xff":
+                raise Refused("%s: the preview picture is not a JPEG" % tid)
     reg_sha = sha256_file(rp)
     mirror = tempfile.mkdtemp(prefix="pubverify_")                                 # a folder that mimics the bucket: the worker's real start-up sync runs against it
     try:
@@ -236,6 +289,10 @@ def apply(bundle: str, confirm_bucket: str, allow_removal: bool, env=os.environ)
             raise Refused("the bucket's registry has ids this bundle lacks (%s): rebuild with --base-dir or pass --allow-removal" % ", ".join(dropped))
         for t in doc:
             s3.put_file("templates/" + t["file"], os.path.join(bundle, "templates", t["file"]))
+        pdir = os.path.join(bundle, PREVIEW_DIR)
+        for name in (sorted(os.listdir(pdir)) if os.path.isdir(pdir) else []):                # still pictures next to the videos, before the registry
+            if PREVIEW_NAME_RE.match(name):
+                s3.put_file("%s/%s" % (PREVIEW_DIR, name), os.path.join(pdir, name))
         s3.put_file(REGISTRY_KEY, os.path.join(bundle, "templates", "registry.json"))        # LAST
         back = os.path.join(tmp, "back.json")
         s3.get_file(REGISTRY_KEY, back)
@@ -250,18 +307,20 @@ def main(argv) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
     b = sp.add_parser("build"); b.add_argument("--ids", required=True); b.add_argument("--admin-dir", default=os.path.join(REPO, "out", "dev_admin"))
-    b.add_argument("--out"); b.add_argument("--base-dir"); b.add_argument("--mask", default="box")
+    b.add_argument("--out"); b.add_argument("--base-dir"); b.add_argument("--mask", default="box"); b.add_argument("--preview-base-url")
     v = sp.add_parser("verify"); v.add_argument("--bundle", required=True)
     a = sp.add_parser("apply"); a.add_argument("--bundle", required=True); a.add_argument("--confirm-bucket", required=True); a.add_argument("--allow-removal", action="store_true")
     args = ap.parse_args(argv)
     try:
         if args.cmd == "build":
             out = args.out or os.path.join(REPO, "out", "publish", datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
-            m = build([x.strip() for x in args.ids.split(",") if x.strip()], args.admin_dir, out, args.base_dir, args.mask)
+            m = build([x.strip() for x in args.ids.split(",") if x.strip()], args.admin_dir, out, args.base_dir, args.mask, preview_base_url=args.preview_base_url)
             for k, r in m["results"].items():
                 print("%-32s %s" % (k, r))
             if not m["templates"]:
                 print("nothing publishable: no bundle content"); return 1
+            print("previews: %d made%s%s" % (len(m["previews"]), "" if m["preview_base_url"] else " (no --preview-base-url: the catalog has no preview_url yet)",
+                  "; FAILED for: " + ", ".join(sorted(m["preview_errors"])) if m["preview_errors"] else ""))
             print("bundle: %s\nTEMPLATES_REGISTRY_SHA256=%s" % (out, m["templates_registry_sha256"]))
             return 0 if all(r.startswith("built") for r in m["results"].values()) else 2
         if args.cmd == "verify":
