@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { API_BASE } from "../api.ts";
-import { listDevices, removeDevice, type AdminDevice, AdminApiError, createPartner, deleteStaged, listPartners, listPublished, listStaged, publishTemplate, rejectTemplate, revokePartner, stageTemplate, type Partner, type PublishedList, type StagedTemplate } from "../adminApi.ts";
+import { fetchStagedVideo, listDevices, removeDevice, type AdminDevice, AdminApiError, createPartner, deleteStaged, listPartners, listPublished, listStaged, publishTemplate, rejectTemplate, revokePartner, stageTemplate, type Partner, type PublishedList, type StagedTemplate } from "../adminApi.ts";
 import { NEW_CATEGORY, categoryChoices, categoryLabel, slugCategory } from "../categories.ts";
 
 // OWNER-ONLY page for the PRODUCTION API (route #/prod-admin, built only with VITE_ADMIN_PAGE=1). Add a template, then Publish it: the server adds the AI label, updates the registry and uploads to the bucket.
@@ -21,6 +21,11 @@ export function ProdAdmin() {
   const [newCat, setNewCat] = useState("");
   const choices = categoryChoices((rows ?? []).map((r) => r.category));
   const category = cat === NEW_CATEGORY ? slugCategory(newCat) : cat;
+  const [player, setPlayer] = useState<{ id: string; title: string; url: string } | null>(null);   // staged video being previewed (a blob: URL made from the owner-only download)
+  function closePlayer() { setPlayer((p) => { if (p) URL.revokeObjectURL(p.url); return null; }); }
+  function onPreview(id: string, title: string) {
+    guard("Preview", async () => { const blob = await fetchStagedVideo(fetch, API_BASE, token, id); closePlayer(); setPlayer({ id, title, url: URL.createObjectURL(blob) }); });
+  }
   const [devs, setDevs] = useState<{ max: number; devices: AdminDevice[] } | null>(null);
 
   async function guard(label: string, fn: () => Promise<void>) {
@@ -119,9 +124,13 @@ export function ProdAdmin() {
             <td>{t.duration_s}s<br /><span className="muted small">{t.width}x{t.height}</span></td>
             <td>{mb(t.size_bytes)}<br /><span className="sha">{t.sha256.slice(0, 16)}</span></td>
             <td><span className={`pill ${t.validation === "pass" ? "ok" : "warn"}`}>{t.validation.replace("_", " ")}</span> <span className={`pill ${t.published ? "ok" : "warn"}`}>{t.published ? "published" : "not published"}</span>{t.approval && <> <span className={`pill ${t.approval === "approved" ? "ok" : "warn"}`}>{t.approval}</span></>}{t.reject_reason && <><br /><span className="muted small">{t.reject_reason}</span></>}</td>
-            <td><button disabled={busy} onClick={() => onPublish(t)}>{t.partner && t.approval !== "approved" ? "Approve & publish" : t.published ? "Publish again" : "Publish"}</button> {t.partner && t.approval === "pending" && <button className="link" disabled={busy} onClick={() => onReject(t)}>Reject</button>} <button className="link" disabled={busy} onClick={() => onDelete(t)}>Delete</button></td>
+            <td><button className="link" disabled={busy} onClick={() => onPreview(t.id, t.title)}>Preview</button> <button disabled={busy} onClick={() => onPublish(t)}>{t.partner && t.approval !== "approved" ? "Approve & publish" : t.published ? "Publish again" : "Publish"}</button> {t.partner && t.approval === "pending" && <button className="link" disabled={busy} onClick={() => onReject(t)}>Reject</button>} <button className="link" disabled={busy} onClick={() => onDelete(t)}>Delete</button></td>
           </tr>)}
         </tbody></table>}
+        {player && <div data-testid="prod-player" className="adm-section">
+          <p><strong>{player.title}</strong> <code>{player.id}</code> <span className="muted small">source video, before the AI label is added</span> <button className="link" onClick={closePlayer}>Close</button></p>
+          <video src={player.url} controls autoPlay loop playsInline style={{ maxHeight: 420, maxWidth: "100%", borderRadius: 8, background: "#000" }} />
+        </div>}
       </>}
       {rows && live !== undefined && <section data-testid="prod-live" className="adm-section">
         <h2>Published (live) templates <span className="muted small">({live ? live.templates.length : 0})</span></h2>
@@ -135,7 +144,7 @@ export function ProdAdmin() {
                 <td>{t.section}{t.private_category && <><br /><span className="muted small">{t.private_category}</span></>}</td>
                 <td>{t.faces}{t.slot_labels && <><br /><span className="muted small">{t.slot_labels.join(" / ")}</span></>}</td>
                 <td>{t.duration_s}s<br /><span className="muted small">{t.width}x{t.height}</span></td>
-                <td>{t.preview_url ? <a href={t.preview_url} target="_blank" rel="noreferrer">preview</a> : <span className="muted small">none</span>}</td>
+                <td>{t.preview_url ? <a href={t.preview_url} target="_blank" rel="noreferrer">preview</a> : <span className="muted small">no public preview</span>}{rows.some((r) => r.id === t.id) && <> <button className="link" disabled={busy} onClick={() => onPreview(t.id, t.title)}>Play</button></>}</td>
               </tr>)}
             </tbody></table>}
           {live.withheld.length > 0 && <p className="muted small">Withheld by the production review (not shown to apps): {live.withheld.map((w) => `${w.id} (${w.reasons.join("; ")})`).join(", ")}</p>}

@@ -1,13 +1,22 @@
 // The production admin client: token handling, request shape, error mapping. No network: fetch is a fake.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { AdminApiError, adminPageEnabled, createPartner, deleteStaged, listPartners, listPublished, revokePartner, rejectTemplate, listStaged, stageTemplate, type Fetch } from "../src/adminApi.ts";
+import { AdminApiError, adminPageEnabled, createPartner, deleteStaged, fetchStagedVideo, listPartners, listPublished, revokePartner, rejectTemplate, listStaged, stageTemplate, type Fetch } from "../src/adminApi.ts";
 
 const reply = (status: number, body: unknown): Response => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 function fake(status: number, body: unknown) { const calls: { url: string; init: RequestInit }[] = []; const f = (async (url: string, init: RequestInit) => { calls.push({ url, init }); return reply(status, body); }) as unknown as Fetch; return { f, calls }; }
 const hdr = (c: { init: RequestInit }) => (c.init.headers as Record<string, string>).Authorization;
 
 describe("admin client", () => {
+  it("fetches a staged video as a blob with the token (a <video> tag cannot send headers)", async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const f = (async (url: string, init: RequestInit) => { calls.push({ url, init }); return new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { "Content-Type": "video/mp4" } }); }) as unknown as Fetch;
+    const b = await fetchStagedVideo(f, "https://api.test/", "tok", "a b");
+    assert.equal(b.size, 3);
+    assert.equal(calls[0].url, "https://api.test/v1/admin/templates/a%20b/video");
+    assert.equal((calls[0].init.headers as Record<string, string>).Authorization, "Bearer tok");
+    await assert.rejects(fetchStagedVideo(fake(404, { error: { code: "NOT_FOUND", message: "The video file is missing on the server." } }).f, "https://a", "t", "x"), /missing/);
+  });
   it("sends the token only as a Bearer header and trims the base URL", async () => {
     const { f, calls } = fake(200, { templates: [{ id: "a" }] });
     assert.deepEqual((await listStaged(f, "https://api.test/", "  tok  ")).map((t) => t.id), ["a"]);

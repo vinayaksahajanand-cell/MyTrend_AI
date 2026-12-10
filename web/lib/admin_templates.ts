@@ -123,6 +123,16 @@ export async function getStaged(cfg: AdminConfig, id: string): Promise<StagedTem
   return t;
 }
 
+/** The staged SOURCE video of one template, for the owner's preview player. Only a path that state.json names and whose name is the recorded sha256 is read. */
+export async function readStagedVideo(cfg: AdminConfig, id: string): Promise<Buffer> {
+  if (!ADMIN_ID_RE.test(id)) throw NOT_FOUND();
+  const st = await readJson<State>(path.join(cfg.dir, "state.json"), emptyState());
+  const e = st.entries[id];
+  if (!e || !SHA_RE.test(e.upload.sha256)) throw new ApiError("NOT_FOUND", "no such staged template", 404, "No such template.");
+  try { return await fs.readFile(path.join(cfg.dir, "uploads", id, e.upload.sha256 + ".mp4")); }
+  catch { throw new ApiError("NOT_FOUND", "video file missing", 404, "The video file is missing on the server."); }
+}
+
 /** ffprobe: width, height, fps, frames, duration of the first video stream. Anything unreadable is refused (fails closed: the 10 s rule must be checkable). */
 export function ffprobeFacts(cmd: string, timeoutMs = 30000): Probe {
   return (file) => new Promise<Facts>((resolve, reject) => {

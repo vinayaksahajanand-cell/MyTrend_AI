@@ -30,6 +30,12 @@ curl -X DELETE -H "Authorization: Bearer $OWNER_TOKEN" https://API/v1/admin/temp
 ```
 Two-person: `-F faces=2 -F slot_label_1="Person on the left" -F slot_label_2="Person on the right"`. Category `romance_kissing` gives the id an `rk_` prefix (private 18+ tab). Same id twice = 409.
 
+## Preview before Publish
+
+- `GET /v1/admin/templates/<id>/video` (owner token) returns the staged SOURCE video (`video/mp4`, never cached). It is the video as uploaded, before the AI label is added.
+- On the admin page, **Preview** in the staged list (and **Play** in the Published list, for templates still staged) downloads it with your token and plays it in the page. A `<video>` tag cannot send the Authorization header, so the page fetches it as a blob.
+- The public `preview_url` of a published template needs `TEMPLATE_PREVIEW_BASE_URL` (an https address where the labelled files are readable). Without it the Published list says "no public preview".
+
 ## Device limit (first 4 devices)
 The owner token works only on the **first 4 devices** that use it (`ADMIN_MAX_DEVICES`, default 4, `0` = off). A device is a browser: the admin page makes a random id once, keeps it in that browser's localStorage and sends it as `X-Mytrend-Device` (plus a short `X-Mytrend-Device-Name`). The server stores only the SHA-256 of each id in `ADMIN_TEMPLATES_DIR/admin_devices.json`.
 - The first 4 devices to log in with the right token are registered. A 5th gets `403` ("already used on 4 devices"). A wrong token never registers anything.

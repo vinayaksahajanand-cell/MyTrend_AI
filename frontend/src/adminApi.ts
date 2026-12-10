@@ -20,7 +20,7 @@ export function deviceId(store: Pick<Storage, "getItem" | "setItem"> | null = ty
   return id;
 }
 export interface AdminDevice { id: string; label: string; first_seen: string; last_seen: string; current: boolean }
-async function run<T>(f: Fetch, url: string, init: RequestInit, token: string, ok: (b: any) => T): Promise<T> {
+async function run<T>(f: Fetch, url: string, init: RequestInit, token: string, ok: (b: any) => T, raw = false): Promise<T> {
   if (!token.trim()) throw new AdminApiError(0, "Enter the owner token first.");
   let res: Response;
   const auth = { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token.trim()}` };
@@ -31,8 +31,8 @@ async function run<T>(f: Fetch, url: string, init: RequestInit, token: string, o
     try { res = await f(url, { ...init, headers: auth }); }
     catch { throw new AdminApiError(0, "Could not reach the API (is it running, and does API_CORS_ORIGINS include this page's address?)."); }
   }
-  const body = res.status === 204 ? null : await res.json().catch(() => null);
-  if (res.status === 404 && body?.error?.code === "NOT_FOUND" && init.method === undefined) throw new AdminApiError(404, "The admin is not enabled on this API (ADMIN_TOKEN_SHA256 / ADMIN_TEMPLATES_DIR).");
+  const body = res.status === 204 ? null : raw && res.ok ? await res.blob() : await res.json().catch(() => null);
+  if (res.status === 404 && body?.error?.code === "NOT_FOUND" && init.method === undefined && !raw) throw new AdminApiError(404, "The admin is not enabled on this API (ADMIN_TOKEN_SHA256 / ADMIN_TEMPLATES_DIR).");
   if (res.status === 401) throw new AdminApiError(401, "The owner token was refused.");
   if (!res.ok) throw new AdminApiError(res.status, String(body?.error?.message || `HTTP ${res.status}`));
   return ok(body);
@@ -73,3 +73,6 @@ export const removeDevice = (f: Fetch, baseUrl: string, token: string, id: strin
 
 /** The page and its nav link exist only in a build made with VITE_ADMIN_PAGE=1 (a public build has neither). */
 export const adminPageEnabled = (env: { VITE_ADMIN_PAGE?: string }) => env.VITE_ADMIN_PAGE === "1";
+
+/** The staged source video as a Blob (a <video> tag cannot send the Authorization header). Play it with URL.createObjectURL and revoke the URL when done. */
+export const fetchStagedVideo = (f: Fetch, baseUrl: string, token: string, id: string) => run<Blob>(f, `${base(baseUrl)}/v1/admin/templates/${encodeURIComponent(id)}/video`, {}, token, (b) => b as Blob, true);
