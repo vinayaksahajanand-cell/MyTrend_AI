@@ -144,3 +144,5 @@ video { width: 100%; max-height: 70vh; border-radius: var(--radius); background:
   .grid { grid-template-columns: repeat(2, 1fr); gap: 12px; } .tbody { padding: 10px; } .usehint { display: none; } .bar { padding: 10px 14px; } main { padding: 16px 12px 32px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+
+.admpreview { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.75); display: grid; place-items: center; padding: 16px; } .admpreview-box { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; max-width: 420px; width: 100%; max-height: 95vh; overflow: auto; } .admpreview-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; } .admpreview-head button { margin-left: auto; padding: 4px 12px; } .admpreview-video { width: 100%; max-height: 72vh; border-radius: 10px; background: #000; object-fit: contain; }
