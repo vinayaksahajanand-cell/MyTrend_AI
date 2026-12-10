@@ -30,6 +30,12 @@ describe("admin client", () => {
     await assert.rejects(listStaged(fake(404, { error: { code: "NOT_FOUND" } }).f, "https://a", "t"), /not enabled/);
     await assert.rejects(deleteStaged(fake(404, { error: { code: "NOT_FOUND", message: "No such template." } }).f, "https://a", "t", "x"), /No such template/);
     await assert.rejects(listStaged((async () => { throw new TypeError("net"); }) as unknown as Fetch, "https://a", "t"), /Could not reach/);
+    // an older API refuses the device headers in its CORS answer: the call is retried with the token only
+    const seen: Array<Record<string, string>> = [];
+    const old = (async (_u: string, init: RequestInit) => { const h = init.headers as Record<string, string>; seen.push(h); if ("X-Mytrend-Device" in h) throw new TypeError("blocked by CORS"); return new Response(JSON.stringify({ templates: [] }), { status: 200 }); }) as unknown as Fetch;
+    await listStaged(old, "https://a", "t");
+    assert.equal(seen.length, 2);
+    assert.ok(!("X-Mytrend-Device" in seen[1]) && seen[1].Authorization === "Bearer t");
   });
   it("posts the multipart form with the documented field names (slot labels only for two people)", async () => {
     const solo = fake(201, { template: { id: "x" } });

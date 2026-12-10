@@ -23,8 +23,14 @@ export interface AdminDevice { id: string; label: string; first_seen: string; la
 async function run<T>(f: Fetch, url: string, init: RequestInit, token: string, ok: (b: any) => T): Promise<T> {
   if (!token.trim()) throw new AdminApiError(0, "Enter the owner token first.");
   let res: Response;
-  try { res = await f(url, { ...init, headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token.trim()}`, "X-Mytrend-Device": deviceId(), "X-Mytrend-Device-Name": (typeof navigator === "undefined" ? "browser" : navigator.platform || "browser").slice(0, 40) } }); }
-  catch { throw new AdminApiError(0, "Could not reach the API (is it running, and does API_CORS_ORIGINS include this page's address?)."); }
+  const auth = { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token.trim()}` };
+  const withDevice = { ...auth, "X-Mytrend-Device": deviceId(), "X-Mytrend-Device-Name": (typeof navigator === "undefined" ? "browser" : navigator.platform || "browser").slice(0, 40) };
+  try { res = await f(url, { ...init, headers: withDevice }); }
+  catch {
+    // An API that predates the device limit does not list the device headers in its CORS answer, so the browser refuses the call before it is sent. Retry once with the token only; such an API has no device limit to apply.
+    try { res = await f(url, { ...init, headers: auth }); }
+    catch { throw new AdminApiError(0, "Could not reach the API (is it running, and does API_CORS_ORIGINS include this page's address?)."); }
+  }
   const body = res.status === 204 ? null : await res.json().catch(() => null);
   if (res.status === 404 && body?.error?.code === "NOT_FOUND" && init.method === undefined) throw new AdminApiError(404, "The admin is not enabled on this API (ADMIN_TOKEN_SHA256 / ADMIN_TEMPLATES_DIR).");
   if (res.status === 401) throw new AdminApiError(401, "The owner token was refused.");
