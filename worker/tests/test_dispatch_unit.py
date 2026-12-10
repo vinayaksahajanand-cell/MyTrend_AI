@@ -67,7 +67,7 @@ class TestRunPodTransport(unittest.TestCase):
         self.assertEqual(json.loads(body), {"input": {"job_id": jid(1)}})                                  # nothing else travels: no photo, no user data
 
     def test_status_mapping(self):
-        for status, outcome, reason in ((401, "fatal", "unauthorized"), (403, "fatal", "unauthorized"), (404, "fatal", "endpoint_not_found"), (400, "fatal", "bad_request"),
+        for status, outcome, reason in ((401, "fatal", "unauthorized"), (403, "fatal", "unauthorized"), (404, "fatal", "endpoint_not_found"), (400, "fatal", "bad_request"), (409, "fatal", "endpoint_paused"),
                                          (422, "fatal", "bad_request"), (429, "retry", "http_429"), (500, "retry", "http_500"), (502, "retry", "http_502"),
                                          (503, "retry", "http_503"), (408, "retry", "http_408"), (302, "fatal", "unexpected_status"), (418, "fatal", "unexpected_status")):
             with self.subTest(status=status):

@@ -114,6 +114,8 @@ class RunPodTransport(Transport):
             return SendResult("fatal", reason="endpoint_not_found")
         if status in (400, 422):
             return SendResult("fatal", reason="bad_request")
+        if status == 409:                                                            # RunPod: ENDPOINT_PAUSED (max workers is 0); an operator setting, so stop and say so
+            return SendResult("fatal", reason="endpoint_paused")
         if status in (408, 425, 429) or 500 <= status <= 599:
             return SendResult("retry", reason="http_%d" % status)
         return SendResult("fatal", reason="unexpected_status")

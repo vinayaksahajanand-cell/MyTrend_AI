@@ -1,0 +1,2 @@
+FROM ghcr.io/vinayaksahajanand-cell/mytrend-worker:proud-nod-test-20261208
+COPY worker/*.py /opt/mytrend/worker/

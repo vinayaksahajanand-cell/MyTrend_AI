@@ -527,7 +527,8 @@ def start() -> None:
     try:
         rt = get_runtime()                                                     # cold-start work happens before the first job is accepted
     except Exception as exc:                                                   # bad configuration or missing files: one clean line (type only), no traceback
-        log.error("runtime could not be built at start-up", extra={"event": "startup_error", "type": type(exc).__name__, "code": getattr(exc, "code", None)})
+        log.error("runtime could not be built at start-up: %s code=%s" % (type(exc).__name__, getattr(exc, "code", None)),      # type and code in the message itself: the platform log view shows only the message
+                  extra={"event": "startup_error", "type": type(exc).__name__, "code": getattr(exc, "code", None)})
         raise RuntimeError("start_failed")
     pre = rt.warm_up()                                                         # model hashing + GPU/ONNX facts, once, timed
     if not pre.ok:
