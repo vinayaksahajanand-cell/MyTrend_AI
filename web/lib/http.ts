@@ -42,8 +42,9 @@ function fail(e: unknown, requestId: string): Response {
 }
 
 /** Wraps a handler. auth=false for public routes (health). partnerOnly=true: only a partner key (mtk_) is accepted, and the X-Mytrend-End-User header is optional
- * (the routes are about the KEY's own templates, not an end user's jobs). Never throws. */
-export function route(handler: Handler, opts: { auth?: boolean; partnerOnly?: boolean } = {}) {
+ * (the routes are about the KEY's own templates, not an end user's jobs). defaultEndUser: a partner key without the X-Mytrend-End-User header is treated as that one end user (used by the
+ * simple routes, so a partner needs only the key; a key that DOES send the header still gets its own isolated user). A partner key may be sent as `X-API-Key: mtk_...` instead of a Bearer token. Never throws. */
+export function route(handler: Handler, opts: { auth?: boolean; partnerOnly?: boolean; defaultEndUser?: string } = {}) {
   const auth = opts.auth !== false;
   return async (req: Request, rc: RouteCtx = {}): Promise<Response> => {
     const requestId = randomUUID();
@@ -61,12 +62,15 @@ export function route(handler: Handler, opts: { auth?: boolean; partnerOnly?: bo
       if (rt.limiter) limited(rt.limiter.checkIp(clientIp(req, rt.trustProxy === true)));       // before authentication: bounds guessing and token-verification load
       let partnerKey: string | null = null;
       if (auth) {
-        const tok = bearerToken(req);
+        const apiKey = req.headers.get("x-api-key");
+        const tok = apiKey !== null ? apiKey.trim() : bearerToken(req);                 // X-API-Key is for partner keys only; without it the Bearer token is read exactly as before
+        if (apiKey !== null && !tok.startsWith("mtk_")) throw new ApiError("UNAUTHENTICATED", "a partner key is required");
         if (opts.partnerOnly && !tok.startsWith("mtk_")) throw new ApiError("UNAUTHENTICATED", "a partner key is required");
         if (tok.startsWith("mtk_")) {                                    // a partner API key (server-to-server); a normal user token never starts with mtk_
           if (!rt.partners) throw new ApiError("UNAUTHENTICATED", "partner keys are not enabled");
-          const p = rt.partners(tok, req.headers.get("x-mytrend-end-user") ?? (opts.partnerOnly ? "_templates" : null));
+          const p = rt.partners(tok, req.headers.get("x-mytrend-end-user") ?? (opts.defaultEndUser ?? (opts.partnerOnly ? "_templates" : null)));
           userId = p.userId; partnerKey = p.keyId;
+          if (rt.partners.scope) rt.catalog.scopeOf = rt.partners.scope;          // a key limited to some categories sees and uses only those
           if (rt.limiter) limited(rt.limiter.checkUser("key" + partnerKey, req.method === "POST"));       // one bucket for the whole key, on top of the per-end-user bucket below
         } else userId = (await rt.verify(tok)).userId;
       }
@@ -109,13 +113,13 @@ export async function readBodyLimited(req: Request, max = LIMITS.maxBodyBytes): 
   return Buffer.concat(chunks);
 }
 
-export interface JobForm { templateId: string | null; ageConfirmed: boolean; ageConfirmed2: boolean | null; rightsConfirmed?: boolean; rightsConfirmed2?: boolean | null; photo: Buffer | null; photo2: Buffer | null }
+export interface JobForm { templateId: string | null; ageConfirmed: boolean; ageConfirmed2: boolean | null; rightsConfirmed?: boolean; rightsConfirmed2?: boolean | null; photo: Buffer | null; photo2: Buffer | null; extra?: Record<string, string> }
 
 const TEXT_FIELDS = new Set(["template_id", "age_confirmed", "age_confirmed_2", "rights_confirmed", "rights_confirmed_2"]);
 const FILE_FIELDS = new Set(["photo", "photo_2"]);
 
 /** Parses the multipart upload strictly: only the documented fields, each once, text where text is expected and a file where a file is expected. */
-export async function parseJobForm(req: Request): Promise<JobForm> {
+export async function parseJobForm(req: Request, o: { aliases?: Record<string, string>; extraText?: readonly string[] } = {}): Promise<JobForm> {
   const ct = req.headers.get("content-type") ?? "";
   if (!/^multipart\/form-data;\s*boundary=/i.test(ct)) throw new ApiError("INVALID_REQUEST", "not multipart/form-data", 415);
   const body = await readBodyLimited(req);
@@ -124,7 +128,13 @@ export async function parseJobForm(req: Request): Promise<JobForm> {
   const seen = new Set<string>();
   const text: Record<string, string> = {};
   const files: Record<string, Buffer> = {};
-  for (const [name, value] of fd.entries()) {
+  const extraNames = new Set(o.extraText ?? []), extra: Record<string, string> = {};
+  for (const [rawName, value] of fd.entries()) {
+    const name = o.aliases?.[rawName] ?? rawName;                       // the simple API names the photos image / image_2; they are the same fields, and sending both spellings is a repeat
+    if (typeof value === "string" && extraNames.has(name)) {            // extra text fields (the simple API's `category`): at most once, short, kept apart from the job fields
+      if (seen.has(name) || value.length > 64) throw new ApiError("INVALID_REQUEST", "bad text field");
+      seen.add(name); extra[name] = value.trim(); continue;
+    }
     if (seen.has(name) || !(TEXT_FIELDS.has(name) || FILE_FIELDS.has(name))) throw new ApiError("INVALID_REQUEST", `unexpected or repeated field ${name.slice(0, 20)}`);
     seen.add(name);
     if (typeof value === "string") {
@@ -143,6 +153,7 @@ export async function parseJobForm(req: Request): Promise<JobForm> {
     rightsConfirmed2: "rights_confirmed_2" in text ? text.rights_confirmed_2 === "true" : null,
     photo: files.photo ?? null,
     photo2: files.photo_2 ?? null,
+    ...(o.extraText ? { extra } : {}),
   };
 }
 

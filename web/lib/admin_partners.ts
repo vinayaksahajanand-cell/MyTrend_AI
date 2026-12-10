@@ -4,13 +4,14 @@
 import { createHash, randomBytes } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { CATEGORY_RE } from "./catalog";
 import { ApiError } from "./errors";
 import type { PartnerKeyRecord } from "./partner_keys";
 
 type Env = Record<string, string | undefined>;
 export const partnerFileFromEnv = (env: Env = process.env): string | null => { const p = (env.PARTNER_KEYS_PATH ?? "").trim(); return p ? path.resolve(p) : null; };
-export interface PartnerView { id: string; name: string; status: "active" | "revoked"; created: string; expires: string | null }
-const view = (k: PartnerKeyRecord): PartnerView => ({ id: k.id, name: k.name, status: k.status, created: k.created, expires: k.expires ?? null });   // never the hash
+export interface PartnerView { id: string; name: string; status: "active" | "revoked"; created: string; expires: string | null; categories: string[] | null }
+const view = (k: PartnerKeyRecord): PartnerView => ({ id: k.id, name: k.name, status: k.status, created: k.created, expires: k.expires ?? null, categories: k.categories?.length ? k.categories : null });   // never the hash
 const bad = (why: string) => new ApiError("INVALID_REQUEST", why, 400, "The request is not valid: " + why);
 const NOT_FOUND = () => new ApiError("NOT_FOUND", "no such key", 404, "No such key.");
 
@@ -30,7 +31,7 @@ export function requirePartnerFile(file: string | null): string { if (!file) thr
 
 export async function listPartners(file: string): Promise<PartnerView[]> { return (await load(file)).keys.map(view); }
 
-export function createPartner(file: string, input: { name?: unknown; expires?: unknown }, now: () => Date = () => new Date()): Promise<{ key: string; partner: PartnerView }> {
+export function createPartner(file: string, input: { name?: unknown; expires?: unknown; categories?: unknown }, now: () => Date = () => new Date()): Promise<{ key: string; partner: PartnerView }> {
   return locked(async () => {
     const name = typeof input.name === "string" ? input.name.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 80) : "";
     if (!name) throw bad("name is required (at most 80 characters)");
@@ -41,11 +42,19 @@ export function createPartner(file: string, input: { name?: unknown; expires?: u
       if (t <= now().getTime()) throw bad("expires must be in the future");
       expires = new Date(t).toISOString();
     }
+    let categories: string[] | null = null;
+    if (input.categories !== undefined && input.categories !== null && input.categories !== "") {
+      const raw = Array.isArray(input.categories) ? input.categories : typeof input.categories === "string" ? input.categories.split(",") : null;
+      if (!raw) throw bad("categories must be a list like [\"romance_kissing\"]");
+      const slugs = [...new Set(raw.map((c) => typeof c === "string" ? c.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40).replace(/_+$/, "") : ""))];
+      if (slugs.some((c) => !CATEGORY_RE.test(c))) throw bad("every category must be lowercase letters, digits and _");
+      categories = slugs.length ? slugs : null;
+    }
     const doc = await load(file);
     let id = randomBytes(4).toString("hex");
     while (doc.keys.some((k) => k.id === id)) id = randomBytes(4).toString("hex");
     const secret = randomBytes(24).toString("hex");
-    const rec: PartnerKeyRecord = { id, name, hash: createHash("sha256").update(secret).digest("hex"), status: "active", created: now().toISOString(), expires };
+    const rec: PartnerKeyRecord = { id, name, hash: createHash("sha256").update(secret).digest("hex"), status: "active", created: now().toISOString(), expires, categories };
     doc.keys.push(rec);
     await save(file, doc);
     console.info(`admin_partner_created id=${id}`);

@@ -84,7 +84,17 @@ export class Catalog {
   }
 
   /** `partnerKey` = the partner key id of the caller (null/undefined for a normal user). A partner's own template is shown only to that key; everyone else gets the same answer as for an unknown id. */
-  private visible(id: string, partnerKey?: string | null): boolean { const o = this.owners.get(id); return o === undefined || o === partnerKey; }
+  /** Set by the request layer: the categories a partner key is limited to (null = all). A limited key sees, and can start, only templates of those categories (plus its own templates). */
+  scopeOf: (keyId: string) => string[] | null = () => null;
+  private visible(id: string, partnerKey?: string | null): boolean {
+    const o = this.owners.get(id);
+    if (o !== undefined) return o === partnerKey;
+    if (!partnerKey) return true;
+    const scope = this.scopeOf(partnerKey);
+    if (!scope) return true;
+    const c = this.items.get(id)?.category;
+    return !!c && scope.includes(c);
+  }
   list(section?: TemplateSection, partnerKey?: string | null): PublicTemplate[] { this.reload(); const all = [...this.items.values()].filter((t) => this.visible(t.id, partnerKey)); return section ? all.filter((t) => t.section === section) : all; }
   get(id: string, partnerKey?: string | null): PublicTemplate | null { this.reload(); return typeof id === "string" && this.visible(id, partnerKey) ? this.items.get(id) ?? null : null; }
 }

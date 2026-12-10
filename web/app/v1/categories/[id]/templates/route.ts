@@ -16,5 +16,5 @@ export const GET = route(async ({ req, rt, params, partnerKey }) => {
   if (faces !== null && faces !== "1" && faces !== "2") throw new ApiError("INVALID_REQUEST", "faces must be 1 or 2");
   const templates = rt.catalog.list((section as TemplateSection | null) ?? undefined, partnerKey).filter((t) => t.category === params.id && (faces === null || t.faces === Number(faces)));
   return json({ category: params.id, templates });
-});
+}, { defaultEndUser: "_default" });        // read-only: a partner may browse with just its key
 export const OPTIONS = preflight;

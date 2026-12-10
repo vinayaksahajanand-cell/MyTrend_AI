@@ -12,8 +12,8 @@ import { USER_RE } from "./jobs";
 export const PARTNER_KEY_RE = /^mtk_([a-f0-9]{8})_([a-f0-9]{48})$/;
 export const END_USER_RE = /^[A-Za-z0-9_.@:-]{1,128}$/;          // the partner's own id for its user (an opaque string); hashed, never stored or logged raw
 
-export interface PartnerKeyRecord { id: string; name: string; hash: string; status: "active" | "revoked"; created: string; expires?: string | null }
-export type PartnerVerifier = (token: string, endUser: string | null) => { userId: string; keyId: string };
+export interface PartnerKeyRecord { id: string; name: string; hash: string; status: "active" | "revoked"; created: string; expires?: string | null; categories?: string[] | null }
+export type PartnerVerifier = ((token: string, endUser: string | null) => { userId: string; keyId: string }) & { scope?: (keyId: string) => string[] | null };
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
@@ -38,7 +38,7 @@ export function createPartnerVerifier(path: string, now: () => number = Date.now
       return cache.keys;
     } catch { cache = null; return new Map(); }
   };
-  return (token, endUser) => {
+  const verify = (token: string, endUser: string | null) => {
     const m = PARTNER_KEY_RE.exec(token);
     const rec = m ? load().get(m[1]) : undefined;
     const expected = Buffer.from(rec?.hash ?? "0".repeat(64), "hex");
@@ -49,4 +49,6 @@ export function createPartnerVerifier(path: string, now: () => number = Date.now
     if (!endUser || !END_USER_RE.test(endUser)) throw new ApiError("INVALID_REQUEST", "X-Mytrend-End-User header missing or invalid");
     return { userId: partnerUserId(rec.id, endUser), keyId: rec.id };
   };
+  const scope = (keyId: string): string[] | null => { const c = load().get(keyId)?.categories; return Array.isArray(c) && c.length ? c.filter((x) => typeof x === "string") : null; };
+  return Object.assign(verify, { scope });
 }

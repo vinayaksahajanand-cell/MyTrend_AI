@@ -14,5 +14,5 @@ export const GET = route(async ({ req, rt, partnerKey }) => {
   const counts = new Map<string, number>();
   for (const t of rt.catalog.list((section as TemplateSection | null) ?? undefined, partnerKey)) if (t.category) counts.set(t.category, (counts.get(t.category) ?? 0) + 1);
   return json({ categories: [...counts].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([id, count]) => ({ id, count })) });
-});
+}, { defaultEndUser: "_default" });        // read-only: a partner may browse with just its key
 export const OPTIONS = preflight;
