@@ -9,10 +9,21 @@ export type Fetch = typeof fetch;
 export class AdminApiError extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
 
 const base = (b: string) => b.replace(/\/+$/, "");
+
+// This browser's device id for the owner login's device limit (the API allows the first 4 devices). Random, made once, kept in localStorage; it is NOT the token and unlocks nothing alone.
+export const DEVICE_KEY = "mytrend.admin.device";
+export function deviceId(store: Pick<Storage, "getItem" | "setItem"> | null = typeof localStorage === "undefined" ? null : localStorage): string {
+  try { const old = store?.getItem(DEVICE_KEY); if (old && /^[A-Za-z0-9_-]{16,64}$/.test(old)) return old; } catch { /* storage blocked */ }
+  const bytes = new Uint8Array(24); crypto.getRandomValues(bytes);
+  const id = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  try { store?.setItem(DEVICE_KEY, id); } catch { /* the id then lasts for this page load only, and counts as a new device next time */ }
+  return id;
+}
+export interface AdminDevice { id: string; label: string; first_seen: string; last_seen: string; current: boolean }
 async function run<T>(f: Fetch, url: string, init: RequestInit, token: string, ok: (b: any) => T): Promise<T> {
   if (!token.trim()) throw new AdminApiError(0, "Enter the owner token first.");
   let res: Response;
-  try { res = await f(url, { ...init, headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token.trim()}` } }); }
+  try { res = await f(url, { ...init, headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token.trim()}`, "X-Mytrend-Device": deviceId(), "X-Mytrend-Device-Name": (typeof navigator === "undefined" ? "browser" : navigator.platform || "browser").slice(0, 40) } }); }
   catch { throw new AdminApiError(0, "Could not reach the API (is it running, and does API_CORS_ORIGINS include this page's address?)."); }
   const body = res.status === 204 ? null : await res.json().catch(() => null);
   if (res.status === 404 && body?.error?.code === "NOT_FOUND" && init.method === undefined) throw new AdminApiError(404, "The admin is not enabled on this API (ADMIN_TOKEN_SHA256 / ADMIN_TEMPLATES_DIR).");
@@ -50,6 +61,9 @@ export const listPartners = (f: Fetch, baseUrl: string, token: string) => run(f,
 export const createPartner = (f: Fetch, baseUrl: string, token: string, name: string, expires?: string) =>
   run(f, `${base(baseUrl)}/v1/admin/partners`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, ...(expires ? { expires } : {}) }) }, token, (b) => ({ key: String(b.key), partner: b.partner as Partner }));
 export const revokePartner = (f: Fetch, baseUrl: string, token: string, id: string) => run(f, `${base(baseUrl)}/v1/admin/partners/${encodeURIComponent(id)}`, { method: "DELETE" }, token, (b) => b.partner as Partner);
+
+export const listDevices = (f: Fetch, baseUrl: string, token: string) => run(f, `${base(baseUrl)}/v1/admin/devices`, {}, token, (b) => ({ max: Number(b?.max_devices ?? 0), devices: (b?.devices ?? []) as AdminDevice[] }));
+export const removeDevice = (f: Fetch, baseUrl: string, token: string, id: string) => run(f, `${base(baseUrl)}/v1/admin/devices/${encodeURIComponent(id)}`, { method: "DELETE" }, token, () => undefined);
 
 /** The page and its nav link exist only in a build made with VITE_ADMIN_PAGE=1 (a public build has neither). */
 export const adminPageEnabled = (env: { VITE_ADMIN_PAGE?: string }) => env.VITE_ADMIN_PAGE === "1";

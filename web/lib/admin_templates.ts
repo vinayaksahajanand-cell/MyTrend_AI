@@ -12,6 +12,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { ApiError } from "./errors";
 import { bearerToken } from "./auth";
+import { checkAdminDevice, maxDevicesFromEnv } from "./admin_devices";
 
 export const ADMIN_MAX_BYTES = 200 * 1024 * 1024;
 export const ADMIN_MAX_SECONDS = 10;                       // same rule as the worker (Limits.max_template_seconds) and the strict catalog review
@@ -23,14 +24,14 @@ type Env = Record<string, string | undefined>;
 export interface Facts { width: number; height: number; fps: number; frames: number; duration_s: number }
 export type Probe = (file: string) => Promise<Facts>;
 
-export interface AdminConfig { tokenSha256: string; dir: string; ffprobe: string; ffmpeg?: string; labelPng?: string }
+export interface AdminConfig { tokenSha256: string; dir: string; ffprobe: string; ffmpeg?: string; labelPng?: string; /** most devices that may use the owner token (default 4 from the env; absent or 0 = not enforced) */ maxDevices?: number }
 /** null = admin is not enabled (the routes then behave like unknown paths). */
 export function adminConfigFromEnv(env: Env = process.env): AdminConfig | null {
   const tokenSha256 = (env.ADMIN_TOKEN_SHA256 ?? "").trim().toLowerCase();
   const dir = (env.ADMIN_TEMPLATES_DIR ?? "").trim();
   if (!tokenSha256 || !dir) return null;
   if (!TOKEN_HASH_RE.test(tokenSha256)) return null;       // a malformed setting must not enable anything
-  return { tokenSha256, dir: path.resolve(dir), ffprobe: (env.ADMIN_FFPROBE ?? "ffprobe").trim() || "ffprobe", ffmpeg: (env.ADMIN_FFMPEG ?? "ffmpeg").trim() || "ffmpeg", labelPng: (env.ADMIN_LABEL_PNG ?? "").trim() || undefined };
+  return { tokenSha256, dir: path.resolve(dir), ffprobe: (env.ADMIN_FFPROBE ?? "ffprobe").trim() || "ffprobe", ffmpeg: (env.ADMIN_FFMPEG ?? "ffmpeg").trim() || "ffmpeg", labelPng: (env.ADMIN_LABEL_PNG ?? "").trim() || undefined, maxDevices: maxDevicesFromEnv(env) };
 }
 
 const NOT_FOUND = () => new ApiError("NOT_FOUND", "no such route", 404, "No such route.");
@@ -42,6 +43,7 @@ export function requireAdmin(req: Request, cfg: AdminConfig | null): AdminConfig
   const got = createHash("sha256").update(tok).digest();
   const want = Buffer.from(cfg.tokenSha256, "hex");
   if (got.length !== want.length || !timingSafeEqual(got, want)) { console.warn("admin_rejected"); throw new ApiError("UNAUTHENTICATED", "wrong owner token"); }
+  checkAdminDevice(req, cfg.dir, cfg.maxDevices ?? 0);          // only after the token is right: the first N devices are registered, the next one is refused (403)
   return cfg;
 }
 

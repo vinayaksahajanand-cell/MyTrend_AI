@@ -12,7 +12,7 @@ const TOKEN = "owner-test-token-0123456789abcdef";
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const J = { "content-type": "application/json" };
 let dir: string, file: string, env: TestEnv; const saved = { ...process.env };
-beforeEach(() => { dir = mkdtempSync(path.join(tmpdir(), "mt-partners-")); file = path.join(dir, "keys.json"); env = makeEnv(); process.env.ADMIN_TOKEN_SHA256 = sha(TOKEN); process.env.ADMIN_TEMPLATES_DIR = dir; process.env.PARTNER_KEYS_PATH = file; });
+beforeEach(() => { dir = mkdtempSync(path.join(tmpdir(), "mt-partners-")); file = path.join(dir, "keys.json"); env = makeEnv(); process.env.ADMIN_MAX_DEVICES = "0"; process.env.ADMIN_TOKEN_SHA256 = sha(TOKEN); process.env.ADMIN_TEMPLATES_DIR = dir; process.env.PARTNER_KEYS_PATH = file; });
 afterEach(() => { env.cleanup(); rmSync(dir, { recursive: true, force: true }); process.env = { ...saved }; });
 const post = (b: unknown, token: string | null = TOKEN) => call(listRoute.POST, "POST", "/v1/admin/partners", { token, body: JSON.stringify(b), headers: J });
 
@@ -22,7 +22,7 @@ describe("admin partner keys", () => {
     expect((await call(listRoute.GET, "GET", "/v1/admin/partners", { token: TOKEN })).status).toBe(404);
     process.env.PARTNER_KEYS_PATH = file; delete process.env.ADMIN_TOKEN_SHA256;
     expect((await call(listRoute.GET, "GET", "/v1/admin/partners", { token: TOKEN })).status).toBe(404);
-    process.env.ADMIN_TOKEN_SHA256 = sha(TOKEN);
+    process.env.ADMIN_MAX_DEVICES = "0"; process.env.ADMIN_TOKEN_SHA256 = sha(TOKEN);
     for (const token of [null, "wrong", "mtk_x"]) expect((await call(listRoute.GET, "GET", "/v1/admin/partners", { token })).status).toBe(401);
   });
   it("creates a key shown once, stores only its hash, and the real verifier accepts it; revoke stops it", async () => {

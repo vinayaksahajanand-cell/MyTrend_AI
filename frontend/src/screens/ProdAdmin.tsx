@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { API_BASE } from "../api.ts";
-import { AdminApiError, createPartner, deleteStaged, listPartners, listPublished, listStaged, publishTemplate, rejectTemplate, revokePartner, stageTemplate, type Partner, type PublishedList, type StagedTemplate } from "../adminApi.ts";
+import { listDevices, removeDevice, type AdminDevice, AdminApiError, createPartner, deleteStaged, listPartners, listPublished, listStaged, publishTemplate, rejectTemplate, revokePartner, stageTemplate, type Partner, type PublishedList, type StagedTemplate } from "../adminApi.ts";
 import { NEW_CATEGORY, categoryChoices, categoryLabel, slugCategory } from "../categories.ts";
 
 // OWNER-ONLY page for the PRODUCTION API (route #/prod-admin, built only with VITE_ADMIN_PAGE=1). Add a template, then Publish it: the server adds the AI label, updates the registry and uploads to the bucket.
@@ -21,6 +21,7 @@ export function ProdAdmin() {
   const [newCat, setNewCat] = useState("");
   const choices = categoryChoices((rows ?? []).map((r) => r.category));
   const category = cat === NEW_CATEGORY ? slugCategory(newCat) : cat;
+  const [devs, setDevs] = useState<{ max: number; devices: AdminDevice[] } | null>(null);
 
   async function guard(label: string, fn: () => Promise<void>) {
     setBusy(true); setMsg(null);
@@ -29,6 +30,7 @@ export function ProdAdmin() {
   }
   const refresh = () => guard("Load", async () => {
     setRows(await listStaged(fetch, API_BASE, token));
+    try { setDevs(await listDevices(fetch, API_BASE, token)); } catch { setDevs(null); }
     try { setLive(await listPublished(fetch, API_BASE, token)); } catch { setLive(null); }
     try { setPartners(await listPartners(fetch, API_BASE, token)); } catch (e) { setPartners(e instanceof AdminApiError && e.status === 404 ? null : []); }   // 404 = PARTNER_KEYS_PATH not set on the API: the section stays hidden
   });
@@ -138,6 +140,14 @@ export function ProdAdmin() {
             </tbody></table>}
           {live.withheld.length > 0 && <p className="muted small">Withheld by the production review (not shown to apps): {live.withheld.map((w) => `${w.id} (${w.reasons.join("; ")})`).join(", ")}</p>}
         </>}
+      </section>}
+      {rows && devs && devs.max > 0 && <section data-testid="prod-devices" className="adm-section">
+        <h2>Devices <span className="muted small">({devs.devices.length} of {devs.max} used)</span></h2>
+        <p className="muted small">The owner token works on the first {devs.max} devices that use it. Remove one to free a slot for another device.</p>
+        <table className="adm-table"><thead><tr><th>Device</th><th>First seen</th><th>Last seen</th><th /></tr></thead><tbody>
+          {devs.devices.map((d) => <tr key={d.id}><td><strong>{d.label}</strong> <code>{d.id}</code> {d.current && <span className="pill ok">this device</span>}</td><td>{d.first_seen.slice(0, 16).replace("T", " ")}</td><td>{d.last_seen.slice(0, 16).replace("T", " ")}</td>
+            <td>{!d.current && <button className="link" disabled={busy} onClick={() => guard("Remove device", async () => { await removeDevice(fetch, API_BASE, token, d.id); setMsg({ ok: true, text: "Device removed." }); setDevs(await listDevices(fetch, API_BASE, token)); })}>Remove</button>}</td></tr>)}
+        </tbody></table>
       </section>}
       {rows && partners && <section data-testid="prod-users" className="adm-section">
         <h2>API users</h2>

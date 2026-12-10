@@ -88,7 +88,7 @@ export const preflight = async (req: Request): Promise<Response> => {
   try { rt = getRuntime(); } catch { /* no CORS without a runtime */ }
   const cors = corsHeaders(req, rt);
   if (!cors["Access-Control-Allow-Origin"]) return new Response(null, { status: 204, headers: BASE_HEADERS });
-  return new Response(null, { status: 204, headers: { ...BASE_HEADERS, ...cors, "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Max-Age": "600" } });
+  return new Response(null, { status: 204, headers: { ...BASE_HEADERS, ...cors, "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Mytrend-Device, X-Mytrend-Device-Name", "Access-Control-Max-Age": "600" } });
 };
 
 /** Reads the body with a hard byte limit, even when Content-Length is missing or lies (chunked uploads). */

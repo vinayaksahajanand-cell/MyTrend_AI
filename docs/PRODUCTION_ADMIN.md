@@ -30,6 +30,14 @@ curl -X DELETE -H "Authorization: Bearer $OWNER_TOKEN" https://API/v1/admin/temp
 ```
 Two-person: `-F faces=2 -F slot_label_1="Person on the left" -F slot_label_2="Person on the right"`. Category `romance_kissing` gives the id an `rk_` prefix (private 18+ tab). Same id twice = 409.
 
+## Device limit (first 4 devices)
+The owner token works only on the **first 4 devices** that use it (`ADMIN_MAX_DEVICES`, default 4, `0` = off). A device is a browser: the admin page makes a random id once, keeps it in that browser's localStorage and sends it as `X-Mytrend-Device` (plus a short `X-Mytrend-Device-Name`). The server stores only the SHA-256 of each id in `ADMIN_TEMPLATES_DIR/admin_devices.json`.
+- The first 4 devices to log in with the right token are registered. A 5th gets `403` ("already used on 4 devices"). A wrong token never registers anything.
+- A request with no valid device id gets 403 too, so a bare `curl` needs `-H "X-Mytrend-Device: <16 to 64 letters/digits/-/_>"` (any fixed id you choose counts as one device).
+- The admin page shows a **Devices** section: who is registered, and **Remove** to free a slot (from another device; a device cannot remove itself). API: `GET /v1/admin/devices`, `DELETE /v1/admin/devices/<id>`.
+- **Locked out** (all 4 slots on lost devices): delete `admin_devices.json` on the server, or set `ADMIN_MAX_DEVICES` higher and restart.
+- **Honest limit:** the id is chosen by the client. This stops casual sharing and gives you a list of where the token is used; it does not replace keeping the token secret. Clearing a browser's storage makes it a new device (it uses another slot). One server instance is assumed (the file is not locked across instances).
+
 ## Layout (same as the dev admin, so `scripts/publish_template.py --admin-dir <ADMIN_TEMPLATES_DIR>` reads it)
 `state.json`, `uploads/<id>/<sha256>.mp4`, `local_api/registry.json`, `local_api/catalog.json`. The API's own catalog is not changed by this.
 

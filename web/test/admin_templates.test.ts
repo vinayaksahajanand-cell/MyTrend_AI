@@ -45,11 +45,11 @@ describe("routes", () => {
     }
   });
   it("refuse a missing, wrong, user-style or partner-style token with 401", async () => {
-    process.env.ADMIN_TOKEN_SHA256 = sha(TOKEN); process.env.ADMIN_TEMPLATES_DIR = dir;
+    process.env.ADMIN_MAX_DEVICES = "0"; process.env.ADMIN_TOKEN_SHA256 = sha(TOKEN); process.env.ADMIN_TEMPLATES_DIR = dir;
     for (const token of [null, "wrong", "mtk_" + TOKEN, TOKEN + "x"]) expect((await call(listRoute.GET, "GET", "/v1/admin/templates", { token })).status).toBe(401);
   });
   it("list (empty), reject bad forms, and delete an unknown id", async () => {
-    process.env.ADMIN_TOKEN_SHA256 = sha(TOKEN); process.env.ADMIN_TEMPLATES_DIR = dir;
+    process.env.ADMIN_MAX_DEVICES = "0"; process.env.ADMIN_TOKEN_SHA256 = sha(TOKEN); process.env.ADMIN_TEMPLATES_DIR = dir;
     expect((await call(listRoute.GET, "GET", "/v1/admin/templates", { token: TOKEN })).body).toEqual({ templates: [] });
     expect((await call(listRoute.POST, "POST", "/v1/admin/templates", { token: TOKEN, body: JSON.stringify({}), headers: { "content-type": "application/json" } })).status).toBe(415);
     expect((await call(listRoute.POST, "POST", "/v1/admin/templates", { token: TOKEN, body: fd({ title: "No video", faces: "1" }, null) })).status).toBe(400);
