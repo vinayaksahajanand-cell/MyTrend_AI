@@ -5,12 +5,14 @@ TECHNICAL validation is NOT rights approval. A file that passes here is only tec
 
 Technical rules (ffprobe + one full decode with ffmpeg; stdlib only):
   container   .mp4 extension, MP4 container (not QuickTime/other)          codec   H.264 (pix_fmt yuv420p is a warning if different)
-  aspect      exactly 9:16 vertical (rotation metadata taken into account)  size    1080x1920 ("1080p") or 720x1280 ("720p"); anything else fails
-  fps         30 (+-0.01) and constant frame rate                           length  0 < duration <= 10 s (and >= 1 s)
+  aspect      vertical 9:16 within 1% (rotation metadata taken into account)  size   any 9:16 video 540 to 2160 px wide (720x1280 and 1080x1920 are the usual ones)
+  fps         24 to 60 and constant frame rate                                length  0 < duration <= 10 s (and >= 1 s)
+  (EASIER RULES, owner request 2026-12-10: size and fps used to be exactly 1080x1920 / 720x1280 and exactly 30 fps; the worker accepts any size and fps, only the 10 s limit is firm.)
   integrity   clean full decode (no decoder errors), counted frames agree with the declared count, a readable video stream
   optional    size equals the catalogue entry's target; sha256 equals the recorded file.sha256
 Face rules (yoloface_8n detector FaceFusion already uses, CPU, numpy + onnxruntime; model must ALREADY exist on this PC, nothing is downloaded):
-  N evenly spaced frames; at least 90% must show EXACTLY the expected number of faces (1 or 2); the smallest face must reach target.min_face_px (median);
+  N evenly spaced frames; at least 55% must show EXACTLY the expected number of faces (1 or 2) (was 90%: with the usual 12 samples that means 7 of 12 instead of 11 of 12);
+  the smallest face must reach target.min_face_px (median);
   (no horizontal-separation rule for duos: removed by the owner 2026-12-09). Without the model or numpy the face check is "unavailable" (never a pass).
 
 Refuses personal photos (the selfies/consent folders) and anything that is not an .mp4 (see refuse_reason). No private-test footage guard (owner decision 2026-12-04).
@@ -38,8 +40,10 @@ RIGHTS_NOTE = "Rights are not assessed by this tool and there is no rights gate 
 BANNED_DIRS = {"selfies", "consent"}                       # personal photos and their consent copies are never read
 BANNED_NAME = re.compile(r"virat|rohit|sarth", re.I)        # names of the personal photos
 FPS_TOL = 0.01
-ASPECT_TOL = 0.005
-FACE_RATIO = 0.90
+ASPECT_TOL = 0.01
+FACE_RATIO = 0.55
+FPS_MIN, FPS_MAX = 24.0, 60.0
+MIN_WIDTH, MAX_WIDTH = 540, 2160          # any vertical 9:16 size in this width range passes the resolution check
 
 
 # ------------------------------------------------------------------ safety
@@ -158,9 +162,11 @@ def technical_checks(info: Dict, decode: Optional[Dict], path: str, entry: Optio
     aspect_ok = h > 0 and w < h and abs(w / h - 9 / 16) <= ASPECT_TOL
     ck.append(_chk("aspect_9x16", "pass" if aspect_ok else "fail", "%dx%d = %.4f (need vertical 9:16 = 0.5625)" % (w, h, w / h if h else 0)))
     tier = resolution_tier(w, h)
-    ck.append(_chk("resolution", "pass" if tier != "other" else "fail", "%dx%d -> %s" % (w, h, tier if tier != "other" else "not 720x1280 or 1080x1920")))
+    size_ok = tier != "other" or (aspect_ok and MIN_WIDTH <= w <= MAX_WIDTH)
+    ck.append(_chk("resolution", "pass" if size_ok else "fail", "%dx%d -> %s" % (w, h, tier if tier != "other" else ("%d px wide, accepted" % w if size_ok else "need a 9:16 video between %d and %d px wide" % (MIN_WIDTH, MAX_WIDTH)))))
     fps, rfps = info["fps"], info["r_fps"]
-    ck.append(_chk("frame_rate", "pass" if fps and abs(fps - 30) <= FPS_TOL else "fail", "%s fps (need 30)" % (round(fps, 3) if fps else "unknown")))
+    fps_ok = bool(fps and FPS_MIN - FPS_TOL <= fps <= FPS_MAX + FPS_TOL)
+    ck.append(_chk("frame_rate", "pass" if fps_ok else "fail", "%s fps (need %d to %d)" % (round(fps, 3) if fps else "unknown", FPS_MIN, FPS_MAX)))
     cfr = bool(fps and rfps and abs(fps - rfps) <= 0.005 * rfps)
     ck.append(_chk("constant_frame_rate", "pass" if cfr else "fail", "avg %s vs base %s fps" % (round(fps, 3) if fps else "?", round(rfps, 3) if rfps else "?") + ("" if cfr else " (variable frame rate)")))
     frames = decode["frames"] if decode and decode["frames"] else info["nb_frames_declared"]
