@@ -41,9 +41,9 @@ export function ProdAdmin() {
   });
   function onAddUser(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const form = e.currentTarget; const d = new FormData(form); const name = String(d.get("name") || "").trim(); const expires = String(d.get("expires") || "");
+    const form = e.currentTarget; const d = new FormData(form); const name = String(d.get("name") || "").trim(); const expires = String(d.get("expires") || ""); const cats = String(d.get("categories") || "").trim();
     guard("Add API user", async () => {
-      const r = await createPartner(fetch, API_BASE, token, name, expires || undefined);
+      const r = await createPartner(fetch, API_BASE, token, name, expires || undefined, cats || undefined);
       setNewKey({ name: r.partner.name, key: r.key }); setMsg({ ok: true, text: `Created API user "${r.partner.name}". Copy the key below now.` });
       form.reset(); setPartners(await listPartners(fetch, API_BASE, token));
     });
@@ -166,6 +166,7 @@ export function ProdAdmin() {
           <div className="fields">
             <label>Name <input name="name" required maxLength={80} placeholder="e.g. Acme app" /></label>
             <label>Expires (optional) <input name="expires" type="date" /></label>
+            <label>Only these categories (optional) <input name="categories" placeholder="e.g. romance_kissing, dance (empty = all)" /></label>
           </div>
           <button className="primary" disabled={busy}>Create key</button>
         </form>
@@ -174,8 +175,8 @@ export function ProdAdmin() {
           <code>{newKey.key}</code>
           <div><button className="primary" onClick={() => navigator.clipboard?.writeText(newKey.key)}>Copy</button> <button className="link" onClick={() => setNewKey(null)}>I copied it, hide</button></div>
         </div>}
-        {partners.length > 0 ? <table className="adm-table"><thead><tr><th>Name</th><th>Id</th><th>Status</th><th>Created</th><th>Expires</th><th /></tr></thead><tbody>
-          {partners.map((p) => <tr key={p.id}><td><strong>{p.name}</strong></td><td><code>{p.id}</code></td><td><span className={`pill ${p.status === "active" ? "ok" : "warn"}`}>{p.status}</span></td><td>{p.created.slice(0, 10)}</td><td>{p.expires ? p.expires.slice(0, 10) : "never"}</td>
+        {partners.length > 0 ? <table className="adm-table"><thead><tr><th>Name</th><th>Id</th><th>Status</th><th>Created</th><th>Expires</th><th>Categories</th><th /></tr></thead><tbody>
+          {partners.map((p) => <tr key={p.id}><td><strong>{p.name}</strong></td><td><code>{p.id}</code></td><td><span className={`pill ${p.status === "active" ? "ok" : "warn"}`}>{p.status}</span></td><td>{p.created.slice(0, 10)}</td><td>{p.expires ? p.expires.slice(0, 10) : "never"}</td><td>{p.categories?.length ? p.categories.join(", ") : "all"}</td>
             <td>{p.status === "active" && <button className="link" disabled={busy} onClick={() => onRevoke(p)}>Revoke</button>}</td></tr>)}
         </tbody></table> : <p className="muted small">No API users yet.</p>}
       </section>}

@@ -2,7 +2,7 @@
 // The owner token is NOT a user session: the page keeps it in memory only (never localStorage, never a URL) and sends it only as a Bearer header.
 export interface StagedTemplate { id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; sha256: string; size_bytes: number; duration_s: number; width: number; height: number; uploaded_at: string; validation: string; published: boolean; partner?: string; approval?: "pending" | "approved" | "rejected"; reject_reason?: string }
 export interface NewTemplateInput { video: File | Blob; title: string; description?: string; category?: string; faces: 1 | 2; slotLabels?: [string, string] | null; id?: string }
-export interface Partner { id: string; name: string; status: "active" | "revoked"; created: string; expires: string | null }
+export interface Partner { id: string; name: string; status: "active" | "revoked"; created: string; expires: string | null; categories?: string[] | null }
 export interface PublishResult { id: string; file: string; sha256: string; registry_sha256: string; uploaded: boolean }
 export type Fetch = typeof fetch;
 
@@ -64,8 +64,8 @@ export function stageTemplate(f: Fetch, baseUrl: string, token: string, n: NewTe
 
 export const listPartners = (f: Fetch, baseUrl: string, token: string) => run(f, `${base(baseUrl)}/v1/admin/partners`, {}, token, (b) => (b?.partners ?? []) as Partner[]);
 /** Creates an API user (partner key). The returned `key` is shown ONCE: the server stores only its hash. */
-export const createPartner = (f: Fetch, baseUrl: string, token: string, name: string, expires?: string) =>
-  run(f, `${base(baseUrl)}/v1/admin/partners`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, ...(expires ? { expires } : {}) }) }, token, (b) => ({ key: String(b.key), partner: b.partner as Partner }));
+export const createPartner = (f: Fetch, baseUrl: string, token: string, name: string, expires?: string, categories?: string) =>
+  run(f, `${base(baseUrl)}/v1/admin/partners`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, ...(expires ? { expires } : {}), ...(categories ? { categories } : {}) }) }, token, (b) => ({ key: String(b.key), partner: b.partner as Partner }));
 export const revokePartner = (f: Fetch, baseUrl: string, token: string, id: string) => run(f, `${base(baseUrl)}/v1/admin/partners/${encodeURIComponent(id)}`, { method: "DELETE" }, token, (b) => b.partner as Partner);
 
 export const listDevices = (f: Fetch, baseUrl: string, token: string) => run(f, `${base(baseUrl)}/v1/admin/devices`, {}, token, (b) => ({ max: Number(b?.max_devices ?? 0), devices: (b?.devices ?? []) as AdminDevice[] }));

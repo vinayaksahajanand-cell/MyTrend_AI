@@ -20,5 +20,5 @@ export const GET = route(async ({ req, rt, partnerKey }) => {
   for (const t of all) if (t.category) counts.set(t.category, (counts.get(t.category) ?? 0) + 1);
   const templates = all.filter((t) => (category === null || t.category === category) && (faces === null || t.faces === Number(faces)));
   return json({ templates, categories: [...counts].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([id, count]) => ({ id, count })) });
-});
+}, { defaultEndUser: "_default" });        // read-only: a partner may browse with just its key
 export const OPTIONS = preflight;
