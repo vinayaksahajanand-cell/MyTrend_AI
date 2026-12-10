@@ -132,6 +132,74 @@ paths:
         "429": {$ref: "#/components/responses/RateLimited"}
         "500": {$ref: "#/components/responses/ServerError"}
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/categories:
+    get:
+      tags: [Templates]
+      operationId: listCategories
+      summary: List the template categories
+      description: |
+        Path-style companion of `GET /v1/templates`: every category that has at least one template you can see (for example `dance`, `action`, `movie_scene`), with its template count, sorted by id. Templates without a category are not counted.
+        Use `?section=private` or `?section=main` to count only the Private (18+) tab or everything else. The templates of one category are at `GET /v1/categories/{category_id}/templates`.
+      x-implementation-status: implemented
+      parameters:
+        - {name: section, in: query, required: false, schema: {type: string, enum: [main, private]}, description: "Count only the templates of this section. Any other value is `400 INVALID_REQUEST`."}
+      responses:
+        "200":
+          description: The categories and their counts.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  categories:
+                    type: array
+                    items:
+                      type: object
+                      properties: {id: {type: string}, count: {type: integer}}
+                      required: [id, count]
+                required: [categories]
+              example:
+                categories:
+                  - {id: action, count: 1}
+                  - {id: dance, count: 3}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/categories/{category_id}/templates:
+    get:
+      tags: [Templates]
+      operationId: listCategoryTemplates
+      summary: List the templates of one category
+      description: |
+        The templates of one category, in the same shape as `GET /v1/templates` (the same as `GET /v1/templates?category={category_id}`). A well-formed category nobody has gives an empty list; a malformed id is `400 INVALID_REQUEST`.
+        Filters (combine freely): `?faces=1|2` and `?section=main|private`.
+      x-implementation-status: implemented
+      parameters:
+        - {name: category_id, in: path, required: true, schema: {type: string, pattern: "^[a-z0-9_]{1,40}$"}, description: "The category id, for example `dance`."}
+        - {name: faces, in: query, required: false, schema: {type: string, enum: ["1", "2"]}, description: "Only one-person (1) or two-person (2) templates. Any other value is `400 INVALID_REQUEST`."}
+        - {name: section, in: query, required: false, schema: {type: string, enum: [main, private]}, description: "Only the templates of this section. Any other value is `400 INVALID_REQUEST`."}
+      responses:
+        "200":
+          description: The category and its templates.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  category: {type: string}
+                  templates: {type: array, items: {$ref: "#/components/schemas/Template"}}
+                required: [category, templates]
+              example:
+                category: dance
+                templates:
+                  - {id: mock_solo_1, title: Mock solo dance 1, description: A sample one-person dance., faces: 1, type: solo, category: dance, duration_s: 5.4, width: 720, height: 1280, preview_url: "https://cdn.example.com/templates/mock_solo_1.mp4", section: main}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
   /v1/templates/{template_id}:
     get:
       tags: [Templates]

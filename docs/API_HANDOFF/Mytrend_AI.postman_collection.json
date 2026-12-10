@@ -58,6 +58,10 @@
     {
       "key": "partner_template_id",
       "value": ""
+    },
+    {
+      "key": "category_id",
+      "value": "dance"
     }
   ],
   "item": [
@@ -461,6 +465,72 @@
                   "const solo = ts.find(t => t.faces === 1), duo = ts.find(t => t.faces === 2);",
                   "if (solo) pm.collectionVariables.set('template_solo', solo.id);   // so the create requests use a template that really exists",
                   "if (duo) pm.collectionVariables.set('template_duo', duo.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List categories",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/categories",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "categories"
+              ]
+            },
+            "description": "Path-style companion of `GET /v1/templates`: every category that has at least one template you can see, with its template count (for example `dance`, `action`, `movie_scene`). Add `?section=private` or `?section=main` to count one tab only. The test stores the first category id in `category_id`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const cs = pm.response.json().categories;",
+                  "pm.test('categories is a list of {id, count}', () => pm.expect(cs).to.be.an('array'));",
+                  "pm.collectionVariables.set('category_id', cs.length ? cs[0].id : 'dance');   // a catalog without categories still gives a well-formed id for the next request"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Templates of one category",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/categories/{{category_id}}/templates",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "categories",
+                "{{category_id}}",
+                "templates"
+              ]
+            },
+            "description": "The templates of one category, in the same shape as `GET /v1/templates` (the same as `GET /v1/templates?category=...`). A well-formed category nobody has gives an empty list; a malformed id is 400. Filters: `?faces=1|2`, `?section=main|private`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('answers with the category and a list of templates', () => { pm.expect(b.category).to.eql(pm.collectionVariables.get('category_id')); pm.expect(b.templates).to.be.an('array'); });",
+                  "pm.test('every template belongs to that category', () => pm.expect(b.templates.every(t => t.category === b.category)).to.eql(true));"
                 ]
               }
             }

@@ -291,6 +291,18 @@ class Handler(BaseHTTPRequestHandler):
                         counts[t["category"]] = counts.get(t["category"], 0) + 1
                 shown = [t for t in TEMPLATES if (cat is None or t["category"] == cat) and (faces is None or t["faces"] == int(faces))]
                 return self._send(200, {"templates": shown, "categories": [{"id": k, "count": counts[k]} for k in sorted(counts)]})
+            if method == "GET" and path == "/v1/categories":      # path-style companion of /v1/templates (the mock has no private tab, so `section` is accepted and ignored)
+                counts = {}
+                for t in TEMPLATES:
+                    if t["category"]:
+                        counts[t["category"]] = counts.get(t["category"], 0) + 1
+                return self._send(200, {"categories": [{"id": k, "count": counts[k]} for k in sorted(counts)]})
+            cm = re.fullmatch(r"/v1/categories/([^/]+)/templates", path)
+            if method == "GET" and cm:
+                faces = (q.get("faces") or [None])[0]
+                if not re.fullmatch(r"[a-z0-9_]{1,40}", cm.group(1)) or faces not in (None, "1", "2"):
+                    raise ApiError("INVALID_REQUEST", 400)
+                return self._send(200, {"category": cm.group(1), "templates": [t for t in TEMPLATES if t["category"] == cm.group(1) and (faces is None or t["faces"] == int(faces))]})
             if method == "GET" and path.startswith("/v1/templates/"):
                 t = T_BY_ID.get(path.rsplit("/", 1)[1])
                 if not t:

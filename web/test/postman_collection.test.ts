@@ -17,6 +17,8 @@ import * as videoRoute from "../app/v1/jobs/[id]/video/route";
 import * as jobs from "../app/v1/jobs/route";
 import * as media from "../app/v1/media/[token]/route";
 import * as openapiRoute from "../app/v1/openapi.yaml/route";
+import * as categoriesRoute from "../app/v1/categories/route";
+import * as categoryTemplatesRoute from "../app/v1/categories/[id]/templates/route";
 import * as templateRoute from "../app/v1/templates/[id]/route";
 import * as templates from "../app/v1/templates/route";
 import { BASE, makeEnv, mint, png, type TestEnv } from "./helpers";
@@ -46,7 +48,7 @@ describe("the Postman collection: static validation", () => {
   });
 
   it("has a request for EVERY operation of openapi.yaml (including both DELETEs) and each has a test script and a description", () => {
-    const norm = (raw: string) => raw.replace("{{base_url}}", "").split("?")[0].replace(/\{\{job_id\}\}/g, "{job_id}").replace(/\{\{template_(solo|duo)\}\}/g, "{template_id}").replace(/\{\{partner_template_id\}\}/g, "{template_id}");
+    const norm = (raw: string) => raw.replace("{{base_url}}", "").split("?")[0].replace(/\{\{job_id\}\}/g, "{job_id}").replace(/\{\{template_(solo|duo)\}\}/g, "{template_id}").replace(/\{\{partner_template_id\}\}/g, "{template_id}").replace(/\{\{category_id\}\}/g, "{category_id}");
     const have = new Set(all.filter((i) => i.request.url.raw.startsWith("{{base_url}}/v1/")).map((i) => `${i.request.method} ${norm(i.request.url.raw)}`));
     const want = Object.entries(spec.paths as Record<string, any>).flatMap(([p, ops]) => Object.keys(ops).filter((m) => ["get", "post", "put", "patch", "delete"].includes(m)).map((m) => `${m.toUpperCase()} ${p}`));
     expect(want.length).toBeGreaterThanOrEqual(10);
@@ -148,7 +150,7 @@ async function runAll(r: Runner, mockOnly: boolean) {
   const go = (n: string) => r.run(byName(n));
   await go("Check your token"); await go("Without a token"); await go("With a garbage token");
   await go("Health");
-  await go("List templates"); await go("Get one template");
+  await go("List templates"); await go("List categories"); await go("Templates of one category"); await go("Get one template");
   // solo: create -> poll -> link -> download -> video-only delete -> link is gone -> history -> job delete
   await go("Solo video"); await go("Job status (poll)");
   expect(r.vars.job_state).toBe("completed");
@@ -176,6 +178,7 @@ async function runAll(r: Runner, mockOnly: boolean) {
 type H = (req: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
 const table: [RegExp, Record<string, H>, string[]][] = [
   [/^\/v1\/health$/, healthRoute as unknown as Record<string, H>, []], [/^\/v1\/docs$/, docsRoute as unknown as Record<string, H>, []], [/^\/v1\/openapi\.yaml$/, openapiRoute as unknown as Record<string, H>, []],
+  [/^\/v1\/categories$/, categoriesRoute as unknown as Record<string, H>, []], [/^\/v1\/categories\/([^/]+)\/templates$/, categoryTemplatesRoute as unknown as Record<string, H>, ["id"]],
   [/^\/v1\/templates$/, templates as unknown as Record<string, H>, []], [/^\/v1\/templates\/([^/]+)$/, templateRoute as unknown as Record<string, H>, ["id"]],
   [/^\/v1\/jobs$/, jobs as unknown as Record<string, H>, []], [/^\/v1\/jobs\/([^/]+)$/, jobRoute as unknown as Record<string, H>, ["id"]],
   [/^\/v1\/jobs\/([^/]+)\/video$/, videoRoute as unknown as Record<string, H>, ["id"]], [/^\/v1\/jobs\/([^/]+)\/report$/, reportRoute as unknown as Record<string, H>, ["id"]],
