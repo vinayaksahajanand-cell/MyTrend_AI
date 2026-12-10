@@ -58,13 +58,15 @@ export function hasFtyp(head: Buffer): boolean { return head.length >= 12 && hea
 
 // ---- state (same shape as the dev admin's state.json; unknown keys are preserved)
 interface UploadRec { original_name: string; size_bytes: number; sha256: string; uploaded_at: string; facts: Facts }
-interface CustomRec { id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; created_at: string }
+export type Approval = "pending" | "approved" | "rejected";
+/** `partner` (a partner key id) marks a template registered by a partner through /v1/partner/templates: it is private to that key and goes live only after approval (see lib/partner_templates.ts). */
+interface CustomRec { id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; created_at: string; partner?: string; approval?: Approval; reject_reason?: string; rights_declared_at?: string }
 export interface PublishedRec { file: string; sha256: string; source_sha256: string; at: string }
 export interface State { schema_version: 1; note: string; entries: Record<string, { upload: UploadRec | null; validation: unknown; rights: unknown }>; deleted?: string[]; custom?: Record<string, CustomRec>; published?: Record<string, PublishedRec>; [k: string]: unknown }
 const NOTE = "Staged by the production admin API. Publishing is the admin's Publish button (POST /v1/admin/templates/<id>/publish) or scripts/publish_template.py.";
 const blankRights = () => ({ status: "needs_review", reviewer: null, reviewed_on: null, basis: null, evidence_ref: null, sha256: null });
 
-export interface StagedTemplate { id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; sha256: string; size_bytes: number; duration_s: number; width: number; height: number; uploaded_at: string; validation: string; published: boolean }
+export interface StagedTemplate { partner?: string; approval?: Approval; reject_reason?: string; id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; sha256: string; size_bytes: number; duration_s: number; width: number; height: number; uploaded_at: string; validation: string; published: boolean }
 
 /** Removes a template's upload folder when it holds nothing (rmdir fails, harmlessly, if a file is still there). */
 const dropEmpty = (dir: string) => fs.rmdir(dir).catch(() => undefined);
@@ -88,7 +90,7 @@ export function view(id: string, st: State): StagedTemplate | null {
   const e = st.entries[id], c = st.custom?.[id];
   if (!e?.upload || !c || (st.deleted ?? []).includes(id)) return null;
   const v = e.validation as { status?: string; sha256?: string } | null;
-  return { id, title: c.title, description: c.description, category: c.category, faces: c.faces, slot_labels: c.slot_labels, sha256: e.upload.sha256, size_bytes: e.upload.size_bytes,
+  return { ...(c.partner ? { partner: c.partner, approval: c.approval ?? "pending", ...(c.reject_reason ? { reject_reason: c.reject_reason } : {}) } : {}), id, title: c.title, description: c.description, category: c.category, faces: c.faces, slot_labels: c.slot_labels, sha256: e.upload.sha256, size_bytes: e.upload.size_bytes,
     duration_s: e.upload.facts.duration_s, width: e.upload.facts.width, height: e.upload.facts.height, uploaded_at: e.upload.uploaded_at,
     validation: v && v.sha256 === e.upload.sha256 && v.status ? v.status : "not_run", published: st.published?.[id]?.source_sha256 === e.upload.sha256 };
 }
@@ -140,7 +142,8 @@ export function ffprobeFacts(cmd: string, timeoutMs = 30000): Probe {
   });
 }
 
-export interface NewTemplate { video: Buffer; originalName: string; title: string; description: string; category: string; faces: 1 | 2; slotLabels: [string, string] | null; id?: string }
+/** `partner`: set only by the partner template route. `maxTemplates` is checked under the same lock as the write, so two parallel uploads cannot pass the limit together. */
+export interface NewTemplate { video: Buffer; originalName: string; title: string; description: string; category: string; faces: 1 | 2; slotLabels: [string, string] | null; id?: string; partner?: { keyId: string; maxTemplates: number } }
 
 /** Parses the multipart form of POST /v1/admin/templates. Fields: video (file), title, description?, category?, faces (1|2), slot_label_1/slot_label_2 (two-person), id?. */
 export async function parseNewTemplate(fd: FormData): Promise<NewTemplate> {
@@ -177,6 +180,10 @@ export function stageTemplate(cfg: AdminConfig, n: NewTemplate, probe: Probe = f
     const stateFile = path.join(cfg.dir, "state.json");
     const st = await readJson<State>(stateFile, emptyState());
     if (st.entries[id]?.upload && !(st.deleted ?? []).includes(id)) throw new ApiError("INVALID_REQUEST", "duplicate id", 409, "A template with this id is already staged.");
+    if (n.partner) {
+      const mine = Object.keys(st.entries).filter((x) => st.custom?.[x]?.partner === n.partner!.keyId && view(x, st)).length;
+      if (mine >= n.partner.maxTemplates) throw new ApiError("INVALID_REQUEST", "partner template limit", 409, `You already have ${mine} templates, which is the limit. Delete one first.`);
+    }
     const sha = createHash("sha256").update(n.video).digest("hex");
     const dest = path.join(cfg.dir, "uploads", id, sha + ".mp4");
     await fs.mkdir(path.dirname(dest), { recursive: true });
@@ -187,13 +194,15 @@ export function stageTemplate(cfg: AdminConfig, n: NewTemplate, probe: Probe = f
     if (!(facts.duration_s <= ADMIN_MAX_SECONDS + 0.0001)) { await fs.rm(tmp, { force: true }); await dropEmpty(path.dirname(dest)); throw new ApiError("INVALID_REQUEST", "too long", 400, `The video is longer than ${ADMIN_MAX_SECONDS} seconds.`); }
     await fs.rename(tmp, dest);
     const when = now().toISOString();
-    st.entries[id] = { upload: { original_name: n.originalName, size_bytes: n.video.length, sha256: sha, uploaded_at: when, facts }, validation: null, rights: blankRights() };
-    st.custom = { ...(st.custom ?? {}), [id]: { id, title: n.title, description: n.description, category: n.category, faces: n.faces, slot_labels: n.slotLabels, created_at: when } };
+    const rights = n.partner ? { status: "partner_declared", reviewer: null, reviewed_on: null, basis: "the partner declared that it owns or is licensed to use this footage", evidence_ref: null, sha256: sha, declared_at: when } : blankRights();
+    st.entries[id] = { upload: { original_name: n.originalName, size_bytes: n.video.length, sha256: sha, uploaded_at: when, facts }, validation: null, rights };
+    st.custom = { ...(st.custom ?? {}), [id]: { id, title: n.title, description: n.description, category: n.category, faces: n.faces, slot_labels: n.slotLabels, created_at: when,
+      ...(n.partner ? { partner: n.partner.keyId, approval: "pending" as const, rights_declared_at: when } : {}) } };
     st.deleted = (st.deleted ?? []).filter((x) => x !== id);
     await writeJsonAtomic(stateFile, st);
     await writeLocalApi(cfg.dir, st);
     const t = view(id, st)!;
-    console.info(`admin_template_staged id=${id} faces=${n.faces}`);
+    console.info(`admin_template_staged id=${id} faces=${n.faces}${n.partner ? " partner=" + n.partner.keyId : ""}`);
     return t;
   });
 }

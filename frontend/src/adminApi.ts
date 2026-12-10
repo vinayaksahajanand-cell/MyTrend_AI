@@ -1,6 +1,6 @@
 // Client of the PRODUCTION owner-only template admin (web/lib/admin_templates.ts: /v1/admin/templates). Pure: fetch and token are passed in, nothing is stored.
 // The owner token is NOT a user session: the page keeps it in memory only (never localStorage, never a URL) and sends it only as a Bearer header.
-export interface StagedTemplate { id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; sha256: string; size_bytes: number; duration_s: number; width: number; height: number; uploaded_at: string; validation: string; published: boolean }
+export interface StagedTemplate { id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; sha256: string; size_bytes: number; duration_s: number; width: number; height: number; uploaded_at: string; validation: string; published: boolean; partner?: string; approval?: "pending" | "approved" | "rejected"; reject_reason?: string }
 export interface NewTemplateInput { video: File | Blob; title: string; description?: string; category?: string; faces: 1 | 2; slotLabels?: [string, string] | null; id?: string }
 export interface Partner { id: string; name: string; status: "active" | "revoked"; created: string; expires: string | null }
 export interface PublishResult { id: string; file: string; sha256: string; registry_sha256: string; uploaded: boolean }
@@ -25,6 +25,9 @@ export const listStaged = (f: Fetch, baseUrl: string, token: string) => run(f, `
 /** One click: bakes the AI label, updates the registry and catalog, uploads to the bucket. Slow (a minute or so): the server encodes the video. */
 export const publishTemplate = (f: Fetch, baseUrl: string, token: string, id: string) =>
   run(f, `${base(baseUrl)}/v1/admin/templates/${encodeURIComponent(id)}/publish`, { method: "POST" }, token, (b) => ({ template: b.template as StagedTemplate, publish: b.publish as PublishResult }));
+/** Refuses a pending PARTNER template; the partner sees the reason. (Approving = publishTemplate.) */
+export const rejectTemplate = (f: Fetch, baseUrl: string, token: string, id: string, reason: string) =>
+  run(f, `${base(baseUrl)}/v1/admin/templates/${encodeURIComponent(id)}/reject`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason }) }, token, (b) => b.template as { id: string; status: string });
 export const deleteStaged = (f: Fetch, baseUrl: string, token: string, id: string) => run(f, `${base(baseUrl)}/v1/admin/templates/${encodeURIComponent(id)}`, { method: "DELETE" }, token, () => undefined);
 export function stageTemplate(f: Fetch, baseUrl: string, token: string, n: NewTemplateInput) {
   const fd = new FormData();

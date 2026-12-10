@@ -15,11 +15,13 @@ The face-swap runs on GPU infrastructure that only the Mytrend owner operates. Y
 ## 3. Calls (all need `Authorization: Bearer mtk_...` and `X-Mytrend-End-User: <your user id>`)
 | Step | Call | Notes |
 |---|---|---|
-| Choose template | `GET /v1/templates` | `faces` is 1 or 2; two-person templates have `slot_labels` (who is person 1 / 2) |
+| Choose template | `GET /v1/templates` | one JSON list with `id`, `title`, `description`, `faces` / `type` (solo or duo), `category`, `preview_url` (the template to show or play), `slot_labels` (duo), size and duration, plus `categories` with counts. Filters: `?category=`, `?faces=`. |
 | Upload selfie, start | `POST /v1/jobs` (multipart) | fields `template_id`, `photo`, `age_confirmed=true`; two-person: also `photo_2`, `age_confirmed_2=true` |
 | Poll | `GET /v1/jobs/{job_id}` | `state`: queued, processing, completed, failed; show `message` as is |
 | Result | `GET /v1/jobs/{job_id}/video` | returns a temporary, already-signed absolute `download_url` (download it without the key); ask again instead of storing it |
 | Cleanup | `DELETE /v1/jobs/{job_id}` | removes the video and the history entry |
+
+**Your own template** (optional, off unless the owner turns it on): see the appendix of [PUBLIC_API_GUIDE.md](../PUBLIC_API_GUIDE.md).
 
 Photos: JPEG or PNG, up to 10 MB, 256 to 4096 pixels per side. They are stored privately, used only for the job and deleted after it.
 Code: [partner_example.ts](partner_example.ts) (Node 20+, no dependencies; `node partner_example.ts selfie.jpg <template_id>`; run it with no arguments to list templates).
@@ -52,7 +54,8 @@ Errors look like `{"error": {"code", "message", "category"}}`. `message` is safe
 | `INVALID_REQUEST` (400) | e.g. `X-Mytrend-End-User` missing | fix the request |
 | `AGE_NOT_CONFIRMED` (422) | attestation missing | ask the user to confirm; do not auto-retry |
 | `BAD_IMAGE`, `IMAGE_DIMENSIONS`, `UNSUPPORTED_TYPE`, `SAME_PHOTO` (422), `IMAGE_TOO_LARGE` (413) | photo problem (`category: photo`) | ask for another photo |
-| `UNKNOWN_TEMPLATE` (404) | template id not available | list templates again |
+| `UNKNOWN_TEMPLATE` (404) | template id not available (for your own template: not approved yet, rejected or deleted) | list templates again; check the template's `status` |
+| `CONSENT_NOT_CONFIRMED` (422) | `rights_confirmed` missing (photos, or your template video) | ask the user / confirm you hold the rights |
 | `TOO_MANY_JOBS` (429) | the end user already has 2 active jobs | wait for one to finish |
 | `RATE_LIMITED` (429) | too many requests (per key and per end user) | wait the `Retry-After` seconds, then retry |
 | `JOB_NOT_COMPLETED` (409) | video asked before completion | keep polling |
@@ -63,4 +66,4 @@ A job can also end `failed` (for example no face found): show `message`; when `c
 Poll gently (2 s, then 5 s) and spread out bursts; one bucket covers your whole key.
 
 ## 7. Not decided yet
-Public hosting URL, pricing/credits, per-key daily caps, which templates a partner sees. Until the owner decides, use the kit only against the owner's local or private deployment.
+Public hosting URL, pricing/credits, per-key daily caps. Until the owner decides, use the kit only against the owner's local or private deployment.

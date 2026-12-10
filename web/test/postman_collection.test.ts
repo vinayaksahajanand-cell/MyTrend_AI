@@ -46,7 +46,7 @@ describe("the Postman collection: static validation", () => {
   });
 
   it("has a request for EVERY operation of openapi.yaml (including both DELETEs) and each has a test script and a description", () => {
-    const norm = (raw: string) => raw.replace("{{base_url}}", "").split("?")[0].replace(/\{\{job_id\}\}/g, "{job_id}").replace(/\{\{template_(solo|duo)\}\}/g, "{template_id}");
+    const norm = (raw: string) => raw.replace("{{base_url}}", "").split("?")[0].replace(/\{\{job_id\}\}/g, "{job_id}").replace(/\{\{template_(solo|duo)\}\}/g, "{template_id}").replace(/\{\{partner_template_id\}\}/g, "{template_id}");
     const have = new Set(all.filter((i) => i.request.url.raw.startsWith("{{base_url}}/v1/")).map((i) => `${i.request.method} ${norm(i.request.url.raw)}`));
     const want = Object.entries(spec.paths as Record<string, any>).flatMap(([p, ops]) => Object.keys(ops).filter((m) => ["get", "post", "put", "patch", "delete"].includes(m)).map((m) => `${m.toUpperCase()} ${p}`));
     expect(want.length).toBeGreaterThanOrEqual(10);

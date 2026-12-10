@@ -12,6 +12,8 @@ export interface PublicTemplate {
   title: string;
   description?: string;
   faces: 1 | 2;
+  type: TemplateType;                             // "solo" (one person, one photo) or "duo" (two people, two photos): the same fact as `faces`, in words
+  category: string | null;                       // e.g. dance, trending, movie_scene; a machine value the app maps to a label. null when the catalog entry has none
   duration_s: number;
   width: number;
   height: number;
@@ -21,6 +23,8 @@ export interface PublicTemplate {
   private_category?: PrivateCategory;             // only when section is "private"
 }
 export type TemplateSection = "main" | "private";
+export type TemplateType = "solo" | "duo";
+export const CATEGORY_RE = /^[a-z0-9_]{1,40}$/;
 export type PrivateCategory = "romance" | "kissing";
 export const TEMPLATE_SECTIONS: readonly TemplateSection[] = ["main", "private"];
 /** Same rule as frontend/src/private.ts: ids with the rk_ prefix are the Private (romance / kissing) templates; an id containing "kiss" is Kissing, the rest Romance. */
@@ -28,7 +32,11 @@ export const isPrivateId = (id: string): boolean => id.startsWith("rk_");
 export const privateCategoryOf = (id: string): PrivateCategory => (/kiss/i.test(id) ? "kissing" : "romance");
 
 interface RegistryEntry { id: string; frames: number; fps: number; width: number; height: number; active?: boolean; faces?: number }
-interface CatalogEntry { title: string; description?: string; preview_url?: string | null; slot_labels?: unknown; sort?: number; listed?: boolean }
+interface CatalogEntry { title: string; description?: string; preview_url?: string | null; slot_labels?: unknown; sort?: number; listed?: boolean; partner?: string; category?: unknown }
+
+export const PARTNER_ID_RE = /^[a-f0-9]{8}$/;
+/** The id of a template a partner registered: `pt_<partner key id>_<slug>`. Fits the 40-character template id rule (3 + 8 + 1 + at most 28). */
+export const partnerTemplateId = (keyId: string, slug: string): string => `pt_${keyId}_${slug}`;
 
 /** strict = the production rule: a LISTED template that fails the readiness review (restricted/third-party footage, placeholder hash, example/mock id, longer than 10 s, bad or - with
  * filesRoot - missing video file) is EXCLUDED: not listed, not accepted for a job. The rest of the catalog keeps working; the exclusion is logged (ids and reasons only) and visible in `excluded`. */
@@ -36,6 +44,8 @@ export interface CatalogOptions { strict?: boolean; filesRoot?: string }
 
 export class Catalog {
   private items = new Map<string, PublicTemplate>();
+  /** template id -> partner key id, for templates a partner registered. Such a template is visible and usable ONLY for that partner key (never for another partner or a normal user). */
+  private owners = new Map<string, string>();
   private stamp = "";
   private logged = "";
   /** Templates that are listed in the catalog but withheld by the strict review (diagnostics for operators and tests; never sent to a client). */
@@ -63,6 +73,7 @@ export class Catalog {
         }
       }
       this.items = items;
+      this.owners = partnerOwners(catalog, items);
       this.excluded = excluded;
       const sig = JSON.stringify(excluded);
       if (sig !== this.logged) { this.logged = sig; for (const x of excluded) console.warn(`catalog_excluded id=${x.id} reasons=${x.reasons.map((r) => r.split(":")[0]).join(",")}`); }       // field names only in the log
@@ -72,8 +83,21 @@ export class Catalog {
     }
   }
 
-  list(section?: TemplateSection): PublicTemplate[] { this.reload(); const all = [...this.items.values()]; return section ? all.filter((t) => t.section === section) : all; }
-  get(id: string): PublicTemplate | null { this.reload(); return typeof id === "string" ? this.items.get(id) ?? null : null; }
+  /** `partnerKey` = the partner key id of the caller (null/undefined for a normal user). A partner's own template is shown only to that key; everyone else gets the same answer as for an unknown id. */
+  private visible(id: string, partnerKey?: string | null): boolean { const o = this.owners.get(id); return o === undefined || o === partnerKey; }
+  list(section?: TemplateSection, partnerKey?: string | null): PublicTemplate[] { this.reload(); const all = [...this.items.values()].filter((t) => this.visible(t.id, partnerKey)); return section ? all.filter((t) => t.section === section) : all; }
+  get(id: string, partnerKey?: string | null): PublicTemplate | null { this.reload(); return typeof id === "string" && this.visible(id, partnerKey) ? this.items.get(id) ?? null : null; }
+}
+
+/** Reads the `partner` field of the catalog entries. Fails closed: a bad partner id, or an id that does not carry its owner's prefix, refuses the whole catalog (the previous good one keeps serving). */
+function partnerOwners(catalog: { templates?: Record<string, CatalogEntry> }, items: Map<string, PublicTemplate>): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [id, c] of Object.entries(catalog.templates ?? {})) {
+    if (c.partner === undefined) continue;
+    if (typeof c.partner !== "string" || !PARTNER_ID_RE.test(c.partner) || !id.startsWith(`pt_${c.partner}_`)) throw new Error(`catalog: bad partner owner for ${id}`);
+    if (items.has(id)) out.set(id, c.partner);
+  }
+  return out;
 }
 
 export function build(registry: { templates?: RegistryEntry[] }, catalog: { templates?: Record<string, CatalogEntry> }): Map<string, PublicTemplate> {
@@ -89,7 +113,8 @@ export function build(registry: { templates?: RegistryEntry[] }, catalog: { temp
     if (faces !== 1 && faces !== 2) throw new Error(`catalog: faces must be 1 or 2 (${e.id})`);
     if (!(e.fps > 0) || !(e.frames >= 1) || !(e.width >= 1) || !(e.height >= 1)) throw new Error(`catalog: bad numbers in the registry entry ${e.id}`);
     if (typeof c.title !== "string" || !c.title.trim() || c.title.length > 80) throw new Error(`catalog: title missing or too long (${e.id})`);
-    const t: PublicTemplate = { id: e.id, title: c.title, faces, duration_s: Math.round((e.frames / e.fps) * 100) / 100, width: e.width, height: e.height, preview_url: c.preview_url ?? null, section: isPrivateId(e.id) ? "private" : "main" };
+    if (c.category !== undefined && c.category !== null && (typeof c.category !== "string" || !CATEGORY_RE.test(c.category))) throw new Error(`catalog: category must be lowercase letters, digits and _ (${e.id})`);
+    const t: PublicTemplate = { id: e.id, title: c.title, faces, type: faces === 2 ? "duo" : "solo", category: (c.category as string | null | undefined) ?? null, duration_s: Math.round((e.frames / e.fps) * 100) / 100, width: e.width, height: e.height, preview_url: c.preview_url ?? null, section: isPrivateId(e.id) ? "private" : "main" };
     if (t.section === "private") t.private_category = privateCategoryOf(e.id);
     if (c.description) t.description = String(c.description).slice(0, 300);
     if (c.preview_url != null && !/^https:\/\//.test(c.preview_url)) throw new Error(`catalog: preview_url must be https (${e.id})`);

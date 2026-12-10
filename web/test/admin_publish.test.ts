@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, existsSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -79,5 +79,22 @@ describe("publishTemplate", () => {
     await stage("cape_entry");
     await expect(publishTemplate(cfg, "cape_entry", { store: new FakeStore(), bake: async () => { throw new Error("x"); }, probe: async () => facts })).rejects.toMatchObject({ status: 500 });
     await expect(publishTemplate(cfg, "cape_entry", { store: new FakeStore(), bake: fakeBake, probe: async () => ({ ...facts, frames: 149 }) })).rejects.toMatchObject({ status: 500 });
+  });
+});
+
+describe("publishTemplate: category and template URL in the catalog", () => {
+  it("writes the category and, with a public base URL, the preview_url the API then lists", async () => {
+    await stageTemplate(cfg, { video: mp4("dance"), originalName: "c.mp4", title: "Dance one", description: "d", category: "dance", faces: 1, slotLabels: null, id: "dance_one" }, async () => facts);
+    const r = await publishTemplate(cfg, "dance_one", { store: null, bake: fakeBake, probe: async () => facts, previewBase: "https://cdn.example.invalid/templates" });
+    const reg = JSON.parse(readFileSync(path.join(dir, "published", "registry.json"), "utf8")), cat = JSON.parse(readFileSync(path.join(dir, "published", "catalog.json"), "utf8"));
+    expect(cat.templates.dance_one).toMatchObject({ category: "dance", preview_url: `https://cdn.example.invalid/templates/${r.file}` });
+    expect(build(reg, cat).get("dance_one")).toMatchObject({ category: "dance", type: "solo", preview_url: `https://cdn.example.invalid/templates/${r.file}` });
+  });
+  it("keeps an existing preview_url when no base URL is configured", async () => {
+    await stageTemplate(cfg, { video: mp4("x"), originalName: "c.mp4", title: "Keep", description: "", category: "general", faces: 1, slotLabels: null, id: "keep_me" }, async () => facts);
+    mkdirSync(path.join(dir, "published"), { recursive: true });
+    writeFileSync(path.join(dir, "published", "catalog.json"), JSON.stringify({ templates: { keep_me: { title: "Keep", preview_url: "https://p.example.invalid/keep.mp4" } } }));
+    await publishTemplate(cfg, "keep_me", { store: null, bake: fakeBake, probe: async () => facts, previewBase: undefined });
+    expect(JSON.parse(readFileSync(path.join(dir, "published", "catalog.json"), "utf8")).templates.keep_me.preview_url).toBe("https://p.example.invalid/keep.mp4");
   });
 });

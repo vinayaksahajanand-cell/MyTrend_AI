@@ -31,5 +31,47 @@ Never put the key in a browser or mobile app. Each distinct `X-Mytrend-End-User`
 - `INVALID_REQUEST` (400): `X-Mytrend-End-User` missing or malformed.
 - `AGE_NOT_CONFIRMED` (422): the 18+ attestation is missing.
 
-## 5. Not decided yet (owner)
-Hosting URL, pricing or credits, per-key daily caps, and which templates a partner may see. Until then use the key only against the owner's own deployment.
+## 5. Use our templates: fetch the list, then generate
+Everything you need to show a template is in one call. From your server:
+
+    curl "$API/v1/templates" -H "Authorization: Bearer $MYTREND_PARTNER_KEY" -H "X-Mytrend-End-User: user-1"
+
+Each template in `templates` has:
+
+| Field | Meaning |
+|---|---|
+| `id` | the `template_id` you send to `POST /v1/jobs` |
+| `title`, `description` | text to show |
+| `faces` and `type` | `1` / `solo` = one person, one photo; `2` / `duo` = two people, two photos |
+| `category` | `dance`, `trending`, `movie_scene` ... (a machine value: map it to your own label); `null` when none |
+| `slot_labels` | duo only: who is person 1 (`photo`) and person 2 (`photo_2`), for example `["Groom", "Bride"]` |
+| `preview_url` | https URL of the template video or image to show or play; `null` until one is set |
+| `duration_s`, `width`, `height` | size of the template video |
+| `section` | `main`, or `private` (romance / kissing, with `private_category`): your app decides whether to show the private ones, but the 18+ and rights declarations are required for every template |
+
+The same response has `categories`: `[{"id": "dance", "count": 4}, ...]`, so you can build filter chips without another call. Filters: `?category=dance`, `?faces=2`, `?section=main` (they combine). `GET /v1/templates/{id}` returns one template.
+
+Then generate with the same key: `POST /v1/jobs` (`template_id`, `photo`, and for a duo `photo_2`, plus the 18+ and rights fields from section 3), poll `GET /v1/jobs/{id}`, and fetch the video with `GET /v1/jobs/{id}/video`. Cache the template list on your side for a few minutes instead of calling it on every screen.
+
+## 6. Not decided yet (owner)
+Hosting URL, pricing or credits, and per-key daily caps. Until then use the key only against the owner's own deployment.
+
+## Appendix: your own templates (optional, OFF by default)
+The standard plan is that you use OUR templates (section 5). This appendix applies only if the owner turned on `PARTNER_TEMPLATES_ENABLED=1` for your deployment; otherwise these routes answer 404.
+
+
+A partner can register its **own** template video once and then render jobs with it. Your templates are private to your key: another partner or a normal user cannot see or use them.
+
+1. **Register it** (once per template), from your server:
+
+        curl -X POST $API/v1/partner/templates -H "Authorization: Bearer $MYTREND_PARTNER_KEY"           -F video=@entry.mp4 -F title="Wedding entry" -F faces=2           -F slot_label_1="Groom" -F slot_label_2="Bride" -F rights_confirmed=true
+
+   The video must be a real H.264 MP4 of **at most 10 seconds** (size limit set by the owner, 100 MB by default). `faces` is 1 or 2; a two-person template has two slot labels (who is `photo` and who is `photo_2`).
+   `rights_confirmed=true` is your declaration that you own this video or are licensed to use it (without it: `422 CONSENT_NOT_CONFIRMED`). Footage you do not have the rights to must not be sent.
+   The `X-Mytrend-End-User` header is not needed for template calls.
+2. **Wait for approval.** The answer has `status: pending` and an id like `pt_ab12cd34_wedding_entry`. The server adds the visible "AI Generated" label. By default the owner approves each template (Template admin page, Publish); if the owner enabled automatic approval it is `approved` immediately. A refused template shows `status: rejected` and a `reject_reason`.
+   Poll `GET /v1/partner/templates/<id>` until `usable` is `true`. Before that a job with this id answers `404 UNKNOWN_TEMPLATE`.
+3. **Render with it**: the normal `POST /v1/jobs` with `template_id=<that id>` and one photo (`photo`) or two (`photo` and `photo_2`), the 18+ and rights fields as in section 3, then poll and download as usual.
+4. **Manage**: `GET /v1/partner/templates` lists yours, `DELETE /v1/partner/templates/<id>` removes one (new jobs stop at once; jobs already running finish). The same title can be registered again afterwards.
+
+Limits: at most 20 templates per key by default (`PARTNER_MAX_TEMPLATES`); a duplicate title under the same key is `409`. Your templates also appear in `GET /v1/templates` when you call it with your key (and only then).

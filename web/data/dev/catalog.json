@@ -4,11 +4,13 @@
     "mock_solo_1": {
       "title": "Mock solo dance 1",
       "description": "Sample one-person template (development data).",
-      "sort": 10
+      "sort": 10,
+      "category": "dance"
     },
     "mock_solo_2": {
       "title": "Mock solo scene 2",
-      "sort": 20
+      "sort": 20,
+      "category": "movie_scene"
     },
     "mock_duo_1": {
       "title": "Mock duo scene (two people)",
@@ -16,7 +18,8 @@
         "Person on the left",
         "Person on the right"
       ],
-      "sort": 30
+      "sort": 30,
+      "category": "movie_scene"
     },
     "mock_fail_no_face": {
       "title": "Test: always fails (no face in the photo)",

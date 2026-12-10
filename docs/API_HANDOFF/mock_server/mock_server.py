@@ -23,6 +23,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import struct
 import threading
 import time
@@ -79,6 +80,10 @@ TEMPLATES += [   # development test templates (same ids as web/data/dev): a job 
      "faces": 1, "duration_s": 5.4, "width": 720, "height": 1280, "preview_url": None},
 ]
 FAIL_BY_TEMPLATE = {"mock_fail_no_face": "no_face", "mock_fail_duo": "no_face_2", "mock_fail_service": "service_error"}
+_CATEGORY = {"mock_solo_1": "dance", "mock_solo_2": "movie_scene", "mock_duo_1": "movie_scene"}
+for _t in TEMPLATES:   # the same derived fields as the real API: type (solo|duo) and category (null when the catalog has none)
+    _t["type"] = "duo" if _t["faces"] == 2 else "solo"
+    _t["category"] = _CATEGORY.get(_t["id"])
 T_BY_ID = {t["id"]: t for t in TEMPLATES}
 
 
@@ -277,7 +282,15 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, raw=f.read(), ctype="video/mp4")
             user = self._user()
             if method == "GET" and path == "/v1/templates":
-                return self._send(200, {"templates": TEMPLATES})
+                cat, faces = (q.get("category") or [None])[0], (q.get("faces") or [None])[0]
+                if faces not in (None, "1", "2") or (cat is not None and not re.fullmatch(r"[a-z0-9_]{1,40}", cat)):
+                    raise ApiError("INVALID_REQUEST", 400)
+                counts = {}
+                for t in TEMPLATES:
+                    if t["category"]:
+                        counts[t["category"]] = counts.get(t["category"], 0) + 1
+                shown = [t for t in TEMPLATES if (cat is None or t["category"] == cat) and (faces is None or t["faces"] == int(faces))]
+                return self._send(200, {"templates": shown, "categories": [{"id": k, "count": counts[k]} for k in sorted(counts)]})
             if method == "GET" and path.startswith("/v1/templates/"):
                 t = T_BY_ID.get(path.rsplit("/", 1)[1])
                 if not t:

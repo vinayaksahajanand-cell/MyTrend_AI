@@ -50,6 +50,14 @@
     {
       "key": "download_url",
       "value": ""
+    },
+    {
+      "key": "partner_key",
+      "value": ""
+    },
+    {
+      "key": "partner_template_id",
+      "value": ""
     }
   ],
   "item": [
@@ -2758,6 +2766,208 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('200 on the real API; the mock does not serve it (401 or 404)', () => pm.expect([200, 401, 404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "9. Partner templates (your own video) [partner key only, real API only]",
+      "description": "Register your own template video once, then render jobs with its id. Needs a PARTNER key (mtk_...) in the {{partner_key}} variable, not a user token. Not run by the automated collection check (it needs the owner admin set up on the server).",
+      "item": [
+        {
+          "name": "Register your template (POST /v1/partner/templates)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/partner/templates",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "partner",
+                "templates"
+              ]
+            },
+            "description": "Body type is multipart form-data. Fields: `video` (H.264 MP4, at most 10 s), `title`, `faces` (1 or 2), two-person only `slot_label_1` and `slot_label_2`, and `rights_confirmed` (exactly the text `true`: you own this video or are licensed to use it). Answer 201 with `status`: `pending` (the owner approves it, the default) or `approved` (automatic approval). The id is saved to `partner_template_id`.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{partner_key}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "video",
+                  "type": "file",
+                  "src": [],
+                  "description": "an H.264 MP4 of at most 10 seconds"
+                },
+                {
+                  "key": "title",
+                  "value": "My template",
+                  "type": "text",
+                  "description": "at most 80 characters"
+                },
+                {
+                  "key": "faces",
+                  "value": "1",
+                  "type": "text",
+                  "description": "1 or 2"
+                },
+                {
+                  "key": "rights_confirmed",
+                  "value": "true",
+                  "type": "text",
+                  "description": "must be exactly the text true"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 stored, or a documented refusal', () => pm.expect([201, 400, 401, 404, 409, 422]).to.include(pm.response.code));",
+                  "if (pm.response.code === 201) { pm.collectionVariables.set('partner_template_id', pm.response.json().template.id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List your templates (GET /v1/partner/templates)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/partner/templates",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "partner",
+                "templates"
+              ]
+            },
+            "description": "Your own templates and their status (`pending`, `approved` or `rejected`). Another partner's templates never appear.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{partner_key}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, or 401/404 when this server has no partner templates', () => pm.expect([200, 401, 404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "One of your templates (GET /v1/partner/templates/{id})",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/partner/templates/{{partner_template_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "partner",
+                "templates",
+                "{{partner_template_id}}"
+              ]
+            },
+            "description": "Poll until `usable` is `true`; only then can you submit jobs with this id (`template_id` in POST /v1/jobs, together with the X-Mytrend-End-User header). An id that is not yours answers 404.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{partner_key}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, or 401/404', () => pm.expect([200, 401, 404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete your template (DELETE /v1/partner/templates/{id})",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/partner/templates/{{partner_template_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "partner",
+                "templates",
+                "{{partner_template_id}}"
+              ]
+            },
+            "description": "Removes the template: new jobs stop at once, jobs already running finish. 204 with an empty body.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{partner_key}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204, or 401/404', () => pm.expect([204, 401, 404]).to.include(pm.response.code));"
                 ]
               }
             }

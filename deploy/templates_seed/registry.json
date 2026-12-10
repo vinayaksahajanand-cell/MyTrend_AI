@@ -4,7 +4,7 @@
   "templates": [
     {
       "id": "ah_car_duo_demo",
-      "file": "source/car_duo.mp4",
+      "file": "uploads/ah_car_duo_demo/a072f7eaf8d86d302a58b8e55a289639480ab735cd8188631c8122a524bfddc1.mp4",
       "sha256": "a072f7eaf8d86d302a58b8e55a289639480ab735cd8188631c8122a524bfddc1",
       "frames": 244,
       "fps": 30,
@@ -13,7 +13,7 @@
       "mask": "box",
       "faces": 2,
       "active": true,
-      "note": "catalogue candidate; category=action_hero_entry; rights=unrecorded"
+      "note": "local dev upload (owner), not a production template"
     },
     {
       "id": "tr_slowmo_hair_flip",
@@ -254,6 +254,19 @@
       "file": "uploads/dn_hiphop_street_solo/29904f045c28023e6edc580f7feec8d77fbae223f98b548d77d101e4071fa43b.mp4",
       "sha256": "29904f045c28023e6edc580f7feec8d77fbae223f98b548d77d101e4071fa43b",
       "frames": 176,
+      "fps": 30,
+      "width": 1080,
+      "height": 1920,
+      "mask": "box",
+      "faces": 1,
+      "active": true,
+      "note": "local dev upload (owner), not a production template"
+    },
+    {
+      "id": "tr_mirror_glow_up",
+      "file": "uploads/tr_mirror_glow_up/a30a60fcd9497566dcd097d379ec9dd54ef0305ebed5993385c5f7894da80b37.mp4",
+      "sha256": "a30a60fcd9497566dcd097d379ec9dd54ef0305ebed5993385c5f7894da80b37",
+      "frames": 155,
       "fps": 30,
       "width": 1080,
       "height": 1920,

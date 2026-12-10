@@ -12,6 +12,8 @@ export interface Template {
   title: string;
   description?: string;
   faces: 1 | 2;                                 // 1 = one person (one photo), 2 = two people (two photos, two 18+ confirmations)
+  type?: "solo" | "duo";                         // the same fact as `faces`, in words
+  category?: string | null;                     // e.g. dance, trending, movie_scene (a machine value; map it to your own label); null when the template has none
   duration_s: number;
   width: number;
   height: number;

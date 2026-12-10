@@ -7,7 +7,7 @@ import { clientIp } from "./ratelimit";
 import { getRuntime, type Runtime } from "./runtime";
 import { LIMITS } from "./validation";
 
-export interface Ctx { req: Request; rt: Runtime; userId: string; params: Record<string, string>; requestId: string }
+export interface Ctx { req: Request; rt: Runtime; userId: string; params: Record<string, string>; requestId: string; partnerKey: string | null }
 type Handler = (c: Ctx) => Promise<Response>;
 type RouteParams = Record<string, string | string[]>;
 type RouteCtx = { params?: Promise<RouteParams> | RouteParams };
@@ -41,8 +41,9 @@ function fail(e: unknown, requestId: string): Response {
   return json(errorBody("INTERNAL"), 500, { "X-Request-Id": requestId });
 }
 
-/** Wraps a handler. auth=false for public routes (health). Never throws. */
-export function route(handler: Handler, opts: { auth?: boolean } = {}) {
+/** Wraps a handler. auth=false for public routes (health). partnerOnly=true: only a partner key (mtk_) is accepted, and the X-Mytrend-End-User header is optional
+ * (the routes are about the KEY's own templates, not an end user's jobs). Never throws. */
+export function route(handler: Handler, opts: { auth?: boolean; partnerOnly?: boolean } = {}) {
   const auth = opts.auth !== false;
   return async (req: Request, rc: RouteCtx = {}): Promise<Response> => {
     const requestId = randomUUID();
@@ -61,16 +62,17 @@ export function route(handler: Handler, opts: { auth?: boolean } = {}) {
       let partnerKey: string | null = null;
       if (auth) {
         const tok = bearerToken(req);
+        if (opts.partnerOnly && !tok.startsWith("mtk_")) throw new ApiError("UNAUTHENTICATED", "a partner key is required");
         if (tok.startsWith("mtk_")) {                                    // a partner API key (server-to-server); a normal user token never starts with mtk_
           if (!rt.partners) throw new ApiError("UNAUTHENTICATED", "partner keys are not enabled");
-          const p = rt.partners(tok, req.headers.get("x-mytrend-end-user"));
+          const p = rt.partners(tok, req.headers.get("x-mytrend-end-user") ?? (opts.partnerOnly ? "_templates" : null));
           userId = p.userId; partnerKey = p.keyId;
           if (rt.limiter) limited(rt.limiter.checkUser("key" + partnerKey, req.method === "POST"));       // one bucket for the whole key, on top of the per-end-user bucket below
         } else userId = (await rt.verify(tok)).userId;
       }
       if (auth && rt.limiter) limited(rt.limiter.checkUser(userId, req.method === "POST"));
       const params = Object.fromEntries(Object.entries((await rc.params) ?? {}).map(([k, v]) => [k, Array.isArray(v) ? v.join("/") : v]));
-      res = await handler({ req, rt, userId, params, requestId });
+      res = await handler({ req, rt, userId, params, requestId, partnerKey });
     } catch (e) {
       res = fail(e, requestId);
     }

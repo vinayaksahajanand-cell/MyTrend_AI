@@ -8,10 +8,10 @@ import { OUTPUT_KEY_RE } from "./storage";
 import { extensionFor, validateImage } from "./validation";
 import { notifyQueued } from "./worker_port";
 
-export async function submitJob(rt: Runtime, userId: string, f: JobForm): Promise<{ job: PublicJob; created: boolean }> {
+export async function submitJob(rt: Runtime, userId: string, f: JobForm, partnerKey: string | null = null): Promise<{ job: PublicJob; created: boolean }> {
   if (!USER_RE.test(userId)) throw new ApiError("INVALID_REQUEST", "bad user id");
   if (f.ageConfirmed !== true) throw new ApiError("AGE_NOT_CONFIRMED", "18+ confirmation missing");           // strict
-  const tpl = f.templateId ? rt.catalog.get(f.templateId) : null;
+  const tpl = f.templateId ? rt.catalog.get(f.templateId, partnerKey) : null;      // a partner's own template is usable only with that partner's key
   if (!tpl) throw new ApiError("UNKNOWN_TEMPLATE", "template not available");
   if (!f.photo) throw new ApiError("INVALID_REQUEST", "photo missing");
   const duo = tpl.faces === 2;

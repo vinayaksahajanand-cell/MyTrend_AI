@@ -67,6 +67,7 @@ tags:
   - name: Health
   - name: Templates
   - name: Jobs
+  - name: Partner templates
 security:
   - bearerAuth: []
   - partnerKey: []
@@ -103,10 +104,15 @@ paths:
         For a two-person template `slot_labels` names the two people in the order of `photo` and `photo_2` (for example left and right). `preview_url` is null until a preview exists.
 
         **Private tab:** every template has `section`: `main` or `private`. `private` templates are the romance and kissing ones (they also carry `private_category`: `romance` or `kissing`). Use `?section=private` to fetch exactly the Private tab, `?section=main` for the rest, or no parameter for all of them.
+        **Everything an app needs to show a template and then use it is in this one response**: `id` (the `template_id` for `POST /v1/jobs`), `title`, `description`, `faces` and `type` (`solo` = one person and one photo, `duo` = two people and two photos), `category` (for example `dance`, `trending`, `movie_scene`; `null` when none is set), `slot_labels` (duo), `duration_s`, `width`, `height`, `preview_url` (the URL of the template video or image to play or show; `null` until one is set) and `section`. `categories` lists every category present with its count, so an app can build its filter chips without a second call.
+        Filters (combine freely): `?category=dance`, `?faces=2`, `?section=private`. The `categories` summary always covers the whole list (after `section`), not the filtered one.
+
         The app should show the Private tab only after the visitor declares they are 18 or older. That is a display choice for the app; it does **not** replace the per-person `age_confirmed` / `rights_confirmed` declarations, which the API and worker enforce for every template, private or not.
       x-implementation-status: implemented
       parameters:
         - {name: section, in: query, required: false, schema: {type: string, enum: [main, private]}, description: "Only the templates of this section. Any other value is `400 INVALID_REQUEST`."}
+        - {name: category, in: query, required: false, schema: {type: string, pattern: "^[a-z0-9_]{1,40}$"}, description: "Only the templates of this category. A malformed value is `400 INVALID_REQUEST`; a category nobody has gives an empty list."}
+        - {name: faces, in: query, required: false, schema: {type: string, enum: ["1", "2"]}, description: "Only one-person (1) or two-person (2) templates. Any other value is `400 INVALID_REQUEST`."}
       x-backed-by: "web/lib/catalog.ts: facts (faces, size, duration, active) come from the SAME registry file the GPU worker loads (worker/templates.py); display data (title, description, preview_url, slot_labels, order) from a catalog file. A template is listed only if it is active in the registry AND in the catalog. The real catalog content still has to be authored (web/data/dev is sample data)."
       responses:
         "200":
@@ -116,9 +122,12 @@ paths:
               schema: {$ref: "#/components/schemas/TemplateList"}
               example:
                 templates:
-                  - {id: mock_solo_1, title: Mock solo dance 1, faces: 1, duration_s: 5.4, width: 720, height: 1280, preview_url: null, section: main}
-                  - {id: mock_duo_1, title: Mock duo scene (two people), faces: 2, duration_s: 10.0, width: 1440, height: 768, preview_url: null, section: main}
-                  - {id: rk_mock_rose_gift, title: Mock rose gift (two people), faces: 2, duration_s: 4.0, width: 720, height: 1280, preview_url: null, section: private, private_category: romance, slot_labels: [Person on the left, Person on the right]}
+                  - {id: mock_solo_1, title: Mock solo dance 1, description: A sample one-person dance., faces: 1, type: solo, category: dance, duration_s: 5.4, width: 720, height: 1280, preview_url: "https://cdn.example.com/templates/mock_solo_1.mp4", section: main}
+                  - {id: mock_duo_1, title: Mock duo scene (two people), faces: 2, type: duo, category: movie_scene, duration_s: 10.0, width: 1440, height: 768, preview_url: null, section: main, slot_labels: [Person on the left, Person on the right]}
+                  - {id: rk_mock_rose_gift, title: Mock rose gift (two people), faces: 2, type: duo, category: null, duration_s: 4.0, width: 720, height: 1280, preview_url: null, section: private, private_category: romance, slot_labels: [Person on the left, Person on the right]}
+                categories:
+                  - {id: dance, count: 1}
+                  - {id: movie_scene, count: 1}
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "429": {$ref: "#/components/responses/RateLimited"}
         "500": {$ref: "#/components/responses/ServerError"}
@@ -430,6 +439,119 @@ paths:
         "429": {$ref: "#/components/responses/RateLimited"}
         "500": {$ref: "#/components/responses/ServerError"}
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/partner/templates:
+    get:
+      tags: [Partner templates]
+      operationId: listPartnerTemplates
+      summary: List the templates your key registered, with their approval status
+      x-implementation-status: implemented
+      x-backed-by: "web/lib/partner_templates.ts listPartnerTemplates. Partner key only (a user token answers 401). Needs the owner admin to be set up on the server, otherwise 404. Local only, not deployed."
+      security:
+        - partnerKey: []
+      responses:
+        "200":
+          description: Your own templates only.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PartnerTemplateList"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+    post:
+      tags: [Partner templates]
+      operationId: createPartnerTemplate
+      summary: Register your own template video (once), then render jobs with the returned id
+      description: |
+        Upload a template video once. The server checks it (a real MP4, at most 10 seconds), bakes in the visible "AI Generated" label and registers it. The new template is `pending`
+        until the owner approves it (the default) or is approved at once when the server runs with automatic approval. Only when `status` is `approved` (`usable: true`) can you submit jobs with it.
+        The template id is chosen by the server: `pt_<your key id>_<title as a slug>`. It is visible and usable ONLY with your key: another partner or a normal user gets the same answer as for an unknown id.
+        `rights_confirmed=true` is your declaration that you own this video or are licensed to use it; it is stored with the template. Limits per key: a number of templates and a file size (the owner sets them).
+      x-implementation-status: implemented
+      x-backed-by: "web/lib/partner_templates.ts submitPartnerTemplate (reuses the owner admin's staging and publish code). Local only, not deployed."
+      security:
+        - partnerKey: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: {$ref: "#/components/schemas/CreatePartnerTemplateForm"}
+      responses:
+        "201":
+          description: Stored. `status` is `pending` (waiting for the owner) or `approved` (automatic approval).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {template: {$ref: "#/components/schemas/PartnerTemplate"}}
+                required: [template]
+              example: {template: {id: pt_ab12cd34_wedding_entry, title: Wedding entry, description: "", faces: 2, slot_labels: [Groom, Bride], status: pending, usable: false, duration_s: 6, width: 1080, height: 1920, created_at: "2026-12-10T10:00:00.000Z"}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: "That title is already registered under your key, or you reached your template limit (`INVALID_REQUEST`)."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "413":
+          description: The video is larger than the limit (`IMAGE_TOO_LARGE`, the same code as for a large photo).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "415": {description: "The body is not multipart/form-data (`INVALID_REQUEST`).", content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}}
+        "422":
+          description: "`rights_confirmed` is missing or is not exactly `true` (`CONSENT_NOT_CONFIRMED`)."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/partner/templates/{template_id}:
+    get:
+      tags: [Partner templates]
+      operationId: getPartnerTemplate
+      summary: One of your templates and its approval status
+      x-implementation-status: implemented
+      x-backed-by: "web/lib/partner_templates.ts getPartnerTemplate. Another key's id and an unknown id are the same 404."
+      security:
+        - partnerKey: []
+      parameters:
+        - {name: template_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: The template.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {template: {$ref: "#/components/schemas/PartnerTemplate"}}
+                required: [template]
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+    delete:
+      tags: [Partner templates]
+      operationId: deletePartnerTemplate
+      summary: Delete one of your templates (pending, rejected or live)
+      description: A live template stops being usable for NEW jobs at once. Jobs already running are not affected. You can register the same title again afterwards.
+      x-implementation-status: implemented
+      x-backed-by: "web/lib/partner_templates.ts deletePartnerTemplate"
+      security:
+        - partnerKey: []
+      parameters:
+        - {name: template_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "204": {description: Deleted. Empty body.}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
 components:
   securitySchemes:
     bearerAuth:
@@ -514,10 +636,12 @@ components:
         title: {type: string, description: Display name.}
         description: {type: string, description: Optional short text.}
         faces: {type: integer, enum: [1, 2], description: "IMPLEMENTED (worker/templates.py). 1 = one person, 2 = two people."}
+        type: {type: string, enum: [solo, duo], description: "The same fact as `faces`, in words: solo = one person (one photo), duo = two people (two photos)."}
+        category: {type: [string, "null"], pattern: "^[a-z0-9_]{1,40}$", description: "A machine value such as dance, trending or movie_scene; map it to your own label. null when the template has no category."}
         duration_s: {type: number, description: "IMPLEMENTED (frames / fps). At most 10 s."}
         width: {type: integer}
         height: {type: integer}
-        preview_url: {type: [string, "null"], description: "An https preview image or clip; null until one exists."}
+        preview_url: {type: [string, "null"], description: "The https URL of the template (a preview clip or image) to show or play in your app; null until one is set."}
         section: {type: string, enum: [main, private], description: "`private` = the Private (18+) tab (romance and kissing); `main` = all other templates. Display grouping only."}
         private_category: {type: string, enum: [romance, kissing], description: "Only when `section` is `private`."}
         slot_labels:
@@ -526,12 +650,19 @@ components:
           items: {type: string}
           minItems: 2
           maxItems: 2
-      required: [id, faces, duration_s, width, height, section]
+      required: [id, faces, type, category, duration_s, width, height, section]
     TemplateList:
       type: object
       properties:
         templates: {type: array, items: {$ref: "#/components/schemas/Template"}}
-      required: [templates]
+        categories:
+          type: array
+          description: "Every category present in the list (after `section`, before the other filters) with its template count; templates without a category are not counted."
+          items:
+            type: object
+            properties: {id: {type: string}, count: {type: integer}}
+            required: [id, count]
+      required: [templates, categories]
     CreateJobForm:
       type: object
       properties:
@@ -596,6 +727,39 @@ components:
         (can be returned when submitting); NO_FACE, NO_FACE_2, TIMEOUT, RUNNER_FAILED, OUTPUT_INVALID, PROVENANCE_FAILED, WORKER_LOST, TEMPLATE_INVALID, INPUT_MISSING, EXPIRED, INTERNAL, MODEL_INVALID,
         DISPATCH_FAILED (a job ends `failed` for these; the app sees only the job's `message` and `category`, never these raw codes).
         HTTP-layer codes: UNAUTHENTICATED, NOT_FOUND, JOB_NOT_COMPLETED, VIDEO_UNAVAILABLE, SERVICE_UNAVAILABLE, RATE_LIMITED.
+    PartnerTemplate:
+      type: object
+      description: "IMPLEMENTED shape (web/lib/partner_templates.ts). No file hash or storage detail is ever included."
+      properties:
+        id: {type: string, description: "pt_<your key id>_<slug>. Use it as template_id in POST /v1/jobs."}
+        title: {type: string}
+        description: {type: string}
+        faces: {type: integer, enum: [1, 2]}
+        slot_labels: {type: [array, "null"], items: {type: string}, minItems: 2, maxItems: 2, description: "Two-person templates: who is person 1 and 2 (the order of photo and photo_2); null for one person."}
+        status: {type: string, enum: [pending, approved, rejected], description: "pending = waiting for the owner; approved = live; rejected = see reject_reason."}
+        usable: {type: boolean, description: "true only when jobs can be submitted with this template."}
+        reject_reason: {type: string, description: "Only when status is rejected."}
+        duration_s: {type: number}
+        width: {type: integer}
+        height: {type: integer}
+        created_at: {type: string, format: date-time}
+      required: [id, title, description, faces, slot_labels, status, usable, duration_s, width, height, created_at]
+    PartnerTemplateList:
+      type: object
+      properties:
+        templates: {type: array, items: {$ref: "#/components/schemas/PartnerTemplate"}}
+      required: [templates]
+    CreatePartnerTemplateForm:
+      type: object
+      properties:
+        video: {type: string, format: binary, description: "An H.264 MP4 of at most 10 seconds (and at most the size limit)."}
+        title: {type: string, maxLength: 80}
+        description: {type: string, maxLength: 300}
+        faces: {type: string, enum: ["1", "2"], description: "One person or two."}
+        slot_label_1: {type: string, maxLength: 40, description: "Two-person only. Default: Person on the left."}
+        slot_label_2: {type: string, maxLength: 40, description: "Two-person only. Default: Person on the right."}
+        rights_confirmed: {type: string, enum: ["true"], description: "Your declaration that you own this video or are licensed to use it."}
+      required: [video, title, faces, rights_confirmed]
     Error:
       type: object
       properties:

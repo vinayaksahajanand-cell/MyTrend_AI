@@ -71,13 +71,20 @@ const parseRegistry = (b: Buffer | null): RegEntry[] => {
   catch { throw new ApiError("SERVICE_UNAVAILABLE", "bucket registry unreadable", 502, "The registry in the bucket could not be read, so nothing was changed."); }
 };
 
-export interface PublishDeps { probe?: Probe; bake?: Bake; store?: PublishStore | null; now?: () => Date }
+/** `previewBase`: https URL prefix where the labelled template files are publicly readable (default: TEMPLATE_PREVIEW_BASE_URL). The catalog's `preview_url` becomes `<previewBase>/<file>`, so an app can play the template. */
+export interface PublishDeps { probe?: Probe; bake?: Bake; store?: PublishStore | null; now?: () => Date; previewBase?: string }
+
+export function previewBaseFromEnv(env: Record<string, string | undefined> = process.env): string | undefined {
+  const v = (env.TEMPLATE_PREVIEW_BASE_URL ?? "").trim().replace(/\/+$/, "");
+  return /^https:\/\/[^\s?#]+$/.test(v) ? v : undefined;                    // anything that is not a plain https URL is ignored (the catalog refuses a non-https preview)
+}
 
 export function publishTemplate(cfg: AdminConfig, id: string, deps: PublishDeps = {}): Promise<PublishResult> {
   const probe = deps.probe ?? ffprobeFacts(cfg.ffprobe);
   const bake = deps.bake ?? ffmpegBake(cfg.ffmpeg ?? "ffmpeg");
   const store = deps.store === undefined ? storeFromEnv() : deps.store;
   const now = deps.now ?? (() => new Date());
+  const previewBase = deps.previewBase ?? previewBaseFromEnv();
   return locked(async () => {
     if (!ADMIN_ID_RE.test(id)) throw new ApiError("NOT_FOUND", "no such staged template", 404, "No such template.");
     const stateFile = path.join(cfg.dir, "state.json");
@@ -127,10 +134,13 @@ export function publishTemplate(cfg: AdminConfig, id: string, deps: PublishDeps 
     }
 
     const cat = await readJson<{ _note?: string; templates: Record<string, unknown> }>(catFile, { templates: {} });
-    cat.templates[id] = { title: c.title, description: c.description, ...(c.faces === 2 ? { slot_labels: c.slot_labels ?? ["Person on the left", "Person on the right"] } : {}), sort: 1000 };
+    const prev = cat.templates[id] as { preview_url?: string | null; sort?: number } | undefined;
+    const preview_url = previewBase ? `${previewBase}/${file}` : prev?.preview_url ?? null;
+    cat.templates[id] = { title: c.title, description: c.description, ...(c.category ? { category: c.category } : {}), ...(preview_url ? { preview_url } : {}), ...(c.partner ? { partner: c.partner } : {}), ...(c.faces === 2 ? { slot_labels: c.slot_labels ?? ["Person on the left", "Person on the right"] } : {}), sort: 1000 };
     await writeJsonAtomic(regFile, JSON.parse(registry.toString("utf8")));
     await writeJsonAtomic(catFile, { _note: "Production catalog written by the production admin.", templates: cat.templates });
     st.published = { ...(st.published ?? {}), [id]: { file, sha256: bsha, source_sha256: up.sha256, at: now().toISOString() } };
+    if (c.partner) { c.approval = "approved"; delete c.reject_reason; }                       // publishing a partner's template IS the approval
     await writeJsonAtomic(stateFile, st);
     console.info(`admin_template_published id=${id} uploaded=${!!store}`);
     return { id, file, sha256: bsha, registry_sha256: regSha, label_region: region, uploaded: !!store };

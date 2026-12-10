@@ -7,9 +7,9 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 // POST /v1/jobs: one-person AND two-person generation (the template's `faces` decides). 202 = created, 200 + created:false = identical live job returned.
-export const POST = route(async ({ req, rt, userId }) => {
+export const POST = route(async ({ req, rt, userId, partnerKey }) => {
   const form = await parseJobForm(req);
-  const { job, created } = await submitJob(rt, userId, form);
+  const { job, created } = await submitJob(rt, userId, form, partnerKey);
   return json({ job, created }, created ? 202 : 200);
 });
 

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { API_BASE } from "../api.ts";
-import { AdminApiError, createPartner, deleteStaged, listPartners, listStaged, publishTemplate, revokePartner, stageTemplate, type Partner, type StagedTemplate } from "../adminApi.ts";
+import { AdminApiError, createPartner, deleteStaged, listPartners, listStaged, publishTemplate, rejectTemplate, revokePartner, stageTemplate, type Partner, type StagedTemplate } from "../adminApi.ts";
 
 // OWNER-ONLY page for the PRODUCTION API (route #/prod-admin, built only with VITE_ADMIN_PAGE=1). Add a template, then Publish it: the server adds the AI label, updates the registry and uploads to the bucket.
 // The owner token lives in this component's memory only: reload or close the tab and it is gone.
@@ -60,6 +60,11 @@ export function ProdAdmin() {
       setRows(await listStaged(fetch, API_BASE, token));
     });
   }
+  function onReject(t: StagedTemplate) {
+    const reason = prompt(`Reject the partner template "${t.title}" (${t.id})? Write a short reason the partner will see:`, "");
+    if (reason === null) return;
+    guard("Reject", async () => { await rejectTemplate(fetch, API_BASE, token, t.id, reason); setMsg({ ok: true, text: `Rejected ${t.id}.` }); setRows(await listStaged(fetch, API_BASE, token)); });
+  }
   function onDelete(t: StagedTemplate) {
     if (!confirm(`Delete the staged template "${t.title}" (${t.id})? A published copy stays live.`)) return;
     guard("Delete", async () => { await deleteStaged(fetch, API_BASE, token, t.id); setMsg({ ok: true, text: `Deleted ${t.id}.` }); setRows(await listStaged(fetch, API_BASE, token)); });
@@ -89,12 +94,12 @@ export function ProdAdmin() {
         <p className="muted small">{rows.length} staged template{rows.length === 1 ? "" : "s"}.</p>
         {rows.length > 0 && <table className="adm-table"><thead><tr><th>Template</th><th>People</th><th>Length</th><th>File</th><th>Validation</th><th /></tr></thead><tbody>
           {rows.map((t) => <tr key={t.id}>
-            <td><strong>{t.title}</strong><br /><code>{t.id}</code><br /><span className="muted">{t.category}</span></td>
+            <td><strong>{t.title}</strong><br /><code>{t.id}</code><br /><span className="muted">{t.category}</span>{t.partner && <><br /><span className="pill warn" title="Registered by a partner key: private to that key">partner {t.partner}</span></>}</td>
             <td>{t.faces}{t.slot_labels && <><br /><span className="muted small">{t.slot_labels.join(" / ")}</span></>}</td>
             <td>{t.duration_s}s<br /><span className="muted small">{t.width}x{t.height}</span></td>
             <td>{mb(t.size_bytes)}<br /><span className="sha">{t.sha256.slice(0, 16)}</span></td>
-            <td><span className={`pill ${t.validation === "pass" ? "ok" : "warn"}`}>{t.validation.replace("_", " ")}</span> <span className={`pill ${t.published ? "ok" : "warn"}`}>{t.published ? "published" : "not published"}</span></td>
-            <td><button disabled={busy} onClick={() => onPublish(t)}>{t.published ? "Publish again" : "Publish"}</button> <button className="link" disabled={busy} onClick={() => onDelete(t)}>Delete</button></td>
+            <td><span className={`pill ${t.validation === "pass" ? "ok" : "warn"}`}>{t.validation.replace("_", " ")}</span> <span className={`pill ${t.published ? "ok" : "warn"}`}>{t.published ? "published" : "not published"}</span>{t.approval && <> <span className={`pill ${t.approval === "approved" ? "ok" : "warn"}`}>{t.approval}</span></>}{t.reject_reason && <><br /><span className="muted small">{t.reject_reason}</span></>}</td>
+            <td><button disabled={busy} onClick={() => onPublish(t)}>{t.partner && t.approval !== "approved" ? "Approve & publish" : t.published ? "Publish again" : "Publish"}</button> {t.partner && t.approval === "pending" && <button className="link" disabled={busy} onClick={() => onReject(t)}>Reject</button>} <button className="link" disabled={busy} onClick={() => onDelete(t)}>Delete</button></td>
           </tr>)}
         </tbody></table>}
       </>}

@@ -1,7 +1,7 @@
 // The production admin client: token handling, request shape, error mapping. No network: fetch is a fake.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { AdminApiError, adminPageEnabled, createPartner, deleteStaged, listPartners, revokePartner, listStaged, stageTemplate, type Fetch } from "../src/adminApi.ts";
+import { AdminApiError, adminPageEnabled, createPartner, deleteStaged, listPartners, revokePartner, rejectTemplate, listStaged, stageTemplate, type Fetch } from "../src/adminApi.ts";
 
 const reply = (status: number, body: unknown): Response => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 function fake(status: number, body: unknown) { const calls: { url: string; init: RequestInit }[] = []; const f = (async (url: string, init: RequestInit) => { calls.push({ url, init }); return reply(status, body); }) as unknown as Fetch; return { f, calls }; }
@@ -36,6 +36,12 @@ describe("admin client", () => {
   it("delete uses DELETE on an encoded id and accepts 204", async () => {
     const { f, calls } = fake(204, null);
     await deleteStaged(f, "https://a", "t", "a/b"); assert.equal(calls[0].init.method, "DELETE"); assert.equal(calls[0].url, "https://a/v1/admin/templates/a%2Fb");
+  });
+  it("reject posts a JSON reason to the encoded id", async () => {
+    const { f, calls } = fake(200, { template: { id: "pt_ab12cd34_x", status: "rejected" } });
+    assert.equal((await rejectTemplate(f, "https://a", "t", "pt_ab12cd34_x", "No logos")).status, "rejected");
+    assert.equal(calls[0].url, "https://a/v1/admin/templates/pt_ab12cd34_x/reject"); assert.equal(calls[0].init.method, "POST");
+    assert.deepEqual(JSON.parse(String(calls[0].init.body)), { reason: "No logos" });
   });
   it("API users: list, create (returns the key once, JSON body), revoke", async () => {
     assert.deepEqual(await listPartners(fake(200, { partners: [{ id: "ab12cd34" }] }).f, "https://a", "t"), [{ id: "ab12cd34" }]);

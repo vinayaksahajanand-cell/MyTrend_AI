@@ -34,7 +34,9 @@ async function withRetry<T>(fn: () => Promise<T>, tries = 4): Promise<T> {
   }
 }
 
-export const listTemplates = (endUser: string) => withRetry(async () => (await call("/v1/templates", endUser)).body.templates as any[]);
+/** Our templates with everything needed to show them: id, title, description, faces/type (solo|duo), category, preview_url, slot_labels. Optional filters: category, faces (1|2). */
+export const listTemplates = (endUser: string, f: { category?: string; faces?: 1 | 2 } = {}) =>
+  withRetry(async () => (await call("/v1/templates" + (Object.keys(f).length ? "?" + new URLSearchParams(Object.entries(f).map(([k, v]) => [k, String(v)])) : ""), endUser)).body.templates as any[]);
 
 /** `userConfirmed18Plus` must be true ONLY if YOUR user really confirmed in your UI that they are 18+ and that every person in the photo agrees. */
 export async function createJob(endUser: string, templateId: string, photo: Uint8Array<ArrayBuffer>, opts: { userConfirmed18Plus: boolean; userHasRights?: boolean; person2HasRights?: boolean; photo2?: Uint8Array<ArrayBuffer>; person2Confirmed18Plus?: boolean }) {
@@ -77,7 +79,7 @@ if (process.argv[1]?.endsWith("partner_example.ts")) {
   const [selfie, templateId] = process.argv.slice(2);
   const endUser = "demo-user-1";                                                // YOUR id for the person using your app (opaque string)
   try {
-    if (!selfie) { console.log((await listTemplates(endUser)).map((t) => `${t.id}  faces=${t.faces}  ${t.title}`).join("\n")); process.exit(0); }
+    if (!selfie) { console.log((await listTemplates(endUser)).map((t) => `${t.id}  ${t.type}  ${t.category ?? "-"}  ${t.title}`).join("\n")); process.exit(0); }
     const { job } = await createJob(endUser, templateId, await readFile(selfie), { userConfirmed18Plus: true });   // true only after a REAL confirmation from your user
     const done = await waitForJob(endUser, job.job_id);
     if (done.state === "failed") { console.error(`Failed (${done.category}): ${done.message}`); process.exit(1); }
