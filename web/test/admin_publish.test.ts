@@ -78,7 +78,10 @@ describe("publishTemplate", () => {
     await expect(publishTemplate(cfg, "nope", { store: new FakeStore(), bake: fakeBake, probe: async () => facts })).rejects.toMatchObject({ status: 404 });
     await stage("cape_entry");
     await expect(publishTemplate(cfg, "cape_entry", { store: new FakeStore(), bake: async () => { throw new Error("x"); }, probe: async () => facts })).rejects.toMatchObject({ status: 500 });
-    await expect(publishTemplate(cfg, "cape_entry", { store: new FakeStore(), bake: fakeBake, probe: async () => ({ ...facts, frames: 149 }) })).rejects.toMatchObject({ status: 500 });
+    await expect(publishTemplate(cfg, "cape_entry", { store: new FakeStore(), bake: fakeBake, probe: async () => ({ ...facts, frames: 140 }) })).rejects.toMatchObject({ status: 500 });
+    // a one-frame difference (offset source) is accepted, and the registry records the labelled copy's own count
+    const ok = await publishTemplate(cfg, "cape_entry", { store: new FakeStore(), bake: fakeBake, probe: async () => ({ ...facts, frames: 149 }) });
+    expect(ok.uploaded).toBe(true);
   });
 });
 

@@ -14,6 +14,7 @@ import { ADMIN_ID_RE, ADMIN_MAX_SECONDS, emptyState, ffprobeFacts, locked, readJ
 import { S3Storage } from "./storage_s3";
 import { s3RegionFromEnv } from "./runtime";
 
+const MAX_FRAME_DRIFT = 2;
 export const REGISTRY_KEY = "templates/registry.json";
 export type Region = [number, number, number, number];
 
@@ -44,9 +45,10 @@ export function planLabel(width: number, height: number, pngW: number, pngH: num
 
 /** ffmpeg: one H.264 encode with the label overlaid (audio copied). `veryfast` keeps it quick on a small server; quality stays high (CRF 12). */
 export function ffmpegBake(cmd: string, timeoutMs = 600_000): Bake {
-  return (src, dst, labelPng, [x, y, w, h]) => new Promise<void>((resolve, reject) => {
+  const run = (src: string, dst: string, labelPng: string, [x, y, w, h]: Region, timing: string[]) => new Promise<void>((resolve, reject) => {
     const graph = `[1:v]scale=${w}:${h}:flags=lanczos[l];[0:v][l]overlay=${x}:${y}:format=auto[v]`;
-    const p = spawn(cmd, ["-v", "error", "-y", "-i", src, "-i", labelPng, "-filter_complex", graph, "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-crf", "12", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "copy", "-f", "mp4", dst],
+    // `timing` keeps every source frame (no duplicated or dropped frames for variable-rate or offset sources), so the frame count of the labelled copy matches the original.
+    const p = spawn(cmd, ["-v", "error", "-y", "-i", src, "-i", labelPng, "-filter_complex", graph, "-map", "[v]", "-map", "0:a?", ...timing, "-c:v", "libx264", "-crf", "12", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "copy", "-f", "mp4", dst],
       { stdio: ["ignore", "ignore", "ignore"] });
     let done = false;
     const finish = (fn: () => void) => { if (!done) { done = true; clearTimeout(t); fn(); } };
@@ -54,6 +56,11 @@ export function ffmpegBake(cmd: string, timeoutMs = 600_000): Bake {
     p.on("error", () => finish(() => reject(new Error("ffmpeg not available"))));
     p.on("close", (code) => finish(() => (code === 0 ? resolve() : reject(new Error("ffmpeg failed")))));
   });
+  // `-fps_mode` exists from ffmpeg 5.1; older builds only know `-vsync`. Try the new flag first, then the old one.
+  return async (src, dst, labelPng, region) => {
+    try { await run(src, dst, labelPng, region, ["-fps_mode", "passthrough"]); }
+    catch (e) { if ((e as Error).message === "ffmpeg not available" || (e as Error).message === "ffmpeg timeout") throw e; await run(src, dst, labelPng, region, ["-vsync", "0"]); }
+  };
 }
 
 /** The bucket from the S3_* settings, or null when they are not all set (publishing then stops before the upload and says so). */
@@ -110,7 +117,8 @@ export function publishTemplate(cfg: AdminConfig, id: string, deps: PublishDeps 
     try {
       try { await bake(srcFile, tmp, labelPath, region); facts = await probe(tmp); }
       catch { throw new ApiError("INTERNAL", "bake failed", 500, "The AI label could not be added to the video (is ffmpeg installed on the server?)."); }
-      if (facts.width !== up.facts.width || facts.height !== up.facts.height || facts.frames !== up.facts.frames) throw new ApiError("INTERNAL", "bake mismatch", 500, "The labelled video differs from the original, so nothing was published.");
+      // Size must match exactly. The frame count may differ by up to 2 (a source with a start offset can lose its first frame); the registry records the labelled copy's own count.
+      if (facts.width !== up.facts.width || facts.height !== up.facts.height || Math.abs(facts.frames - up.facts.frames) > MAX_FRAME_DRIFT) throw new ApiError("INTERNAL", "bake mismatch", 500, `The labelled video differs from the original (original ${up.facts.width}x${up.facts.height}, ${up.facts.frames} frames; labelled ${facts.width}x${facts.height}, ${facts.frames} frames), so nothing was published. Re-export the video with a constant 30 fps and try again.`);
       baked = await fs.readFile(tmp);
     } catch (err) { await fs.rm(tmp, { force: true }); throw err; }
     const bsha = sha256(baked);
