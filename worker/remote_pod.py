@@ -384,7 +384,7 @@ class RemotePodRunner(Runner):
     def plan(self, spec: RunSpec, s: PodSession, tpl_name: str, src_names: Sequence[str], render_timeout_s: float, frames: Optional[int]) -> dict:
         jd = "%s/jobs/%s" % (s.remote_root, spec.job_id)
         rspec = RunSpec(spec.job_id, "%s/in/%s" % (jd, src_names[0]), "%s/in/%s" % (jd, tpl_name), "%s/out/final.mp4" % jd, spec.mask, render_timeout_s, "%s/tmp" % jd,
-                        "%s/in/%s" % (jd, src_names[1]) if len(src_names) == 2 else None, spec.slots if len(src_names) == 2 else None, spec.enhancer)
+                        "%s/in/%s" % (jd, src_names[1]) if len(src_names) == 2 else None, spec.slots if len(src_names) == 2 else None, spec.enhancer, spec.mask_blur, spec.mask_padding, spec.detector_score)
         if len(src_names) == 2:
             cmds = build_duo_commands(rspec, s.ff_python, "%s/out/pass1.mp4" % jd)
             passes = [{"argv": cmds[0], "out": "out/pass1.mp4"}, {"argv": cmds[1], "out": "out/final.mp4"}]

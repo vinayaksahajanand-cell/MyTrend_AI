@@ -31,6 +31,9 @@ class Template:
     label_region: Optional[Tuple[int, int, int, int]] = None   # (x, y, w, h) of the AI label baked into this template file (Option B); None = not baked
     faces: int = 1                                              # 1 = one person (the default, unchanged); 2 = a duo: TWO source photos, one per dancer
     face_slots: Optional[Tuple[FaceSlot, ...]] = None           # duo only: which face each photo goes on (default: left dancer = photo 1, right dancer = photo 2)
+    mask_blur: Optional[float] = None                           # FaceFusion --face-mask-blur (0 to 1, steps of 0.05); None = FaceFusion's own 0.3, no flag (the default, unchanged command)
+    mask_padding: Optional[Tuple[int, int, int, int]] = None    # FaceFusion --face-mask-padding top right bottom left (whole percents 0 to 100); None = no flag
+    detector_score: Optional[float] = None                      # FaceFusion --face-detector-score (0.1 to 0.9, steps of 0.05): lower finds more turned faces, and more false ones; None = no flag (FaceFusion's 0.5)
     enhancer: Optional[Enhancer] = None                         # add FaceFusion's face enhancer (a two-person template runs it in both passes) (None = swapper only, the default and the unchanged command)
 
     @property
@@ -39,6 +42,27 @@ class Template:
 
 
 ENHANCER_KEYS = {"model", "blend"}
+
+
+def _step05(v, lo: float, hi: float, name: str) -> float:
+    """A float FaceFusion accepts: a multiple of 0.05 between lo and hi (FaceFusion 3.9.2 choices.create_float_range(0.0, 1.0, 0.05)); anything else fails the render."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo - 1e-9 <= v <= hi + 1e-9 or abs(v * 20 - round(v * 20)) > 1e-6:
+        raise ValueError("invalid %s: a multiple of 0.05 from %g to %g" % (name, lo, hi))
+    return round(v * 20) / 20
+
+
+def _parse_render_tuning(e: dict):
+    """(mask_blur, mask_padding, detector_score) of a registry entry; each optional (absent = no flag, the unchanged command). Added 2026-12-11, NOT yet run on a GPU."""
+    blur = e.get("mask_blur")
+    blur = None if blur is None else _step05(blur, 0.0, 1.0, "mask_blur")
+    pad = e.get("mask_padding")
+    if pad is not None:
+        if not isinstance(pad, list) or len(pad) != 4 or any(isinstance(x, bool) or not isinstance(x, int) or not 0 <= x <= 100 for x in pad):
+            raise ValueError("invalid mask_padding: four whole numbers 0 to 100 (top, right, bottom, left)")
+        pad = tuple(pad)
+    score = e.get("detector_score")
+    score = None if score is None else _step05(score, 0.1, 0.9, "detector_score")
+    return blur, pad, score
 
 
 def _parse_enhancer(e: dict, faces: int):
@@ -111,9 +135,10 @@ class TemplateRegistry:
         items = {}
         for e in doc["templates"]:
             faces, slots = _parse_faces(e)
+            blur, pad, score = _parse_render_tuning(e)
             t = Template(id=e["id"], file=e["file"], sha256=e["sha256"], frames=int(e["frames"]), fps=float(e["fps"]), width=int(e["width"]), height=int(e["height"]),
                          mask=e["mask"], active=bool(e.get("active", True)), face_map=e.get("face_map"), note=e.get("note", ""),
-                         label_region=tuple(int(v) for v in e["label_region"]) if e.get("label_region") else None, faces=faces, face_slots=slots, enhancer=_parse_enhancer(e, faces))
+                         label_region=tuple(int(v) for v in e["label_region"]) if e.get("label_region") else None, faces=faces, face_slots=slots, enhancer=_parse_enhancer(e, faces), mask_blur=blur, mask_padding=pad, detector_score=score)
             if t.id in items:
                 raise ValueError("duplicate template id: " + t.id)
             items[t.id] = t

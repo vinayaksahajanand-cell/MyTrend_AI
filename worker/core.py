@@ -168,7 +168,7 @@ class Worker:
             r0 = self.clock()
             try:
                 res = self.runner.run(RunSpec(jid, src, tpl_path, out, tpl.mask, remaining, os.path.join(workdir, "ff_temp"), srcs[1] if len(srcs) == 2 else None,
-                                              tpl.face_slots if len(srcs) == 2 else None, tpl.enhancer))
+                                              tpl.face_slots if len(srcs) == 2 else None, tpl.enhancer, tpl.mask_blur, tpl.mask_padding, tpl.detector_score))
             except RunnerTimeout as exc:
                 raise JobError(Code.TIMEOUT, str(exc))
             except RunnerFailure as exc:

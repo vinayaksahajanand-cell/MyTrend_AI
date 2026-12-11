@@ -40,7 +40,10 @@ class RunSpec:
     temp_path: Optional[str] = None   # FaceFusion --temp-path: a per-job folder INSIDE the worker work folder (removed with it)
     source_path_2: Optional[str] = None            # a two-person template: the second person's photo (pass 2); None = the usual one-person job
     slots: Optional[Tuple[FaceSlot, ...]] = None   # a two-person template: which face each photo goes on (two slots)
-    enhancer: Optional[Enhancer] = None            # a one-person template with a face enhancer (None = swapper only: the command is exactly the one of all earlier sessions)
+    enhancer: Optional[Enhancer] = None            # a template with a face enhancer (a duo runs it in both passes); None = swapper only: the command is exactly the one of all earlier sessions
+    mask_blur: Optional[float] = None              # per-template FaceFusion tuning (see worker/templates.py); None = no flag, the unchanged command
+    mask_padding: Optional[Tuple[int, int, int, int]] = None
+    detector_score: Optional[float] = None
 
 
 @dataclass
@@ -85,6 +88,12 @@ def build_facefusion_command(spec: RunSpec, python: str = "python") -> List[str]
         cmd += ["--face-mask-types", "box", "occlusion", "--face-occluder-model", "xseg_1"]
     else:
         cmd += ["--face-mask-types", "box"]
+    if spec.mask_blur is not None:
+        cmd += ["--face-mask-blur", "%g" % spec.mask_blur]
+    if spec.mask_padding is not None:
+        cmd += ["--face-mask-padding"] + [str(v) for v in spec.mask_padding]
+    if spec.detector_score is not None:
+        cmd += ["--face-detector-score", "%g" % spec.detector_score]
     if spec.temp_path:
         cmd += ["--temp-path", spec.temp_path]
     return cmd
@@ -105,8 +114,8 @@ def build_duo_commands(spec: RunSpec, python: str = "python", intermediate: Opti
         raise ValueError("a two-person job needs a second photo and two face slots")
     inter = intermediate or (spec.output_path + ".pass1.mp4")
     tmp = (lambda n: os.path.join(spec.temp_path, n)) if spec.temp_path else (lambda n: None)
-    one = RunSpec(spec.job_id, spec.source_path, spec.template_path, inter, spec.mask, spec.timeout_s, tmp("pass1"), enhancer=spec.enhancer)      # the enhancer (if the template has one) runs in BOTH passes:
-    two = RunSpec(spec.job_id, spec.source_path_2, inter, spec.output_path, spec.mask, spec.timeout_s, tmp("pass2"), enhancer=spec.enhancer)    # each pass sharpens the face it has just swapped (same face selection)
+    one = RunSpec(spec.job_id, spec.source_path, spec.template_path, inter, spec.mask, spec.timeout_s, tmp("pass1"), enhancer=spec.enhancer, mask_blur=spec.mask_blur, mask_padding=spec.mask_padding, detector_score=spec.detector_score)      # the enhancer (if the template has one) runs in BOTH passes:
+    two = RunSpec(spec.job_id, spec.source_path_2, inter, spec.output_path, spec.mask, spec.timeout_s, tmp("pass2"), enhancer=spec.enhancer, mask_blur=spec.mask_blur, mask_padding=spec.mask_padding, detector_score=spec.detector_score)    # each pass sharpens the face it has just swapped (same face selection)
     out = []
     for sp, slot in ((one, spec.slots[0]), (two, spec.slots[1])):
         c = build_facefusion_command(sp, python)
