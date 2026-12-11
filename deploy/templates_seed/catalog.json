@@ -4,20 +4,20 @@
   "templates": {
     "ah_car_duo_demo": {
       "title": "Car duo (demo)",
-      "description": "Two people in a car. Local development demo only. (local demo)",
-      "sort": 20,
+      "description": "Two people in a car. Local development demo only.",
+      "sort": 10,
       "slot_labels": [
         "Person on the left",
         "Person on the right"
       ]
     },
     "tr_slowmo_hair_flip": {
-      "title": "Slow-motion hair flip",
+      "title": "HERO_STREET ENTRY",
       "description": "A slow-motion hair flip with a glossy cinematic look. (local demo)",
       "sort": 140
     },
     "bw_wedding_sangeet_entry": {
-      "title": "Sangeet grand entry",
+      "title": "Viral_duo",
       "description": "A festive wedding-sangeet entrance with a confident walk. (local demo)",
       "sort": 170
     },
@@ -42,7 +42,7 @@
       "sort": 300
     },
     "dr_proud_nod": {
-      "title": "Proud nod",
+      "title": "Proud nod,mp4",
       "description": "A slow approving nod with a satisfied smile. (local demo)",
       "sort": 310
     },
@@ -146,10 +146,20 @@
       "description": "Street-style hip-hop solo with a freeze at the end. (local demo)",
       "sort": 220
     },
-    "tr_mirror_glow_up": {
-      "title": "Mirror glow-up",
-      "description": "A quick mirror reveal: casual look, beat drop, polished look. (local demo)",
-      "sort": 100
+    "bhangra_men": {
+      "title": "bhangra_men",
+      "description": "Owner-uploaded video. (local demo)",
+      "sort": 20
+    },
+    "holloween": {
+      "title": "holloween",
+      "description": "Owner-uploaded video. (local demo)",
+      "sort": 20
+    },
+    "wer": {
+      "title": "wer",
+      "description": "tytyu (local demo)",
+      "sort": 20
     }
   }
 }

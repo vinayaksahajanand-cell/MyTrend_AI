@@ -4,7 +4,7 @@
   "templates": [
     {
       "id": "ah_car_duo_demo",
-      "file": "uploads/ah_car_duo_demo/a072f7eaf8d86d302a58b8e55a289639480ab735cd8188631c8122a524bfddc1.mp4",
+      "file": "source/car_duo.mp4",
       "sha256": "a072f7eaf8d86d302a58b8e55a289639480ab735cd8188631c8122a524bfddc1",
       "frames": 244,
       "fps": 30,
@@ -13,7 +13,7 @@
       "mask": "box",
       "faces": 2,
       "active": true,
-      "note": "local dev upload (owner), not a production template"
+      "note": "catalogue candidate; category=action_hero_entry; rights=unrecorded"
     },
     {
       "id": "tr_slowmo_hair_flip",
@@ -263,10 +263,36 @@
       "note": "local dev upload (owner), not a production template"
     },
     {
-      "id": "tr_mirror_glow_up",
-      "file": "uploads/tr_mirror_glow_up/a30a60fcd9497566dcd097d379ec9dd54ef0305ebed5993385c5f7894da80b37.mp4",
-      "sha256": "a30a60fcd9497566dcd097d379ec9dd54ef0305ebed5993385c5f7894da80b37",
+      "id": "bhangra_men",
+      "file": "uploads/bhangra_men/b4b051e5299d333c50d9afb70727c3591477421802de1777bd7415be738cf492.mp4",
+      "sha256": "b4b051e5299d333c50d9afb70727c3591477421802de1777bd7415be738cf492",
+      "frames": 240,
+      "fps": 24,
+      "width": 720,
+      "height": 1280,
+      "mask": "box",
+      "faces": 1,
+      "active": true,
+      "note": "local dev upload (owner), not a production template"
+    },
+    {
+      "id": "holloween",
+      "file": "uploads/holloween/3c95a07330307e03fc355bc76e6fe54160741dab47e5d098b70d5b8b1d1b9956.mp4",
+      "sha256": "3c95a07330307e03fc355bc76e6fe54160741dab47e5d098b70d5b8b1d1b9956",
       "frames": 155,
+      "fps": 30,
+      "width": 1080,
+      "height": 1920,
+      "mask": "box",
+      "faces": 1,
+      "active": true,
+      "note": "local dev upload (owner), not a production template"
+    },
+    {
+      "id": "wer",
+      "file": "uploads/wer/fd9d2a4077c1844f6d785bce07ea25016315f0b0581d335643acf3f5a1f7e12f.mp4",
+      "sha256": "fd9d2a4077c1844f6d785bce07ea25016315f0b0581d335643acf3f5a1f7e12f",
+      "frames": 300,
       "fps": 30,
       "width": 1080,
       "height": 1920,
