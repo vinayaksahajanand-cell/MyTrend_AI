@@ -66,9 +66,10 @@ def read_tags(ffprobe: str, path: str, exec_fn: Callable) -> Dict[str, str]:
     return {k.lower(): str(v) for k, v in tags.items()}
 
 
-def region_stats(ffmpeg: str, template: str, output: str, region: Region, raw_exec: Callable) -> Tuple[float, float, int]:
+def region_stats(ffmpeg: str, template: str, output: str, region: Region, raw_exec: Callable, max_extra_frames: int = 0) -> Tuple[float, float, int]:
     """Luma of the region in every frame of both files: (mean over frames of the per-frame mean absolute difference, worst frame, frames compared).
-    Raises ValueError if a file cannot be read or the frame counts differ."""
+    An output with up to `max_extra_frames` frames MORE than the template (a 24 fps re-encode can add one or two) is compared over the template's frames; fewer frames, or more
+    than that, still raises ValueError. Raises ValueError if a file cannot be read or the frame counts differ."""
     x, y, w, h = region
     def grab(path):
         r = raw_exec([ffmpeg, "-v", "error", "-i", path, "-vf", "crop=%d:%d:%d:%d,format=gray" % (w, h, x, y), "-f", "rawvideo", "-"])
@@ -77,12 +78,13 @@ def region_stats(ffmpeg: str, template: str, output: str, region: Region, raw_ex
         return r.stdout
     a, b = grab(template), grab(output)
     fsz = w * h
-    if len(a) % fsz or len(b) % fsz or len(a) != len(b):
+    if len(a) % fsz or len(b) % fsz or not (len(a) <= len(b) <= len(a) + max_extra_frames * fsz):
         raise ValueError("frame counts differ (%d vs %d frames)" % (len(a) // fsz, len(b) // fsz))
     n = len(a) // fsz; means = []
     for i in range(n):
         fa, fb = a[i * fsz:(i + 1) * fsz], b[i * fsz:(i + 1) * fsz]
         means.append(sum(abs(p - q) for p, q in zip(fa, fb)) / fsz)
+    region_stats.last_means = means                # for the failure message only (which frames are off)
     return sum(means) / n, max(means), n
 
 
@@ -94,8 +96,8 @@ class Finalizer(ABC):
 class LabelBakedFinalizer(Finalizer):
     """Option B. tolerance = largest accepted per-frame mean absolute luma difference (0-255) between template and output inside the label region."""
 
-    def __init__(self, tolerance: float = 6.0, ffmpeg: str = "ffmpeg", ffprobe: str = "ffprobe", exec_fn: Optional[Callable] = None, raw_exec_fn: Optional[Callable] = None) -> None:
-        self.tolerance, self.ffmpeg, self.ffprobe = tolerance, ffmpeg, ffprobe
+    def __init__(self, tolerance: float = 6.0, ffmpeg: str = "ffmpeg", ffprobe: str = "ffprobe", exec_fn: Optional[Callable] = None, raw_exec_fn: Optional[Callable] = None, max_extra_frames: int = 3) -> None:
+        self.tolerance, self.ffmpeg, self.ffprobe, self.max_extra_frames = tolerance, ffmpeg, ffprobe, max_extra_frames
         self.exec_fn, self.raw_exec = exec_fn or _default_text_exec, raw_exec_fn or _default_bytes_exec
 
     def build_command(self, src: str, dst: str, spec: ProvenanceSpec) -> List[str]:
@@ -110,12 +112,16 @@ class LabelBakedFinalizer(Finalizer):
         tags = read_tags(self.ffprobe, dst_path, self.exec_fn)
         meta_ok = all(tags.get(k) == v for k, v in metadata_pairs(spec).items())
         try:
-            mean, worst, n = region_stats(self.ffmpeg, spec.template_path, dst_path, spec.label_region, self.raw_exec)
+            mean, worst, n = region_stats(self.ffmpeg, spec.template_path, dst_path, spec.label_region, self.raw_exec, self.max_extra_frames)
         except ValueError as exc:
             return Provenance(False, meta_ok, "label check failed: %s" % exc)
         label_ok = worst <= self.tolerance
-        return Provenance(label_ok, meta_ok, "label region: mean diff %.2f, worst frame %.2f over %d frames (tolerance %.1f)%s"
-                          % (mean, worst, n, self.tolerance, "" if meta_ok else "; metadata not found after writing"))
+        ms = getattr(region_stats, "last_means", [])
+        bad = [i for i, v in enumerate(ms) if v > self.tolerance]
+        where = "; frames over tolerance: %d, first at %s, last at %s, worst at %s; first 6 means %s" % (
+            len(bad), bad[0] if bad else "-", bad[-1] if bad else "-", ms.index(worst) if ms else "-", [round(v, 1) for v in ms[:6]]) if not label_ok else ""
+        return Provenance(label_ok, meta_ok, "label region: mean diff %.2f, worst frame %.2f over %d frames (tolerance %.1f)%s%s"
+                          % (mean, worst, n, self.tolerance, where, "" if meta_ok else "; metadata not found after writing"))
 
 
 class FfmpegFinalizer(Finalizer):

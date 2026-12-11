@@ -34,7 +34,7 @@ class VerifySwapChecker(OutputChecker):
         if face_map:
             cmd += ["--face-map", face_map]
         if self.fast if fast is None else fast:
-            cmd += ["--fast"]
+            cmd += ["--fast", "--allow-extra-frames", "3"]          # a re-encode of a 24 fps template can add one or two frames; fewer frames are still refused
             if expect_frames is not None:
                 cmd += ["--expect-frames", str(int(expect_frames))]
         return cmd

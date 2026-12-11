@@ -313,6 +313,13 @@ class TestLabelAndTemplatePrep(unittest.TestCase):
         n["i"] = 0
         def counts(cmd): n["i"] += 1; return types.SimpleNamespace(returncode=0, stdout=bytes([100]) * (16 if n["i"] == 1 else 8), stderr=b"")
         r = LabelBakedFinalizer(exec_fn=text_exec, raw_exec_fn=counts).finalize("a", dst, spec); self.assertFalse(r.ai_label_applied); self.assertIn("frame counts differ", r.detail)
+        wb(dst, b"data")
+        n["i"] = 0
+        def extra(cmd): n["i"] += 1; return types.SimpleNamespace(returncode=0, stdout=bytes([100]) * (16 if n["i"] == 1 else 24), stderr=b"")       # output has ONE frame more than the template
+        self.assertTrue(LabelBakedFinalizer(exec_fn=text_exec, raw_exec_fn=extra).finalize("a", dst, spec).ai_label_applied)                          # tolerated (a 24 fps re-encode adds one or two)
+        n["i"] = 0
+        def many(cmd): n["i"] += 1; return types.SimpleNamespace(returncode=0, stdout=bytes([100]) * (16 if n["i"] == 1 else 8 * 6), stderr=b"")    # four frames more: refused
+        self.assertIn("frame counts differ", LabelBakedFinalizer(exec_fn=text_exec, raw_exec_fn=many).finalize("a", dst, spec).detail)
         os.remove(dst)
         bad = lambda cmd: types.SimpleNamespace(returncode=1, stdout="", stderr="x")
         self.assertEqual((lambda p: (p.ai_label_applied, p.metadata_applied))(LabelBakedFinalizer(exec_fn=bad, raw_exec_fn=same).finalize("a", dst, spec)), (False, False))
