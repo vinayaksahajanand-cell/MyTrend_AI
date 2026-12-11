@@ -105,8 +105,8 @@ def build_duo_commands(spec: RunSpec, python: str = "python", intermediate: Opti
         raise ValueError("a two-person job needs a second photo and two face slots")
     inter = intermediate or (spec.output_path + ".pass1.mp4")
     tmp = (lambda n: os.path.join(spec.temp_path, n)) if spec.temp_path else (lambda n: None)
-    one = RunSpec(spec.job_id, spec.source_path, spec.template_path, inter, spec.mask, spec.timeout_s, tmp("pass1"))
-    two = RunSpec(spec.job_id, spec.source_path_2, inter, spec.output_path, spec.mask, spec.timeout_s, tmp("pass2"))
+    one = RunSpec(spec.job_id, spec.source_path, spec.template_path, inter, spec.mask, spec.timeout_s, tmp("pass1"), enhancer=spec.enhancer)      # the enhancer (if the template has one) runs in BOTH passes:
+    two = RunSpec(spec.job_id, spec.source_path_2, inter, spec.output_path, spec.mask, spec.timeout_s, tmp("pass2"), enhancer=spec.enhancer)    # each pass sharpens the face it has just swapped (same face selection)
     out = []
     for sp, slot in ((one, spec.slots[0]), (two, spec.slots[1])):
         c = build_facefusion_command(sp, python)

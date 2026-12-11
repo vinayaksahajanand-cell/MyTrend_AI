@@ -65,10 +65,19 @@ class TestCommand(unittest.TestCase):
         occ = build_facefusion_command(spec(mask="occlusion", enhancer=Enhancer()))
         self.assertIn("xseg_1", occ); self.assertIn("face_enhancer", occ)
 
-    def test_a_two_person_job_never_gets_enhancer_flags(self):
-        s = RunSpec("a" * 24, "/w/s1.jpg", "/w/t.mp4", "/w/o.mp4", "box", 60, "/w/tmp", "/w/s2.jpg", (FaceSlot(position=0), FaceSlot(position=1)), Enhancer())
+    def test_a_two_person_job_without_an_enhancer_never_gets_enhancer_flags(self):
+        s = RunSpec("a" * 24, "/w/s1.jpg", "/w/t.mp4", "/w/o.mp4", "box", 60, "/w/tmp", "/w/s2.jpg", (FaceSlot(position=0), FaceSlot(position=1)))
         for c in build_duo_commands(s):
             self.assertFalse(ENH_FLAGS & set(c))
+
+    def test_a_two_person_job_with_an_enhancer_runs_it_in_both_passes_and_changes_nothing_else(self):
+        slots = (FaceSlot(position=0), FaceSlot(position=1))
+        plain = build_duo_commands(RunSpec("a" * 24, "/w/s1.jpg", "/w/t.mp4", "/w/o.mp4", "box", 60, "/w/tmp", "/w/s2.jpg", slots))
+        enh = build_duo_commands(RunSpec("a" * 24, "/w/s1.jpg", "/w/t.mp4", "/w/o.mp4", "box", 60, "/w/tmp", "/w/s2.jpg", slots, Enhancer("gfpgan_1.4", 70)))
+        self.assertEqual(len(enh), 2)
+        for e, p in zip(enh, plain):
+            self.assertIn("face_enhancer", e); self.assertEqual(e[e.index("--face-enhancer-blend") + 1], "70")
+            self.assertEqual([x for x in e if x not in ENH_FLAGS | {"70"}], p)                     # the face selection, paths and everything else are unchanged
 
 
 class TestRegistry(unittest.TestCase):
@@ -87,8 +96,7 @@ class TestRegistry(unittest.TestCase):
         for bad in ({"blend": 0}, {"blend": 150}, {"model": "nope"}, {"blend": 60, "extra": 1}, "gfpgan", ["x"], 80, {"blend": True}):
             with self.assertRaises(ValueError, msg=str(bad)):
                 self.load(enhancer=bad)
-        with self.assertRaises(ValueError):                                                         # two-person templates: not supported (never run on a Pod)
-            self.load(faces=2, enhancer={"blend": 60})
+        self.assertEqual(self.load(faces=2, enhancer={"blend": 60}).get("solo_big").enhancer, Enhancer("gfpgan_1.4", 60))      # two-person templates may carry one too (both passes)
 
     def test_variants_may_share_one_video_file(self):
         doc = {"templates": [entry(id="solo_base"), entry(id="solo_e50", enhancer={"blend": 50}), entry(id="solo_e100", enhancer={"blend": 100})]}

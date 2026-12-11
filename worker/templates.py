@@ -31,7 +31,7 @@ class Template:
     label_region: Optional[Tuple[int, int, int, int]] = None   # (x, y, w, h) of the AI label baked into this template file (Option B); None = not baked
     faces: int = 1                                              # 1 = one person (the default, unchanged); 2 = a duo: TWO source photos, one per dancer
     face_slots: Optional[Tuple[FaceSlot, ...]] = None           # duo only: which face each photo goes on (default: left dancer = photo 1, right dancer = photo 2)
-    enhancer: Optional[Enhancer] = None                         # one-person templates only: add FaceFusion's face enhancer (None = swapper only, the default and the unchanged command)
+    enhancer: Optional[Enhancer] = None                         # add FaceFusion's face enhancer (a two-person template runs it in both passes) (None = swapper only, the default and the unchanged command)
 
     @property
     def duration_s(self) -> float:
@@ -42,12 +42,10 @@ ENHANCER_KEYS = {"model", "blend"}
 
 
 def _parse_enhancer(e: dict, faces: int):
-    """The optional `enhancer` entry of a registry template: {"model": "gfpgan_1.4", "blend": 1-100}. One-person templates only (the enhancer has never run on a two-person job)."""
+    """The optional `enhancer` entry of a registry template: {"model": "gfpgan_1.4", "blend": 1-100}. A two-person template runs it in BOTH passes (each pass enhances the face it just swapped; added 2026-12-11, NOT yet run on a GPU)."""
     raw = e.get("enhancer")
     if raw is None:
         return None
-    if faces != 1:
-        raise ValueError("enhancer is only supported for one-person templates")
     if not isinstance(raw, dict) or set(raw) - ENHANCER_KEYS:
         raise ValueError("enhancer must be an object with only: model, blend")
     return Enhancer(**raw)
@@ -93,8 +91,6 @@ class TemplateRegistry:
             raise ValueError("faces must be 1 or 2: %s" % t.id)
         if t.faces == 1 and t.face_slots is not None:
             raise ValueError("face_slots only belong to a two-person template: %s" % t.id)
-        if t.enhancer is not None and t.faces != 1:
-            raise ValueError("enhancer is only supported for one-person templates: %s" % t.id)
         if t.faces == 2 and (t.face_slots is None or len(t.face_slots) != 2 or t.face_slots[0] == t.face_slots[1]):
             raise ValueError("a two-person template needs two different face slots: %s" % t.id)
         if t.label_region is not None:
