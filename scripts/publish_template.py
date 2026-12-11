@@ -7,7 +7,7 @@ bucket (worker/template_sync.py, TEMPLATES_SOURCE=storage), and the admin's loca
 
 WHAT `build` DOES (no network, no credentials; writes only under --out, never into out/dev_admin):
   per id it REFUSES unless: the stored upload still has the recorded SHA-256; validation status is "pass" for exactly that SHA;
-  the template is at most 10 s. (Owner decision 2026-12-09: template rights are NOT a publishing gate; the rights status is only copied into the registry note.) Then it bakes the AI label into the video (worker/prep_template.py: one H.264 encode), names the file <id>-<12 hex of the baked sha>.mp4, and writes
+  the template is at most 15 s. (Owner decision 2026-12-09: template rights are NOT a publishing gate; the rights status is only copied into the registry note.) Then it bakes the AI label into the video (worker/prep_template.py: one H.264 encode), names the file <id>-<12 hex of the baked sha>.mp4, and writes
     <out>/templates/registry.json     worker registry (uploaded to the bucket as templates/registry.json)
     <out>/templates/<file>.mp4        the labelled videos (uploaded as templates/<file>.mp4)
     <out>/api/registry.json           BYTE-IDENTICAL copy of the registry: the API reads the same file the worker reads, so ids, faces and SHA-256 cannot disagree

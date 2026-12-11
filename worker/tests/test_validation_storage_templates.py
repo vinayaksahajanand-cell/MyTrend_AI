@@ -32,7 +32,7 @@ def code_of(fn, *a):
 class TestLimits(unittest.TestCase):
     def test_defaults_match_the_approved_limits(self):
         self.assertEqual((L.max_image_bytes, L.min_side_px, L.max_side_px, L.max_template_seconds, L.job_timeout_s, L.max_active_per_user),
-                         (10 * 1024 * 1024, 256, 4096, 10.0, 240, 2))
+                         (10 * 1024 * 1024, 256, 4096, 15.0, 240, 2))
 
     def test_lease_must_exceed_timeout_and_heartbeat_must_be_shorter(self):
         with self.assertRaises(ValueError): Limits(job_timeout_s=240, lease_s=240)
@@ -167,9 +167,9 @@ class TestTemplates(unittest.TestCase):
     def test_entry_validation(self):
         def mk(**kw):
             a = dict(id="a", file="a.mp4", sha256=self.t.sha256, frames=100, fps=25.0, width=720, height=1280, mask="box"); a.update(kw); return Template(**a)
-        for bad in (mk(frames=251), mk(mask="enhancer"), mk(sha256="xyz"), mk(file="../a.mp4"), mk(file="/etc/a.mp4"), mk(id="A B"), mk(fps=0)):
+        for bad in (mk(frames=376), mk(mask="enhancer"), mk(sha256="xyz"), mk(file="../a.mp4"), mk(file="/etc/a.mp4"), mk(id="A B"), mk(fps=0)):
             with self.assertRaises(ValueError, msg=str(bad)): TemplateRegistry({bad.id: bad}, self.d)
-        TemplateRegistry({"a": mk(frames=250)}, self.d)                                      # exactly 10 s is allowed
+        TemplateRegistry({"a": mk(frames=375)}, self.d)                                      # exactly 15 s is allowed
 
     def test_inactive_and_unknown_templates_are_not_available(self):
         t2 = Template("b", "a.mp4", self.t.sha256, 100, 25.0, 720, 1280, "box", active=False)

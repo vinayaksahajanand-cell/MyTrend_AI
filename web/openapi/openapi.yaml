@@ -532,7 +532,7 @@ paths:
       operationId: createPartnerTemplate
       summary: Register your own template video (once), then render jobs with the returned id
       description: |
-        Upload a template video once. The server checks it (a real MP4, at most 10 seconds), bakes in the visible "AI Generated" label and registers it. The new template is `pending`
+        Upload a template video once. The server checks it (a real MP4, at most 15 seconds), bakes in the visible "AI Generated" label and registers it. The new template is `pending`
         until the owner approves it (the default) or is approved at once when the server runs with automatic approval. Only when `status` is `approved` (`usable: true`) can you submit jobs with it.
         The template id is chosen by the server: `pt_<your key id>_<title as a slug>`. It is visible and usable ONLY with your key: another partner or a normal user gets the same answer as for an unknown id.
         `rights_confirmed=true` is your declaration that you own this video or are licensed to use it; it is stored with the template. Limits per key: a number of templates and a file size (the owner sets them).
@@ -706,7 +706,7 @@ components:
         faces: {type: integer, enum: [1, 2], description: "IMPLEMENTED (worker/templates.py). 1 = one person, 2 = two people."}
         type: {type: string, enum: [solo, duo], description: "The same fact as `faces`, in words: solo = one person (one photo), duo = two people (two photos)."}
         category: {type: [string, "null"], pattern: "^[a-z0-9_]{1,40}$", description: "A machine value such as dance, trending or movie_scene; map it to your own label. null when the template has no category."}
-        duration_s: {type: number, description: "IMPLEMENTED (frames / fps). At most 10 s."}
+        duration_s: {type: number, description: "IMPLEMENTED (frames / fps). At most 15 s."}
         width: {type: integer}
         height: {type: integer}
         preview_url: {type: [string, "null"], description: "The https URL of the template (a preview clip or image) to show or play in your app; null until one is set."}
@@ -820,7 +820,7 @@ components:
     CreatePartnerTemplateForm:
       type: object
       properties:
-        video: {type: string, format: binary, description: "An H.264 MP4 of at most 10 seconds (and at most the size limit)."}
+        video: {type: string, format: binary, description: "An H.264 MP4 of at most 15 seconds (and at most the size limit)."}
         title: {type: string, maxLength: 80}
         description: {type: string, maxLength: 300}
         faces: {type: string, enum: ["1", "2"], description: "One person or two."}

@@ -53,7 +53,7 @@ def _parse_enhancer(e: dict, faces: int):
     return Enhancer(**raw)
 
 
-SLOT_KEYS = {"order", "position", "reference_frame", "distance"}
+SLOT_KEYS = {"order", "position", "reference_frame", "distance", "mode"}
 
 
 def _parse_faces(e: dict):
@@ -69,7 +69,7 @@ def _parse_faces(e: dict):
     if raw is None:
         return 2, (FaceSlot(position=0), FaceSlot(position=1))
     if not isinstance(raw, list) or len(raw) != 2 or any(not isinstance(x, dict) or set(x) - SLOT_KEYS for x in raw):
-        raise ValueError("face_slots must be a list of two objects with only: order, position, reference_frame, distance")
+        raise ValueError("face_slots must be a list of two objects with only: order, position, reference_frame, distance, mode")
     return 2, tuple(FaceSlot(**x) for x in raw)
 
 

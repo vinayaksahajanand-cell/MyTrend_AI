@@ -89,7 +89,7 @@ export function ProdAdmin() {
     <section className="adm" data-testid="prod-admin">
       <header className="page-head">
         <h1>Template admin <span className="pill ok">owner only</span></h1>
-        <p className="muted">Talks to <code>{API_BASE}</code>. Add a source video (MP4, up to 10 s), then press <strong>Publish</strong>: the server adds the AI label, updates the template list and uploads it to the bucket. Look at the video yourself first: there is no automatic face check.</p>
+        <p className="muted">Talks to <code>{API_BASE}</code>. Add a source video (MP4, up to 15 s), then press <strong>Publish</strong>: the server adds the AI label, updates the template list and uploads it to the bucket. Look at the video yourself first: there is no automatic face check.</p>
       </header>
       <div className="card token-row">
         <input type="password" autoComplete="off" placeholder="Owner token (kept in memory only)" value={token} onChange={(e) => setToken(e.target.value)} data-testid="prod-token" />
@@ -112,7 +112,7 @@ export function ProdAdmin() {
               <span className="hint">Saved as <code>{slugCategory(newCat) || "..."}</code>. It appears as a filter in the app as soon as a template uses it.</span></label>}
             <label>People in the template <select value={faces} onChange={(e) => setFaces(e.target.value === "2" ? 2 : 1)}><option value="1">1 (solo)</option><option value="2">2 (duo)</option></select></label>
             {faces === 2 && <><label>Person 1 label <input name="slot1" maxLength={40} placeholder="Person on the left" /></label><label>Person 2 label <input name="slot2" maxLength={40} placeholder="Person on the right" /></label></>}
-            <label className="wide">Video (MP4, 9:16, up to 10 s) <input name="video" type="file" accept=".mp4,video/mp4" required /></label>
+            <label className="wide">Video (MP4, 9:16, up to 15 s) <input name="video" type="file" accept=".mp4,video/mp4" required /></label>
           </div>
           <button className="primary" disabled={busy || (cat === NEW_CATEGORY && !category)}>{busy ? "Working..." : "Add template"}</button>
         </form>

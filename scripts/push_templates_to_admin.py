@@ -27,7 +27,7 @@ import uuid
 from typing import Dict, List, Optional, Tuple
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-MAX_SECONDS = 10.0
+MAX_SECONDS = 15.0
 CATEGORY_BY_PREFIX = {"rk": "romance_kissing", "dn": "dance", "ah": "action", "dr": "drama", "bw": "festival"}   # everything else: general
 LOCAL_DEMO = re.compile(r"\s*\(local demo\)\s*$", re.I)
 
@@ -38,7 +38,7 @@ def read_json(path: str):
 
 
 def plan(admin_dir: str, only: Optional[List[str]] = None) -> Tuple[List[dict], Dict[str, str]]:
-    """(uploads, skipped): every template with validation 'pass', a local registry entry, a catalog entry, <= 10 s, and its stored source file still on disk."""
+    """(uploads, skipped): every template with validation 'pass', a local registry entry, a catalog entry, <= 15 s, and its stored source file still on disk."""
     state = read_json(os.path.join(admin_dir, "state.json"))
     reg = {t["id"]: t for t in (lambda r: r["templates"] if isinstance(r, dict) else r)(read_json(os.path.join(admin_dir, "local_api", "registry.json")))}
     cat = read_json(os.path.join(admin_dir, "local_api", "catalog.json")).get("templates", {})

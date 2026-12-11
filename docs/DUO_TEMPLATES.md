@@ -57,3 +57,51 @@ A duo clip with two clear, ideally front-facing dancers at the reference frame; 
 
 ### Still missing
 A duo-aware machine check (`verify_swap.py` cannot tell one swapped dancer from two; the first judgement is by eye plus the pass 1 video), and the Serverless side of the test.
+
+## 7. Side-face (turned) duo templates: measured on CPU, 2026-12-10
+
+Owner report: the video quality of a duo whose faces are turned to the side was not up to the mark. No GPU render of such a template exists (the real GPU duo runs were front-facing clips), so this was investigated on CPU with the project's own detector and recogniser. No photo, no Pod, no upload, no spend.
+
+### 7.1 What was measured
+
+Tool: `scripts/duo_face_tune.py` (read-only, CPU, run with `.venv_identity`). It replays FaceFusion 3.9.2's selection, read from its source (`face_selector.py`, `program.py`): in reference mode a face is swapped only when the detector finds it (score above 0.5) AND `(1 - cosine) / 2` of its ArcFace embedding to the reference face is below `--reference-face-distance` (default 0.3); the face tracker is off by default. 60 frames per template, 8 duo templates. "kept" = share of the frames where the pass picks the right person's face; "wrong swaps" = share of the frames where it also picks the OTHER person's face. Who is who comes from tracking (box position + embedding continuity): a proxy, not ground truth. Numbers are `person 0 (left) / person 1 (right)`.
+
+| template | turned faces | defaults: right face kept (person 0 / person 1) | defaults: wrong swaps | recommended | recommended: kept | recommended: wrong swaps |
+|---|---|---|---|---|---|---|
+| almost_kiss_rain | 84% | 100% / 32% | 0% / 0% | position (left, right) | 100% / 100% | 0% / 0% |
+| first_dance_kiss | 100% | 58% / 80% | 0% / 3% | position (left, right) | 100% / 100% | 0% / 0% |
+| picnic_cheek_kiss | 100% | 98% / 100% | 0% / 0% | keep defaults | 98% / 100% | 0% / 0% |
+| slow_dance_kiss | 96% | 97% / 50% | 5% / 0% | position (left, right) | 100% / 100% | 0% / 0% |
+| sunset_hug_kiss | 62% | 82% / 95% | 0% / 7% | reference, frame 169, distance 0.25 | 92% / 95% | 0% / 3% |
+| umbrella_kiss | 78% | 53% / 100% | 0% / 2% | reference, frame 94, distance 0.35 | 70% / 100% | 0% / 7% |
+| couch_talk | 0% | 100% / 100% | 0% / 0% | keep defaults | 100% / 100% | 0% / 0% |
+| car_duo | 18% | 100% / 100% | 0% / 0% | keep defaults | 100% / 100% | 0% / 0% |
+
+Findings:
+
+- The front-facing clips that rendered well on the GPU (couch talk, car) score 100 % on the defaults: the tool agrees with what was seen.
+- On the profile / kiss templates the defaults miss a person's face in many frames (up to two thirds for one person). Cause: a face that turns away from the reference frame moves its embedding out of the 0.3 distance, so FaceFusion leaves the ORIGINAL face in that frame (the real face "flashes back").
+- NOT the cause (measured): the detector score (0.5 -> 0.3 changed one person of one template by +5 points); re-encoding (a second encode at the project's quality 90 differs from a single encode by 57 dB PSNR, far below anything visible, so a lossless intermediate is not worth its 2.8x file size); the number of passes.
+- CORRECTION of the earlier advice "raise the distance to about 0.5": on FaceFusion's scale 0.5 is the distance of two unrelated faces, so such a distance would swap BOTH people in every pass. Useful distances are 0.25 to 0.35 and the room between "my own turned face" and "the other person" is small on some clips (slow_dance_kiss: person 1's own face reaches 0.27 at the 95th percentile while the other person starts at 0.26).
+- Selecting the person by POSITION (leftmost / rightmost face, no embedding, FaceFusion `--face-selector-mode one`) reached 100 % / 100 % with 0 % wrong swaps on four of the six profile templates. Its weakness: when a face is hidden for some frames it picks the other person in those frames (sunset_hug 5 % wrong, umbrella 15 % wrong), so there tuned reference slots score better, but only modestly (umbrella still keeps one person in 70 % of the frames). The tool chooses per template: position for three, tuned reference for two, defaults for the one that already works (and for the two front-facing clips).
+
+### 7.2 What changed in the code (all opt-in: a template without the new settings renders exactly as before)
+
+- `scripts/duo_face_tune.py` (new, tests in `scripts/tests/test_duo_pose_and_tune.py`): measures a duo template and RECOMMENDS keep-the-defaults, tuned reference slots or position slots, with the `face_slots` JSON to paste into the template's registry entry.
+- `FaceSlot.mode` (`worker/config.py`): `"reference"` (default, unchanged) or `"position"` (`--face-selector-mode one --face-selector-order <order>`; no reference frame and no distance, so the slot must leave `position`, `reference_frame` and `distance` out). Registry example: `"face_slots": [{"mode": "position", "order": "left-right"}, {"mode": "position", "order": "right-left"}]` (pass 1 = the leftmost face = photo 1, pass 2 = the rightmost = photo 2). Tests: `worker/tests/test_duo_slot_mode.py`.
+- Slot distance rule: FaceFusion 3.9.2 only accepts multiples of 0.05 for `--reference-face-distance` (`facefusion/choices.py`); any other value (0.33) made the Pod render fail. The registry now refuses it at load.
+- Catalogue probe (`scripts/catalogue_probe.py`): two-person templates get an ADVISORY `duo_pose` check (status `warn`, never `fail`, `faces` unchanged): half or more of the faces turned away. Calibrated on the same clips: couch 0 %, car 18 %, the six profile clips 62 to 100 %.
+
+### 7.3 How to use it
+
+```
+.venv_identity\Scripts\python.exe -I scripts/duo_face_tune.py NAME=path\to\duo_template.mp4
+```
+Paste the printed `face_slots` into that template's registry entry (the tool never edits a registry). Nothing was changed in any registry or catalogue by this work.
+
+### 7.4 NOT verified (needs one paid GPU run, owner approval, rate and cost cap, and a duo consent activation for the two photos)
+
+- That the recommended settings LOOK better on a real render. The numbers above measure only which face FaceFusion would select, with a numpy re-implementation of its detector and recogniser (small numeric differences are possible, the real pipeline refines landmarks with a second model) and a tracked identity as the truth.
+- The mask (`box` versus `occlusion`) for turned faces and hand / hair across the face: needs eyes on a render. A face enhancer for duo (today solo only) was not added.
+- Position mode in pass 2 when the first person's already swapped face is the only one found in a frame (it would put the second photo on it); counted as a wrong swap by the tool, not seen on a GPU.
+- The Pod-side script `run_movie.sh` run D1 only knows reference mode; a position-mode test goes through the worker path (`scripts/duo_worker_job.py` / the RemotePodRunner), which reads the slots from the registry.

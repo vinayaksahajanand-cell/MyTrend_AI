@@ -38,7 +38,7 @@ export const PARTNER_ID_RE = /^[a-f0-9]{8}$/;
 /** The id of a template a partner registered: `pt_<partner key id>_<slug>`. Fits the 40-character template id rule (3 + 8 + 1 + at most 28). */
 export const partnerTemplateId = (keyId: string, slug: string): string => `pt_${keyId}_${slug}`;
 
-/** strict = the production rule: a LISTED template that fails the readiness review (restricted/third-party footage, placeholder hash, example/mock id, longer than 10 s, bad or - with
+/** strict = the production rule: a LISTED template that fails the readiness review (restricted/third-party footage, placeholder hash, example/mock id, longer than 15 s, bad or - with
  * filesRoot - missing video file) is EXCLUDED: not listed, not accepted for a job. The rest of the catalog keeps working; the exclusion is logged (ids and reasons only) and visible in `excluded`. */
 export interface CatalogOptions { strict?: boolean; filesRoot?: string }
 

@@ -47,13 +47,13 @@ describe("reviewTemplates", () => {
     expect(by(reviewTemplates({ templates: [reg({ id: "example_x", sha256: "0".repeat(64) })] }, { templates: { example_x: good } }), "example_x").sort()).toEqual(["blocker:id", "blocker:sha256"]);
     expect(by(reviewTemplates({ templates: [reg({ id: "mock_x" })] }, { templates: { mock_x: good } }), "mock_x")).toEqual(["blocker:id"]);
   });
-  it("compares the output format with the v1 product format as notes (9:16, 720p or 1080p, 30 fps) and refuses clips over 10 s", () => {
+  it("compares the output format with the v1 product format as notes (9:16, 720p or 1080p, 30 fps) and refuses clips over 15 s", () => {
     const n = (o: object) => by(reviewTemplates({ templates: [reg(o)] }, { templates: { real_template: good } }), "real_template");
     expect(n({ width: 496, height: 496 })).toEqual(["note:format"]);
     expect(n({ fps: 25, frames: 125 })).toEqual(["note:format"]);
     expect(n({ width: 540, height: 960 })).toEqual(["note:format"]);
     expect(n({ width: 720, height: 1280 })).toEqual([]);
-    expect(n({ frames: 301 })).toEqual(["blocker:duration"]);
+    expect(n({ frames: 451 })).toEqual(["blocker:duration"]);
     expect(n({ label_region: undefined })).toEqual(["note:ai_label"]);
   });
   it("catalog entries without a registry entry can never be shown", () => {

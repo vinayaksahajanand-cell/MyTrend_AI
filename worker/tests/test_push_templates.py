@@ -49,7 +49,7 @@ class PushTemplates(unittest.TestCase):
             if with_file: open(os.path.join(self.d, "uploads", tid, sha + ".mp4"), "wb").write(b"\x00\x00\x00\x18ftypmp42" + b"0" * 100)
             entries[tid] = {"upload": {"sha256": sha}, "validation": {"status": status}}
             if in_reg: regs.append({"id": tid, "faces": faces, "fps": 25, "frames": 25 * seconds}); cats[tid] = {"title": "T " + tid, "description": "Fun. (local demo)", **({"slot_labels": ["L", "R"]} if faces == 2 else {})}
-        add("dn_ok", "pass"); add("rk_duo_ok", "pass", faces=2); add("bad_val", "fail"); add("long_one", "pass", seconds=11); add("no_file", "pass", with_file=False); add("not_reg", "pass", in_reg=False)
+        add("dn_ok", "pass"); add("rk_duo_ok", "pass", faces=2); add("bad_val", "fail"); add("long_one", "pass", seconds=16); add("no_file", "pass", with_file=False); add("not_reg", "pass", in_reg=False)
         os.makedirs(os.path.join(self.d, "local_api"), exist_ok=True)
         json.dump({"entries": entries}, open(os.path.join(self.d, "state.json"), "w")); json.dump({"templates": regs}, open(os.path.join(self.d, "local_api", "registry.json"), "w")); json.dump({"templates": cats}, open(os.path.join(self.d, "local_api", "catalog.json"), "w"))
         Stub.log = []; Stub.staged = {}

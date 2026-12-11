@@ -2,7 +2,7 @@
 
 The Vite "Template Admin" only runs on a developer PC. The production API has its own small admin so the owner can stage new templates on the server.
 
-**What it does:** upload a source MP4 (title, one or two people, category; real MP4, readable by ffprobe, at most 10 s), then press **Publish**: the server adds the visible AI label, adds the template to the registry and catalog, and uploads to your Space so the worker and the app can use it. Also list, view, delete.
+**What it does:** upload a source MP4 (title, one or two people, category; real MP4, readable by ffprobe, at most 15 s), then press **Publish**: the server adds the visible AI label, adds the template to the registry and catalog, and uploads to your Space so the worker and the app can use it. Also list, view, delete.
 **What it does not do:** the face-detector check (`validation` stays `not_run`; look at the video yourself), delete or unpublish a live template, change the worker's `TEMPLATES_REGISTRY_SHA256` pin (see below). `scripts/publish_template.py` still works for the stricter, validated path.
 
 ## Turn it on

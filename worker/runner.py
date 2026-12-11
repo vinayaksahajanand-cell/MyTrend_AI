@@ -91,6 +91,8 @@ def build_facefusion_command(spec: RunSpec, python: str = "python") -> List[str]
 
 
 def _selector_flags(slot: FaceSlot) -> List[str]:
+    if slot.mode == "position":       # select by position: the first face of `order` in every frame (no reference frame, no distance); see FaceSlot
+        return ["--face-selector-mode", "one", "--face-selector-order", slot.order]
     return ["--face-selector-mode", "reference", "--face-selector-order", slot.order, "--reference-face-position", str(slot.position),
             "--reference-frame-number", str(slot.reference_frame), "--reference-face-distance", "%g" % slot.distance]
 

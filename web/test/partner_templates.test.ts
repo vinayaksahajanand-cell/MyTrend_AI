@@ -41,7 +41,7 @@ beforeEach(() => {
   writeFileSync(path.join(dir, "published", "catalog.json"), JSON.stringify({ templates: {} }));
   const keys = path.join(dir, "keys.json");
   writeFileSync(keys, JSON.stringify({ keys: [A_ID, B_ID].map((id) => ({ id, name: "P" + id, hash: sha(secretOf(id)), status: "active", created: "2026-12-07T00:00:00Z", expires: null })) }));
-  process.env.ADMIN_TOKEN_SHA256 = sha(OWNER); process.env.ADMIN_TEMPLATES_DIR = dir; process.env.ADMIN_LABEL_PNG = path.join(dir, "label.png");
+  process.env.ADMIN_MAX_DEVICES = "0"; process.env.ADMIN_TOKEN_SHA256 = sha(OWNER); process.env.ADMIN_TEMPLATES_DIR = dir; process.env.ADMIN_LABEL_PNG = path.join(dir, "label.png");
   process.env.PARTNER_TEMPLATES_ENABLED = "1"; delete process.env.PARTNER_TEMPLATE_APPROVAL; delete process.env.PARTNER_MAX_TEMPLATES;
   cfg = adminConfigFromEnv()!;
   env = makeEnv();
@@ -102,7 +102,7 @@ describe("upload rules", () => {
     expect((await call(listRoute.POST, "POST", "/v1/partner/templates", { token: A, body: tplForm("!!!") })).status).toBe(400);
   });
   it("refuses a video that is too long and one that cannot be read", async () => {
-    await expect(submitPartnerTemplate(cfg, A_ID, tplForm("Long"), { settings: manual, probe: async () => ({ ...facts, duration_s: 11 }) })).rejects.toMatchObject({ status: 400 });
+    await expect(submitPartnerTemplate(cfg, A_ID, tplForm("Long"), { settings: manual, probe: async () => ({ ...facts, duration_s: 16 }) })).rejects.toMatchObject({ status: 400 });
     await expect(submitPartnerTemplate(cfg, A_ID, tplForm("Broken"), { settings: manual, probe: async () => { throw new Error("x"); } })).rejects.toMatchObject({ status: 400 });
     expect(await listPartnerTemplates(cfg, A_ID)).toEqual([]);
   });

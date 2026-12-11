@@ -9,7 +9,7 @@ class Limits:
     max_image_bytes: int = 10 * 1024 * 1024      # image maximum: 10 MB
     min_side_px: int = 256                        # image dimensions: 256-4096 px per side
     max_side_px: int = 4096
-    max_template_seconds: float = 10.0            # template duration: at most 10 s
+    max_template_seconds: float = 15.0            # template duration: at most 15 s
     job_timeout_s: int = 240                      # per-job timeout (measured jobs took 21-52 s)
     max_active_per_user: int = 2                  # queued + processing jobs per user
     max_attempts: int = 2                         # a job runs at most twice (retries only for infrastructure faults)
@@ -51,6 +51,7 @@ class Enhancer:
             raise ValueError("invalid enhancer blend (1 to 100)")
 
 
+SLOT_MODES = ("reference", "position")
 FACE_ORDERS = ("left-right", "right-left", "top-bottom", "bottom-top", "small-large", "large-small", "best-worst", "worst-best")
 
 
@@ -58,13 +59,21 @@ FACE_ORDERS = ("left-right", "right-left", "top-bottom", "bottom-top", "small-la
 class FaceSlot:
     """Which face of a TWO-PERSON template one source photo is swapped onto. FaceFusion's headless command has no per-face source mapping, so each person is a separate pass that
     follows one face with its reference-face tracking: the faces of the reference frame are ordered by `order`, the one at `position` becomes the reference, and faces similar to it
-    (within `distance`) are swapped in every frame. Defaults are FaceFusion's own: frame 0, distance 0.3. UNVERIFIED on a real run until the duo test on a Pod."""
+    (within `distance`) are swapped in every frame. Defaults are FaceFusion's own: frame 0, distance 0.3. UNVERIFIED on a real run until the duo test on a Pod.
+
+    `mode` (added 2026-12-10, default "reference" = everything above, unchanged): "position" selects the person by WHERE the face is instead of by who it looks like: FaceFusion's
+    `--face-selector-mode one --face-selector-order <order>` swaps the FIRST face of the order in every frame (pass 1 usually `left-right` = the leftmost face, pass 2 `right-left` = the rightmost).
+    There is no reference frame and no distance, so a face that turns away from the camera (which moves its embedding out of the reference distance) is still the same left or right face. The price: if
+    only one face is found in a frame, that face is taken, even if it is the other person's. Measured on CPU with scripts/duo_face_tune.py (see docs/DUO_TEMPLATES.md section 7); NOT yet run on a GPU."""
     order: str = "left-right"
     position: int = 0
     reference_frame: int = 0
     distance: float = 0.3
+    mode: str = "reference"
 
     def __post_init__(self) -> None:
+        if self.mode not in SLOT_MODES:
+            raise ValueError("invalid face slot mode")
         if self.order not in FACE_ORDERS:
             raise ValueError("invalid face order")
         for name, lo, hi in (("position", 0, 9), ("reference_frame", 0, 100000)):
@@ -73,3 +82,7 @@ class FaceSlot:
                 raise ValueError("invalid face slot %s" % name)
         if isinstance(self.distance, bool) or not isinstance(self.distance, (int, float)) or not 0.0 <= float(self.distance) <= 1.0:
             raise ValueError("invalid face slot distance")
+        if abs(float(self.distance) * 20 - round(float(self.distance) * 20)) > 1e-6:
+            raise ValueError("invalid face slot distance: FaceFusion 3.9.2 only accepts multiples of 0.05 (facefusion/choices.py reference_face_distance_range), anything else fails the render")
+        if self.mode == "position" and (self.position, self.reference_frame, float(self.distance)) != (0, 0, 0.3):
+            raise ValueError("a position-mode face slot only uses the order: position, reference_frame and distance must be left out")

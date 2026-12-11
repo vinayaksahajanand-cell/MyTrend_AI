@@ -15,7 +15,7 @@ import { bearerToken } from "./auth";
 import { checkAdminDevice, maxDevicesFromEnv } from "./admin_devices";
 
 export const ADMIN_MAX_BYTES = 200 * 1024 * 1024;
-export const ADMIN_MAX_SECONDS = 10;                       // same rule as the worker (Limits.max_template_seconds) and the strict catalog review
+export const ADMIN_MAX_SECONDS = 15;                       // same rule as the worker (Limits.max_template_seconds) and the strict catalog review
 export const ADMIN_ID_RE = /^[a-z0-9_]{1,40}$/;
 const SHA_RE = /^[0-9a-f]{64}$/;
 const TOKEN_HASH_RE = /^[0-9a-f]{64}$/;
@@ -133,7 +133,7 @@ export async function readStagedVideo(cfg: AdminConfig, id: string): Promise<Buf
   catch { throw new ApiError("NOT_FOUND", "video file missing", 404, "The video file is missing on the server."); }
 }
 
-/** ffprobe: width, height, fps, frames, duration of the first video stream. Anything unreadable is refused (fails closed: the 10 s rule must be checkable). */
+/** ffprobe: width, height, fps, frames, duration of the first video stream. Anything unreadable is refused (fails closed: the 15 s rule must be checkable). */
 export function ffprobeFacts(cmd: string, timeoutMs = 30000): Probe {
   return (file) => new Promise<Facts>((resolve, reject) => {
     const p = spawn(cmd, ["-v", "error", "-select_streams", "v:0", "-count_frames", "-show_entries", "stream=width,height,avg_frame_rate,nb_read_frames:format=duration", "-of", "json", file], { stdio: ["ignore", "pipe", "ignore"] });
@@ -185,7 +185,7 @@ export async function parseNewTemplate(fd: FormData): Promise<NewTemplate> {
   return { video, originalName, title, description: (text(f.description, 300) ?? ""), category, faces, slotLabels, id };
 }
 
-/** Stores one template. Refuses an id that is already staged (never overwrites), a video longer than 10 s, or one ffprobe cannot read. */
+/** Stores one template. Refuses an id that is already staged (never overwrites), a video longer than 15 s, or one ffprobe cannot read. */
 export function stageTemplate(cfg: AdminConfig, n: NewTemplate, probe: Probe = ffprobeFacts(cfg.ffprobe), now: () => Date = () => new Date()): Promise<StagedTemplate> {
   return locked(async () => {
     const id = n.id!;

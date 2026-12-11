@@ -2,7 +2,7 @@
 //   POST   /v1/partner/templates        upload (multipart: video, title, faces, rights_confirmed=true, ...). Staged as `pending`.
 //   GET    /v1/partner/templates[/id]   the key's own templates and their status (pending | approved | rejected)
 //   DELETE /v1/partner/templates/<id>   remove one of the key's own templates
-// It reuses the owner admin's staging and publish code (lib/admin_templates.ts, lib/admin_publish.ts): the same MP4/ffprobe checks (a real MP4, at most 10 s), the same visible AI label baked in,
+// It reuses the owner admin's staging and publish code (lib/admin_templates.ts, lib/admin_publish.ts): the same MP4/ffprobe checks (a real MP4, at most 15 s), the same visible AI label baked in,
 // the same registry/catalog/bucket flow. What is different:
 //   * the id is `pt_<partner key id>_<slug>` and the catalog entry carries `partner`, so the template is visible and usable ONLY with that key (lib/catalog.ts);
 //   * the partner must declare `rights_confirmed=true` (it owns or is licensed to use the footage); the declaration and its time are stored with the template;

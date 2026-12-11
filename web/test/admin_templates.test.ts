@@ -98,12 +98,12 @@ describe("stage / list / delete", () => {
     await expect(stageTemplate(cfg, await parseNewTemplate(fd({ title: "Cape entry", faces: "1" }, mp4("b"))), async () => facts())).rejects.toMatchObject({ status: 409 });
     expect((await listStaged(cfg)).map((x) => x.id)).toEqual(["cape_entry"]);
   });
-  it("refuses a video over 10 s or one ffprobe cannot read, and leaves nothing behind", async () => {
-    await expect(stageTemplate(cfg, await parseNewTemplate(fd({ title: "Long", faces: "1" })), async () => facts(10.5))).rejects.toMatchObject({ status: 400 });
+  it("refuses a video over 15 s or one ffprobe cannot read, and leaves nothing behind", async () => {
+    await expect(stageTemplate(cfg, await parseNewTemplate(fd({ title: "Long", faces: "1" })), async () => facts(15.5))).rejects.toMatchObject({ status: 400 });
     await expect(stageTemplate(cfg, await parseNewTemplate(fd({ title: "Broken", faces: "1" })), async () => { throw new Error("x"); })).rejects.toMatchObject({ status: 400 });
     expect(await listStaged(cfg)).toEqual([]);
     expect(existsSync(path.join(dir, "uploads", "long"))).toBe(false); expect(existsSync(path.join(dir, "uploads", "broken"))).toBe(false);
-    await stageTemplate(cfg, await parseNewTemplate(fd({ title: "Exactly ten", faces: "1" })), async () => facts(10));
+    await stageTemplate(cfg, await parseNewTemplate(fd({ title: "Exactly fifteen", faces: "1" })), async () => facts(15));
   });
   it("delete removes the file and the staged entry, and the id can be staged again", async () => {
     const t = await stageTemplate(cfg, await parseNewTemplate(fd({ title: "Gone", faces: "1" })), async () => facts());

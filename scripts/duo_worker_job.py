@@ -136,7 +136,7 @@ def main(argv=None) -> int:
     report["photos"] = {"photo1": {"name": os.path.basename(p1), "bytes": len(d1), "sha256": hashlib.sha256(d1).hexdigest()[:16]},
                         "photo2": {"name": os.path.basename(p2), "bytes": len(d2), "sha256": hashlib.sha256(d2).hexdigest()[:16]}}
     report["template"] = {"id": tpl.id, "frames": tpl.frames, "width": tpl.width, "height": tpl.height, "mask": tpl.mask, "faces": tpl.faces,
-                          "slots": [dict(order=s.order, position=s.position, reference_frame=s.reference_frame, distance=s.distance) for s in tpl.face_slots]}
+                          "slots": [dict(order=s.order, position=s.position, reference_frame=s.reference_frame, distance=s.distance, mode=s.mode) for s in tpl.face_slots]}
 
     kept_for: Dict[str, str] = {}
     for n, kind in enumerate(runs, 1):

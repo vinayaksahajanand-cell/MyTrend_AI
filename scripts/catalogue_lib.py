@@ -25,7 +25,7 @@ RIGHTS = ("needs_source", "source_found_unverified", "rights_cleared", "restrict
 CHECK = ("not_run", "pass", "fail")
 GPU = ("not_planned", "planned", "passed", "failed")
 RELEASE = ("candidate", "approved_for_production", "rejected")
-MAX_SECONDS = 10.0
+MAX_SECONDS = 15.0
 
 
 class CatalogueError(Exception):

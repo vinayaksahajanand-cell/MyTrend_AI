@@ -42,14 +42,14 @@ export function reviewTemplates(registry: { _note?: string; templates?: Registry
       try { if (statSync(path.resolve(opts.filesRoot, ...e.file.replace(/\\/g, "/").split("/"))).size <= 0) f(e.id, "blocker", "file", "the video file is empty"); }
       catch { f(e.id, "blocker", "file", "the video file is not in the templates folder: the worker could not render this template"); }
     }
-    // output format against the v1 product spec: 9:16 MP4, 720p or 1080p, 30 fps, at most 10 s
+    // output format against the v1 product spec: 9:16 MP4, 720p or 1080p, 30 fps, at most 15 s
     if (e.width && e.height) {
       const aspect = e.width / e.height;
       if (Math.abs(aspect - 9 / 16) > 0.01) f(e.id, "note", "format", `${e.width}x${e.height} is not 9:16 (v1 product format is 9:16)`);
       else if (!([720, 1080] as number[]).includes(e.width)) f(e.id, "note", "format", `${e.width}x${e.height}: v1 product sizes are 720x1280 and 1080x1920`);
     }
     if (e.fps && Math.abs(e.fps - 30) > 0.01) f(e.id, "note", "format", `${e.fps} fps (v1 product format is 30 fps)`);
-    if (e.frames && e.fps && e.frames / e.fps > 10.0001) f(e.id, "blocker", "duration", `${(e.frames / e.fps).toFixed(1)} s is longer than the 10 s maximum`);
+    if (e.frames && e.fps && e.frames / e.fps > 15.0001) f(e.id, "blocker", "duration", `${(e.frames / e.fps).toFixed(1)} s is longer than the 15 s maximum`);
     if (!e.label_region) f(e.id, "note", "ai_label", "no baked AI label region: the label must then be added by the overlay finalizer (every output needs the visible AI label)");
     if (!c) continue;
     if (!c.title || !String(c.title).trim()) f(e.id, "blocker", "title", "missing title");

@@ -6,14 +6,15 @@ TECHNICAL validation is NOT rights approval. A file that passes here is only tec
 Technical rules (ffprobe + one full decode with ffmpeg; stdlib only):
   container   .mp4 extension, MP4 container (not QuickTime/other)          codec   H.264 (pix_fmt yuv420p is a warning if different)
   aspect      vertical 9:16 within 1% (rotation metadata taken into account)  size   any 9:16 video 540 to 2160 px wide (720x1280 and 1080x1920 are the usual ones)
-  fps         24 to 60 and constant frame rate                                length  0 < duration <= 10 s (and >= 1 s)
-  (EASIER RULES, owner request 2026-12-10: size and fps used to be exactly 1080x1920 / 720x1280 and exactly 30 fps; the worker accepts any size and fps, only the 10 s limit is firm.)
+  fps         24 to 60 and constant frame rate                                length  0 < duration <= 15 s (and >= 1 s)
+  (EASIER RULES, owner request 2026-12-10: size and fps used to be exactly 1080x1920 / 720x1280 and exactly 30 fps; the worker accepts any size and fps, only the 15 s limit is firm.)
   integrity   clean full decode (no decoder errors), counted frames agree with the declared count, a readable video stream
   optional    size equals the catalogue entry's target; sha256 equals the recorded file.sha256
 Face rules (yoloface_8n detector FaceFusion already uses, CPU, numpy + onnxruntime; model must ALREADY exist on this PC, nothing is downloaded):
   N evenly spaced frames; at least 55% must show EXACTLY the expected number of faces (1 or 2) (was 90%: with the usual 12 samples that means 7 of 12 instead of 11 of 12);
   the smallest face must reach target.min_face_px (median);
   (no horizontal-separation rule for duos: removed by the owner 2026-12-09). Without the model or numpy the face check is "unavailable" (never a pass).
+  Two-person templates also get an ADVISORY "duo_pose" check (status warn, never fail, does not change `faces`): half or more of the faces turned away from the camera = see docs/DUO_TEMPLATES.md section 7.
 
 Refuses personal photos (the selfies/consent folders) and anything that is not an .mp4 (see refuse_reason). No private-test footage guard (owner decision 2026-12-04).
 
@@ -42,6 +43,7 @@ BANNED_NAME = re.compile(r"virat|rohit|sarth", re.I)        # names of the perso
 FPS_TOL = 0.01
 ASPECT_TOL = 0.01
 FACE_RATIO = 0.55
+FRONTAL_YAW = 0.22                        # same 2D head-turn proxy and limit as scripts/template_face_survey.py (|nose x - eye-mid x| / eye span); NOT a true angle
 FPS_MIN, FPS_MAX = 24.0, 60.0
 MIN_WIDTH, MAX_WIDTH = 540, 2160          # any vertical 9:16 size in this width range passes the resolution check
 
@@ -175,7 +177,7 @@ def technical_checks(info: Dict, decode: Optional[Dict], path: str, entry: Optio
         ck.append(_chk("duration", "fail", "duration unknown"))
     else:
         bad = dur > C.MAX_SECONDS + 1e-3 or dur < 1.0
-        ck.append(_chk("duration", "fail" if bad else "pass", "%.2f s (need 1 to 10 s)" % dur))
+        ck.append(_chk("duration", "fail" if bad else "pass", "%.2f s (need 1 to 15 s)" % dur))
     if decode is not None:
         ck.append(_chk("decode_clean", "pass" if decode["clean"] else "fail", "full decode clean" if decode["clean"] else "decoder errors: %s" % "; ".join(decode["errors"]) if decode["errors"] else "decode failed"))
         declared = info["nb_frames_declared"]
@@ -239,14 +241,39 @@ def load_detector(model_dir: Optional[str] = None):
     return m, im
 
 
-def sample_boxes(path: str, samples: int, detector) -> List[List[List[float]]]:
-    """Face boxes [x1,y1,x2,y2] per sampled frame (frame pixels are decoded in memory and never saved)."""
+def face_yaw(lm5) -> float:
+    """2D head-turn proxy from the 5 detector landmarks (left eye, right eye, nose, left mouth, right mouth): |nose x - eye-mid x| / eye distance.
+    About 0 when the face looks at the camera, above FRONTAL_YAW (0.22) for a clearly turned head, large in profile. A proxy, not a measured angle."""
+    (lx, ly), (rx, ry), (nx, _) = (float(lm5[0][0]), float(lm5[0][1])), (float(lm5[1][0]), float(lm5[1][1])), (float(lm5[2][0]), float(lm5[2][1]))
+    span = max(1e-6, ((rx - lx) ** 2 + (ry - ly) ** 2) ** 0.5)
+    return abs(nx - (lx + rx) / 2.0) / span
+
+
+def box_overlap(a, b) -> float:
+    """Intersection area of two [x1,y1,x2,y2] boxes divided by the area of the SMALLER box (0 = apart, 1 = one face inside the other)."""
+    iw, ih = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
+    if iw <= 0 or ih <= 0:
+        return 0.0
+    return (iw * ih) / max(1e-9, min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1])))
+
+
+def sample_faces(path: str, samples: int, detector) -> List[List[Dict]]:
+    """Faces per sampled frame: dicts with box [x1,y1,x2,y2], score and lm5 (5 landmarks, or None if the detector gives none). Frame pixels are decoded in memory and never saved."""
     m, im = detector
     total = decode_integrity(path)["frames"] or 0
     if total < 1:
         return []
     idxs = sorted({int(round(i * (total - 1) / max(1, samples - 1))) for i in range(samples)})
-    return [[[float(v) for v in f["box"]] for f in m.detect(img)] for img in im.read_frames(path, idxs)]
+    out = []
+    for img in im.read_frames(path, idxs):
+        out.append([{"box": [float(v) for v in f["box"]], "score": float(f.get("score", 1.0)),
+                     "lm5": [[float(p[0]), float(p[1])] for p in f["lm5"]] if f.get("lm5") is not None else None} for f in m.detect(img)])
+    return out
+
+
+def sample_boxes(path: str, samples: int, detector) -> List[List[List[float]]]:
+    """Face boxes [x1,y1,x2,y2] per sampled frame (see sample_faces)."""
+    return [[f["box"] for f in frame] for frame in sample_faces(path, samples, detector)]
 
 
 def evaluate_faces(per_frame: List[List[List[float]]], expected: int, width: int, min_face_px: Optional[int] = None) -> Dict:
@@ -272,6 +299,26 @@ def evaluate_faces(per_frame: List[List[List[float]]], expected: int, width: int
     return {"faces": "fail" if fails else "pass", "frames_sampled": n, "counts": {str(k): v for k, v in sorted(counts.items())}, "checks": ck}
 
 
+POSE_TURNED_SHARE = 0.5      # advisory: at least half of the faces of the two-face frames are turned away from the camera
+
+
+def evaluate_duo_pose(per_frame: List[List[Dict]]) -> List[Dict]:
+    """ADVISORY check for two-person templates (never a failure, so `faces` and `suggested_validation` stay as they were): how many of the faces of the two-face frames are turned away from the camera.
+    Measured with scripts/duo_face_tune.py (2026-12-10) on the project's duo templates: front-facing couch clip 0% turned, car clip 18%, the six profile / kiss clips 62% to 100%. A turned face is the case
+    where FaceFusion's default reference-face selection (reference frame 0, distance 0.3) skips a dancer's face in a large share of the frames. No landmarks (fake detector) = no check."""
+    faces = [f for fr in per_frame if len(fr) == 2 for f in fr]
+    if not faces or any(f.get("lm5") is None for f in faces):
+        return []
+    turned = sum(1 for f in faces if face_yaw(f["lm5"]) >= FRONTAL_YAW)
+    share = turned / len(faces)
+    warn = share >= POSE_TURNED_SHARE
+    detail = "%d of %d faces in the two-face frames are turned away from the camera (%.0f%%, head-turn proxy >= %.2f)" % (turned, len(faces), 100 * share, FRONTAL_YAW)
+    if warn:
+        detail += ("; the default duo face selection can skip such a face in many frames: run scripts/duo_face_tune.py on this template and use its face_slots / selection mode "
+                   "(docs/DUO_TEMPLATES.md section 7)")
+    return [_chk("duo_pose", "warn" if warn else "pass", detail)]
+
+
 def face_report(path: str, expected: int, min_face_px: Optional[int], width: int, samples: int = 12, detector=None) -> Dict:
     reason = refuse_reason(path)
     if reason:
@@ -280,7 +327,11 @@ def face_report(path: str, expected: int, min_face_px: Optional[int], width: int
         det = detector or load_detector()
     except FaceUnavailable as e:
         return {"faces": "unavailable", "reason": str(e), "checks": []}
-    return evaluate_faces(sample_boxes(path, samples, det), expected, width, min_face_px)
+    per_frame = sample_faces(path, samples, det)
+    rep = evaluate_faces([[f["box"] for f in fr] for fr in per_frame], expected, width, min_face_px)
+    if expected == 2 and rep["frames_sampled"]:
+        rep["checks"] = rep["checks"] + evaluate_duo_pose(per_frame)       # advisory only: rep["faces"] was decided above and is not touched
+    return rep
 
 
 # ------------------------------------------------------------------ whole file / catalogue

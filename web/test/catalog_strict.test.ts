@@ -46,8 +46,8 @@ describe("strict catalog (production rule)", () => {
     expect(ids(ca)).toEqual([]);
     expect(ca.excluded.map((x) => x.id).sort()).toEqual(["t_a", "t_b"]);
   });
-  it("excludes example/mock ids, clips longer than 10 s, and unsafe file paths", () => {
-    const { r, c } = write({ templates: [entry("t_good"), entry("mock_x"), entry("example_y"), entry("t_long", { frames: 400 }), entry("t_abs", { file: "/etc/x.mp4" }), entry("t_up", { file: "../x.mp4" }), entry("t_win", { file: "C:\\x.mp4" })] },
+  it("excludes example/mock ids, clips longer than 15 s, and unsafe file paths", () => {
+    const { r, c } = write({ templates: [entry("t_good"), entry("mock_x"), entry("example_y"), entry("t_long", { frames: 500 }), entry("t_abs", { file: "/etc/x.mp4" }), entry("t_up", { file: "../x.mp4" }), entry("t_win", { file: "C:\\x.mp4" })] },
       { templates: Object.fromEntries(["t_good", "mock_x", "example_y", "t_long", "t_abs", "t_up", "t_win"].map((i) => [i, cat(i)])) });
     const cg = new Catalog(r, c, { strict: true });
     expect(ids(cg)).toEqual(["t_good"]);

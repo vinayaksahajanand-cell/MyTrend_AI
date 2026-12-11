@@ -85,7 +85,7 @@ class PublishTemplate(unittest.TestCase):
         self.assertIn("no longer matches", self.build(["solo_ok"])["results"]["solo_ok"])
 
     def test_too_long_is_refused(self):
-        self.add("long_one", 1, seconds=11)
+        self.add("long_one", 1, seconds=16)
         self.assertIn("REFUSED: longer", self.build(["long_one"])["results"]["long_one"])
 
     def test_cumulative_bundle_keeps_earlier_templates(self):
