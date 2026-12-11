@@ -66,7 +66,7 @@ describe("owner login device limit", () => {
 });
 
 describe("device routes", () => {
-  const withDev = (device: string, init: RequestInit = {}) => ({ token: TOKEN, headers: { "x-mytrend-device": device } as Record<string, string>, ...init });
+  const withDev = (device: string, init: { body?: BodyInit | null; params?: Record<string, string> } = {}) => ({ token: TOKEN, headers: { "x-mytrend-device": device } as Record<string, string>, ...init });
   it("a 5th device gets 403 on a real admin route; list shows 4 with 'current'; removing one frees a slot", async () => {
     for (let i = 1; i <= 4; i++) expect((await call(listRoute.GET, "GET", "/v1/admin/templates", withDev(dev(i)))).status).toBe(200);
     const blocked = await call(listRoute.GET, "GET", "/v1/admin/templates", withDev(dev(5)));

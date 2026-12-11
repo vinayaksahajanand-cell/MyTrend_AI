@@ -128,8 +128,9 @@ export async function readStagedVideo(cfg: AdminConfig, id: string): Promise<Buf
   if (!ADMIN_ID_RE.test(id)) throw NOT_FOUND();
   const st = await readJson<State>(path.join(cfg.dir, "state.json"), emptyState());
   const e = st.entries[id];
-  if (!e || !SHA_RE.test(e.upload.sha256)) throw new ApiError("NOT_FOUND", "no such staged template", 404, "No such template.");
-  try { return await fs.readFile(path.join(cfg.dir, "uploads", id, e.upload.sha256 + ".mp4")); }
+  const sha = e?.upload?.sha256;
+  if (!sha || !SHA_RE.test(sha)) throw new ApiError("NOT_FOUND", "no such staged template", 404, "No such template.");
+  try { return await fs.readFile(path.join(cfg.dir, "uploads", id, sha + ".mp4")); }
   catch { throw new ApiError("NOT_FOUND", "video file missing", 404, "The video file is missing on the server."); }
 }
 

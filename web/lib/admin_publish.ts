@@ -97,8 +97,8 @@ export function publishTemplate(cfg: AdminConfig, id: string, deps: PublishDeps 
     const src = await fs.readFile(srcFile).catch(() => null);
     if (!src || sha256(src) !== up.sha256) throw bad("the stored video is missing or changed", 409);
 
-    const labelPath = cfg.labelPng ?? path.resolve(process.cwd(), "..", "worker", "assets", "ai_label.png");
-    const png = await fs.readFile(labelPath).catch(() => null);
+    const labelPath = cfg.labelPng ?? path.resolve(/*turbopackIgnore: true*/ process.cwd(), "..", "worker", "assets", "ai_label.png");
+    const png = await fs.readFile(/*turbopackIgnore: true*/ labelPath).catch(() => null);
     if (!png) throw new ApiError("INTERNAL", "label missing", 500, "The AI label image was not found on the server (set ADMIN_LABEL_PNG, default ../worker/assets/ai_label.png).");
     let region: Region;
     try { region = planLabel(up.facts.width, up.facts.height, ...pngSize(png)); } catch (err) { throw bad((err as Error).message); }
