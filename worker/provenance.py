@@ -30,6 +30,8 @@ class ProvenanceSpec:
     generator: str = "Mytrend_AI"
     template_path: Optional[str] = None          # the labelled template file (Option B verification)
     label_region: Optional[Region] = None        # (x, y, w, h) of the baked label in that template
+    frames: Optional[int] = None                 # the template's real frame count and fps (from the hash-verified registry): the output is cut to exactly this length
+    fps: Optional[float] = None
 
 
 @dataclass
@@ -72,18 +74,28 @@ def region_stats(ffmpeg: str, template: str, output: str, region: Region, raw_ex
     than that, still raises ValueError. Raises ValueError if a file cannot be read or the frame counts differ."""
     x, y, w, h = region
     def grab(path):
-        r = raw_exec([ffmpeg, "-v", "error", "-i", path, "-vf", "crop=%d:%d:%d:%d,format=gray" % (w, h, x, y), "-f", "rawvideo", "-"])
-        if r.returncode != 0 or not r.stdout:
-            raise ValueError("cannot read region of " + os.path.basename(path))
-        return r.stdout
+        # Frame for frame: `passthrough` keeps ffmpeg from inventing frames to fill a late start (a template whose video starts 0.083 s late would otherwise decode to 2 extra
+        # frames and every later frame would be compared against a frame that is two positions off). Older ffmpeg builds only know -vsync.
+        for flag in (["-fps_mode", "passthrough"], ["-vsync", "0"], []):
+            r = raw_exec([ffmpeg, "-v", "error", "-i", path, "-vf", "crop=%d:%d:%d:%d,format=gray" % (w, h, x, y)] + flag + ["-f", "rawvideo", "-"])
+            if r.returncode == 0 and r.stdout:
+                return r.stdout
+        raise ValueError("cannot read region of " + os.path.basename(path))
     a, b = grab(template), grab(output)
     fsz = w * h
     if len(a) % fsz or len(b) % fsz or not (len(a) <= len(b) <= len(a) + max_extra_frames * fsz):
         raise ValueError("frame counts differ (%d vs %d frames)" % (len(a) // fsz, len(b) // fsz))
-    n = len(a) // fsz; means = []
-    for i in range(n):
-        fa, fb = a[i * fsz:(i + 1) * fsz], b[i * fsz:(i + 1) * fsz]
-        means.append(sum(abs(p - q) for p, q in zip(fa, fb)) / fsz)
+    n = len(a) // fsz
+    diff = lambda i, off: sum(abs(p - q) for p, q in zip(a[i * fsz:(i + 1) * fsz], b[(i + off) * fsz:(i + off + 1) * fsz])) / fsz
+    # The output may start a few frames late (a re-encode can hold the first frame): pick the alignment (0..max_extra_frames) that matches best on a sample, then judge EVERY frame at it.
+    # Only the position is searched; the label must still be intact in every frame at that position, so a missing or damaged label fails exactly as before.
+    best = 0
+    room = min(max_extra_frames, len(b) // fsz - n)              # only positions where EVERY template frame still has an output frame to compare with (a position past the end would compare nothing and look perfect)
+    if room > 0:
+        samp = list(range(0, n, 7)) or [0]
+        best = min(range(room + 1), key=lambda off: (sum(diff(i, off) for i in samp) / len(samp), off))
+    region_stats.last_offset = best
+    means = [diff(i, best) for i in range(n)]
     region_stats.last_means = means                # for the failure message only (which frames are off)
     region_stats.last_pair = (a, b, fsz)
     return sum(means) / n, max(means), n
@@ -102,7 +114,7 @@ class LabelBakedFinalizer(Finalizer):
         self.exec_fn, self.raw_exec = exec_fn or _default_text_exec, raw_exec_fn or _default_bytes_exec
 
     def build_command(self, src: str, dst: str, spec: ProvenanceSpec) -> List[str]:
-        return [self.ffmpeg, "-v", "error", "-y", "-i", src, "-map", "0", "-c", "copy", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart+use_metadata_tags"] + metadata_args(spec) + [dst]
+        return [self.ffmpeg, "-v", "error", "-y", "-i", src, "-map", "0", "-c", "copy", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart+use_metadata_tags"] + (["-t", "%.4f" % ((spec.frames - 0.5) / spec.fps)] if spec.frames and spec.fps else []) + metadata_args(spec) + [dst]
 
     def finalize(self, src_path: str, dst_path: str, spec: ProvenanceSpec) -> Provenance:
         if not spec.template_path or not spec.label_region:
@@ -131,8 +143,8 @@ class LabelBakedFinalizer(Finalizer):
         bad = [i for i, v in enumerate(ms) if v > self.tolerance]
         where = "; frames over tolerance: %d, first at %s, last at %s, worst at %s; first 6 means %s" % (
             len(bad), bad[0] if bad else "-", bad[-1] if bad else "-", ms.index(worst) if ms else "-", [round(v, 1) for v in ms[:6]]) + ("; last 4 means %s" % [round(v, 1) for v in ms[-4:]]) + shift if not label_ok else ""
-        return Provenance(label_ok, meta_ok, "label region: mean diff %.2f, worst frame %.2f over %d frames (tolerance %.1f)%s%s"
-                          % (mean, worst, n, self.tolerance, where, "" if meta_ok else "; metadata not found after writing"))
+        return Provenance(label_ok, meta_ok, "label region: mean diff %.2f, worst frame %.2f over %d frames (tolerance %.1f, output offset %d)%s%s"
+                          % (mean, worst, n, self.tolerance, getattr(region_stats, "last_offset", 0), where, "" if meta_ok else "; metadata not found after writing"))
 
 
 class FfmpegFinalizer(Finalizer):

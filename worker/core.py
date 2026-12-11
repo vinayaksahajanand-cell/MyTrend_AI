@@ -192,7 +192,7 @@ class Worker:
             created = datetime.fromtimestamp(self.clock(), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
             f0 = self.clock()
             with _timed(stages, "finalize", self.clock):
-                prov = self.finalizer.finalize(out, final, ProvenanceSpec(jid, tpl.id, created, template_path=tpl_path, label_region=tpl.label_region))
+                prov = self.finalizer.finalize(out, final, ProvenanceSpec(jid, tpl.id, created, template_path=tpl_path, label_region=tpl.label_region, frames=tpl.frames, fps=tpl.fps))
             extra["finalizer_seconds"] = round(self.clock() - f0, 3); extra["provenance_detail"] = prov.detail[:200]
             if not (prov.ai_label_applied and prov.metadata_applied) or not os.path.isfile(final) or os.path.getsize(final) == 0:
                 raise JobError(Code.PROVENANCE_FAILED, "AI label or metadata not applied: " + prov.detail)
