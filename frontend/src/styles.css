@@ -89,7 +89,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent-2); }
 .tcard { display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; text-decoration: none; color: var(--text); box-shadow: var(--shadow); transition: transform .16s, border-color .16s, box-shadow .16s; }
 .tcard:hover, .tcard:focus-visible { transform: translateY(-4px); border-color: var(--accent); box-shadow: 0 16px 40px rgba(255, 77, 141, .2); }
 .thumb { position: relative; aspect-ratio: 4 / 5; display: grid; place-items: center; font-size: 3rem; background: linear-gradient(135deg, #3a1d5c, #1d3a5c); overflow: hidden; } .thumb.f2 { background: linear-gradient(135deg, #5c1d3a, #3a1d5c); }
-.thumb img { width: 100%; height: 100%; object-fit: cover; transition: transform .3s; } .tcard:hover .thumb img { transform: scale(1.04); }
+.thumb img, .thumb > video { width: 100%; height: 100%; object-fit: cover; transition: transform .3s; } .tcard:hover .thumb img, .tcard:hover .thumb > video { transform: scale(1.04); }
 .tbody { display: flex; flex-direction: column; gap: 4px; padding: 14px; flex: 1; } .tbody strong { font-size: 1.02rem; }
 .tfoot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 10px; }
 .usehint { font-size: .8rem; font-weight: 600; color: var(--accent); opacity: .85; transition: transform .15s; } .tcard:hover .usehint { transform: translateX(3px); opacity: 1; }

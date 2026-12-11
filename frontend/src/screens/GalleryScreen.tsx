@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Template } from "../api/mytrend_client.ts";
-import { api, explain } from "../api.ts";
+import { API_BASE, api, explain } from "../api.ts";
+import { previewIsImage, previewSrc } from "../preview.ts";
 import { DevPlayer, posterUrl, useDevMedia, type DevMediaIndex } from "./DevMedia.tsx";
 import { CandidateCatalogue } from "./CandidateCatalogue.tsx";
 import { PRIVATE_CATEGORIES, lockPrivate, privateUnlocked, splitPrivate, unlockPrivate, type PrivateCategory } from "../private.ts";
@@ -50,9 +51,9 @@ export function GalleryScreen() {
       )}
       {real.length === 0 && <p className="muted empty">No templates here yet.</p>}
       <div className="grid">{real.map((t) => <TemplateCard key={t.id} t={t} m={media[t.id]} />)}</div>
-      {import.meta.env.DEV && privCount > 0 && (
+      {privCount > 0 && (
         <section className="private" data-testid="private-section" aria-label="Private">
-          <h2>Private <span className="pill dev">development only</span></h2>
+          <h2>Private</h2>
           {!unlocked ? (
             <div className="card" data-testid="private-gate">
               <p>This section is for adults. Confirm that you are 18 or older to open it.</p>
@@ -87,11 +88,15 @@ export function GalleryScreen() {
 
 function TemplateCard({ t, m }: { t: Template; m?: DevMediaIndex[string] }) {
   const [playing, setPlaying] = useState(false);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const src = previewFailed ? null : previewSrc(t.preview_url, API_BASE);
   return (
     <a className="tcard" href={`#/create/${encodeURIComponent(t.id)}`}>
       <div className={`thumb f${t.faces}`}>
         {import.meta.env.DEV && m?.video && playing ? <span onClick={(e) => e.preventDefault()}><DevPlayer id={t.id} m={m} /></span>
-          : t.preview_url ? <img src={t.preview_url} alt="" loading="lazy" />
+          : src && previewIsImage(src) ? <img src={src} alt="" loading="lazy" onError={() => setPreviewFailed(true)} />
+          : src ? <video src={`${src}#t=0.1`} muted loop playsInline preload="metadata" aria-hidden="true" data-testid="preview-video" onError={() => setPreviewFailed(true)}
+              onMouseEnter={(e) => { void e.currentTarget.play().catch(() => undefined); }} onMouseLeave={(e) => { e.currentTarget.pause(); }} />
           : import.meta.env.DEV && m?.poster ? <img src={posterUrl(t.id, m)} alt="" loading="lazy" />
           : <span aria-hidden="true">{t.faces === 2 ? "👥" : "🎬"}</span>}
         {import.meta.env.DEV && m?.video && <button type="button" className="playbtn" data-play={t.id} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setPlaying((p) => !p); }}>{playing ? "Close preview" : "▶ Play preview"}</button>}

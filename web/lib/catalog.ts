@@ -2,7 +2,8 @@
 // disagree with the worker about whether a template is one-person or two-person. DISPLAY data (title, preview, slot labels, order) comes from a separate catalog file, because the
 // registry deliberately has no such fields. A template is exposed and accepted ONLY if it is active in the registry AND listed in the catalog: registry-only (test, third-party,
 // unreleased) templates stay invisible and cannot be submitted. Fails closed on any inconsistency (a two-person template without two slot labels, a bad id, a duplicate).
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
 import { reviewTemplates } from "./catalog_review";
 
 const ID_RE = /^[a-z0-9_]{1,40}$/;                // same rule as worker/templates.py ID_RE
@@ -40,10 +41,17 @@ export const partnerTemplateId = (keyId: string, slug: string): string => `pt_${
 
 /** strict = the production rule: a LISTED template that fails the readiness review (restricted/third-party footage, placeholder hash, example/mock id, longer than 15 s, bad or - with
  * filesRoot - missing video file) is EXCLUDED: not listed, not accepted for a job. The rest of the catalog keeps working; the exclusion is logged (ids and reasons only) and visible in `excluded`. */
-export interface CatalogOptions { strict?: boolean; filesRoot?: string }
+export interface CatalogOptions {
+  strict?: boolean; filesRoot?: string;
+  /** When set (a URL prefix, "" = a path relative to the API), a listed template WITHOUT its own preview_url gets `<prefix>/v1/templates/<id>/preview` as long as its video file exists under filesRoot.
+   *  The API then serves the preview itself (GET /v1/templates/{id}/preview), so no CDN or https bucket is needed. An explicit https preview_url in the catalog always wins. */
+  selfPreviewBase?: string;
+}
 
 export class Catalog {
   private items = new Map<string, PublicTemplate>();
+  /** template id -> the registry's relative video file (used only for the self-served preview). */
+  private files = new Map<string, string>();
   /** template id -> partner key id, for templates a partner registered. Such a template is visible and usable ONLY for that partner key (never for another partner or a normal user). */
   private owners = new Map<string, string>();
   private stamp = "";
@@ -72,8 +80,15 @@ export class Catalog {
           if (blockers.length && items.delete(id)) excluded.push({ id, reasons: blockers });
         }
       }
+      const files = new Map<string, string>();
+      for (const e of (registry.templates ?? []) as { id: string; file?: unknown }[]) if (typeof e.file === "string") files.set(e.id, e.file);
+      const owners = partnerOwners(catalog, items);
+      if (this.opts.selfPreviewBase !== undefined) {
+        for (const t of items.values()) if (t.preview_url == null && resolveVideo(this.opts.filesRoot, files, owners, t.id)) t.preview_url = `${this.opts.selfPreviewBase.replace(/\/+$/, "")}/v1/templates/${t.id}/preview`;
+      }
+      this.files = files;
       this.items = items;
-      this.owners = partnerOwners(catalog, items);
+      this.owners = owners;
       this.excluded = excluded;
       const sig = JSON.stringify(excluded);
       if (sig !== this.logged) { this.logged = sig; for (const x of excluded) console.warn(`catalog_excluded id=${x.id} reasons=${x.reasons.map((r) => r.split(":")[0]).join(",")}`); }       // field names only in the log
@@ -82,6 +97,9 @@ export class Catalog {
       if (first) throw e;                          // at start-up: refuse to run with a bad catalog; later: keep serving the last good one
     }
   }
+
+  /** Absolute path of a LISTED template's video for the public preview route, or null (unknown or unlisted id, partner-owned template, no filesRoot, unsafe path, missing file). */
+  previewFile(id: string): string | null { this.reload(); return this.items.has(id) ? resolveVideo(this.opts.filesRoot, this.files, this.owners, id) : null; }
 
   /** `partnerKey` = the partner key id of the caller (null/undefined for a normal user). A partner's own template is shown only to that key; everyone else gets the same answer as for an unknown id. */
   /** Set by the request layer: the categories a partner key is limited to (null = all). A limited key sees, and can start, only templates of those categories (plus its own templates). */
@@ -97,6 +115,14 @@ export class Catalog {
   }
   list(section?: TemplateSection, partnerKey?: string | null): PublicTemplate[] { this.reload(); const all = [...this.items.values()].filter((t) => this.visible(t.id, partnerKey)); return section ? all.filter((t) => t.section === section) : all; }
   get(id: string, partnerKey?: string | null): PublicTemplate | null { this.reload(); return typeof id === "string" && this.visible(id, partnerKey) ? this.items.get(id) ?? null : null; }
+}
+
+function resolveVideo(root: string | undefined, files: Map<string, string>, owners: Map<string, string>, id: string): string | null {
+  const rel = typeof id === "string" ? files.get(id) : undefined;
+  if (!root || !rel || !ID_RE.test(id) || owners.has(id)) return null;
+  const base = path.resolve(root), abs = path.resolve(base, rel);
+  if (!abs.startsWith(base + path.sep)) return null;                 // never outside the template folder
+  return existsSync(abs) ? abs : null;
 }
 
 /** Reads the `partner` field of the catalog entries. Fails closed: a bad partner id, or an id that does not carry its owner's prefix, refuses the whole catalog (the previous good one keeps serving). */

@@ -220,6 +220,28 @@ paths:
         "429": {$ref: "#/components/responses/RateLimited"}
         "500": {$ref: "#/components/responses/ServerError"}
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/templates/{template_id}/preview:
+    get:
+      tags: [Templates]
+      operationId: getTemplatePreview
+      summary: The template's preview video (no key needed)
+      description: |
+        Streams the template's own AI-labelled video (`video/mp4`, byte ranges supported) so a plain `<video src>` can play it; a video element cannot send an Authorization header, which is why this route needs no key.
+        Only templates that are listed and active are served; any other id, or a template without a stored file, is `404`. The `preview_url` field of the template points here when the server serves previews itself.
+      x-implementation-status: implemented
+      x-backed-by: "web/app/v1/templates/[id]/preview/route.ts + web/lib/catalog.ts previewFile (the file must be inside TEMPLATE_FILES_ROOT). Turn the self-served preview_url off with TEMPLATE_SELF_PREVIEW=0."
+      security: []
+      parameters:
+        - {name: template_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: The whole video.
+          content:
+            video/mp4:
+              schema: {type: string, format: binary}
+        "206": {description: The requested byte range (the `Range` header was sent).}
+        "404": {description: No preview for that template (`NOT_FOUND`).}
+        "416": {description: The range is outside the file.}
   /v1/jobs:
     post:
       tags: [Jobs]
@@ -709,7 +731,7 @@ components:
         duration_s: {type: number, description: "IMPLEMENTED (frames / fps). At most 15 s."}
         width: {type: integer}
         height: {type: integer}
-        preview_url: {type: [string, "null"], description: "The https URL of the template (a preview clip or image) to show or play in your app; null until one is set."}
+        preview_url: {type: [string, "null"], description: "The URL of the template (a preview clip or image) to show or play in your app; null until one is set. It is either an https URL (CDN) or, when the API serves previews itself, `/v1/templates/{id}/preview` (a path on the API, or a full URL when the server knows its public address): resolve a path against the API base URL. It is an MP4 video unless the file name says it is an image, so use a video element (muted, playsinline) for it."}
         section: {type: string, enum: [main, private], description: "`private` = the Private (18+) tab (romance and kissing); `main` = all other templates. Display grouping only."}
         private_category: {type: string, enum: [romance, kissing], description: "Only when `section` is `private`."}
         slot_labels:

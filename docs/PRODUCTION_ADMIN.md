@@ -36,6 +36,13 @@ Two-person: `-F faces=2 -F slot_label_1="Person on the left" -F slot_label_2="Pe
 - On the admin page, **Preview** in the staged list (and **Play** in the Published list, for templates still staged) downloads it with your token and plays it in the page. A `<video>` tag cannot send the Authorization header, so the page fetches it as a blob.
 - The public `preview_url` of a published template needs `TEMPLATE_PREVIEW_BASE_URL` (an https address where the labelled files are readable). Without it the Published list says "no public preview".
 
+## Previews in the gallery (no CDN needed)
+The gallery and any app show a template's preview from its `preview_url`. After **Publish** the API can serve the labelled video itself: `GET /v1/templates/<id>/preview` (public, `video/mp4`, byte ranges) and the template's `preview_url` is filled in automatically.
+- On the server set `TEMPLATE_FILES_ROOT=<ADMIN_TEMPLATES_DIR>/published/templates` (the folder the published videos are written to) and `TEMPLATE_REGISTRY_PATH` / `CATALOG_PATH` to the files in `<ADMIN_TEMPLATES_DIR>/published/`. Set `PUBLIC_BASE_URL` (for example `http://139.59.41.68`) to get full addresses; without it the API sends the path `/v1/templates/<id>/preview` and the gallery resolves it against its API address.
+- `TEMPLATE_SELF_PREVIEW=0` turns the automatic address off. An `https` `preview_url` written in the catalog (for example a CDN) always wins.
+- Only listed, active templates are served; everything else is `404`. The route is public because a `<video>` tag cannot send a key, so anyone who knows a template id can fetch that template's video: the same video the gallery shows.
+- **Private tab:** templates published with category `romance_kissing` (ids starting `rk_`) show in the gallery's Private section, behind its 18+ confirmation, in production builds too. Every video still needs each person's 18+ and permission statements on the create screen.
+
 ## Device limit (first 4 devices)
 The owner token works only on the **first 4 devices** that use it (`ADMIN_MAX_DEVICES`, default 4, `0` = off). A device is a browser: the admin page makes a random id once, keeps it in that browser's localStorage and sends it as `X-Mytrend-Device` (plus a short `X-Mytrend-Device-Name`). The server stores only the SHA-256 of each id in `ADMIN_TEMPLATES_DIR/admin_devices.json`.
 - The first 4 devices to log in with the right token are registered. A 5th gets `403` ("already used on 4 devices"). A wrong token never registers anything.

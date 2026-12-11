@@ -136,7 +136,7 @@ export function runtimeFromEnv(env: Env = process.env): Runtime {
     partners: env.PARTNER_KEYS_PATH ? createPartnerVerifier(env.PARTNER_KEYS_PATH) : undefined,
     limiter: new RateLimiter(limitsFromEnv(env)), trustProxy: env.TRUST_PROXY === "1", docsEnabled: env.API_DOCS !== "0", worker, dispatcher, queueAge,
     videoRetentionSeconds: retentionSecondsFromEnv(env.VIDEO_RETENTION_DAYS),
-    catalog: new Catalog(need(env, "TEMPLATE_REGISTRY_PATH"), need(env, "CATALOG_PATH"), { strict: prod || env.CATALOG_STRICT === "1", filesRoot: env.TEMPLATE_FILES_ROOT || undefined }),
+    catalog: new Catalog(need(env, "TEMPLATE_REGISTRY_PATH"), need(env, "CATALOG_PATH"), { strict: prod || env.CATALOG_STRICT === "1", filesRoot: env.TEMPLATE_FILES_ROOT || undefined, selfPreviewBase: env.TEMPLATE_SELF_PREVIEW === "0" ? undefined : (env.PUBLIC_BASE_URL ?? "") }),
     videoLinkTtlSeconds: Math.min(3600, Math.max(30, Number(env.VIDEO_LINK_TTL_SECONDS || "600"))),
   };
 }

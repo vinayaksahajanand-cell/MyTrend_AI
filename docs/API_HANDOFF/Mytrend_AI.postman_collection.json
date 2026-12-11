@@ -626,6 +626,41 @@
               }
             }
           ]
+        },
+        {
+          "name": "Template preview video (GET /v1/templates/{id}/preview) [no key]",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/templates/{{template_duo}}/preview",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "templates",
+                "{{template_duo}}",
+                "preview"
+              ]
+            },
+            "description": "The template's own video (video/mp4, byte ranges supported) for a plain <video src>; no key is needed because a video element cannot send one. 404 when the server has no stored file for that template (the mock never serves it).",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 with a video, or 404 when this server has no file for it', () => pm.expect([200, 404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
