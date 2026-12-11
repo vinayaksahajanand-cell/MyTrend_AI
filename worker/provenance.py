@@ -84,6 +84,7 @@ def region_stats(ffmpeg: str, template: str, output: str, region: Region, raw_ex
     for i in range(n):
         fa, fb = a[i * fsz:(i + 1) * fsz], b[i * fsz:(i + 1) * fsz]
         means.append(sum(abs(p - q) for p, q in zip(fa, fb)) / fsz)
+    region_stats.last_means = means                # for the failure message only (which frames are off)
     return sum(means) / n, max(means), n
 
 
@@ -115,8 +116,12 @@ class LabelBakedFinalizer(Finalizer):
         except ValueError as exc:
             return Provenance(False, meta_ok, "label check failed: %s" % exc)
         label_ok = worst <= self.tolerance
-        return Provenance(label_ok, meta_ok, "label region: mean diff %.2f, worst frame %.2f over %d frames (tolerance %.1f)%s"
-                          % (mean, worst, n, self.tolerance, "" if meta_ok else "; metadata not found after writing"))
+        ms = getattr(region_stats, "last_means", [])
+        bad = [i for i, v in enumerate(ms) if v > self.tolerance]
+        where = "; frames over tolerance: %d, first at %s, last at %s, worst at %s; first 6 means %s" % (
+            len(bad), bad[0] if bad else "-", bad[-1] if bad else "-", ms.index(worst) if ms else "-", [round(v, 1) for v in ms[:6]]) if not label_ok else ""
+        return Provenance(label_ok, meta_ok, "label region: mean diff %.2f, worst frame %.2f over %d frames (tolerance %.1f)%s%s"
+                          % (mean, worst, n, self.tolerance, where, "" if meta_ok else "; metadata not found after writing"))
 
 
 class FfmpegFinalizer(Finalizer):
