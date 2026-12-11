@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { API_BASE as APP_API_BASE } from "../api.ts";
 
-import { fetchStagedVideo, listDevices, removeDevice, type AdminDevice, AdminApiError, createPartner, deleteStaged, listPartners, listPublished, listStaged, publishTemplate, rejectTemplate, revokePartner, stageTemplate, type Partner, type PublishedList, type StagedTemplate } from "../adminApi.ts";
+import { fetchStagedVideo, listDevices, removeDevice, type AdminDevice, AdminApiError, createPartner, deleteStaged, listPartners, listPublished, listStaged, publishTemplate, rejectTemplate, revokePartner, setFaceSelection, stageTemplate, type FaceSelection, type Partner, type PublishedList, type StagedTemplate } from "../adminApi.ts";
 import { NEW_CATEGORY, categoryChoices, categoryLabel, slugCategory } from "../categories.ts";
 
 // The admin page may talk to a different API than the rest of the app (VITE_ADMIN_API_BASE_URL, e.g. the production server) while Templates and My videos keep using the local one. Without it, both use VITE_API_BASE_URL.
@@ -11,6 +11,26 @@ const API_BASE = (import.meta.env.VITE_ADMIN_API_BASE_URL as string | undefined)
 // The owner token lives in this component's memory only: reload or close the tab and it is gone.
 const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
 
+
+/** Face selection of ONE two-person template (how the worker picks each person's face). Saved on its own; it applies at the next Publish. */
+function FaceSelect({ t, busy, onSave }: { t: StagedTemplate; busy: boolean; onSave: (sel: FaceSelection) => void }) {
+  const cur: FaceSelection = t.face_selection ?? { mode: "default" };
+  const [mode, setMode] = useState<FaceSelection["mode"]>(cur.mode);
+  const [frame, setFrame] = useState(String(cur.mode === "reference" ? cur.reference_frame : 0));
+  const [dist, setDist] = useState(String(cur.mode === "reference" ? cur.distance : 0.3));
+  const sel: FaceSelection = mode === "reference" ? { mode, reference_frame: Number(frame), distance: Number(dist) } : { mode };
+  const dirty = JSON.stringify(sel) !== JSON.stringify(cur);
+  return <div className="face-select" data-testid={`face-${t.id}`}>
+    <select value={mode} onChange={(e) => setMode(e.target.value as FaceSelection["mode"])} aria-label="Face selection">
+      <option value="default">Default (follow the face)</option>
+      <option value="position">Left / right position (for turned faces)</option>
+      <option value="reference">Tuned reference frame</option>
+    </select>
+    {mode === "reference" && <span className="small"> frame <input type="number" min={0} max={100000} step={1} value={frame} onChange={(e) => setFrame(e.target.value)} style={{ width: "5em" }} /> distance <input type="number" min={0.05} max={1} step={0.05} value={dist} onChange={(e) => setDist(e.target.value)} style={{ width: "4.5em" }} /></span>}
+    {mode === "position" && <p className="muted small">Needs the worker built on or after 2026-12-10, and <code>ADMIN_WORKER_FACE_SLOT_MODE=1</code> on this server.</p>}
+    <button disabled={busy || !dirty} onClick={() => onSave(sel)}>Save</button>
+  </div>;
+}
 export function ProdAdmin() {
   const [token, setToken] = useState("");
   const [rows, setRows] = useState<StagedTemplate[] | null>(null);
@@ -70,6 +90,13 @@ export function ProdAdmin() {
       form.reset(); setFaces(1); setCat(t.category); setNewCat(""); setRows(await listStaged(fetch, API_BASE, token));       // the new category is now in the list and stays selected for the next upload
     });
   }
+  function onFaceSave(t: StagedTemplate, sel: FaceSelection) {
+    guard("Save face selection", async () => {
+      const u = await setFaceSelection(fetch, API_BASE, token, t.id, sel);
+      setRows((rs) => (rs ?? []).map((r) => (r.id === u.id ? u : r)));
+      setMsg({ ok: true, text: `Saved the face selection for ${t.id}. Click Publish (again) to apply it to users.` });
+    });
+  }
   function onPublish(t: StagedTemplate) {
     if (!confirm(`Publish "${t.title}" (${t.id})? It is uploaded to the bucket and shown to users. This takes about a minute.`)) return;
     guard("Publish", async () => {
@@ -124,7 +151,7 @@ export function ProdAdmin() {
         {rows.length > 0 && <table className="adm-table"><thead><tr><th>Template</th><th>People</th><th>Length</th><th>File</th><th>Validation</th><th /></tr></thead><tbody>
           {rows.map((t) => <tr key={t.id}>
             <td><strong>{t.title}</strong><br /><code>{t.id}</code><br /><span className="pill cat">{categoryLabel(t.category)}</span>{t.partner && <><br /><span className="pill warn" title="Registered by a partner key: private to that key">partner {t.partner}</span></>}</td>
-            <td>{t.faces}{t.slot_labels && <><br /><span className="muted small">{t.slot_labels.join(" / ")}</span></>}</td>
+            <td>{t.faces}{t.slot_labels && <><br /><span className="muted small">{t.slot_labels.join(" / ")}</span></>}{t.faces === 2 && <FaceSelect key={t.id + JSON.stringify(t.face_selection ?? null)} t={t} busy={busy} onSave={(sel) => onFaceSave(t, sel)} />}</td>
             <td>{t.duration_s}s<br /><span className="muted small">{t.width}x{t.height}</span></td>
             <td>{mb(t.size_bytes)}<br /><span className="sha">{t.sha256.slice(0, 16)}</span></td>
             <td><span className={`pill ${t.validation === "pass" ? "ok" : "warn"}`}>{t.validation.replace("_", " ")}</span> <span className={`pill ${t.published ? "ok" : "warn"}`}>{t.published ? "published" : "not published"}</span>{t.approval && <> <span className={`pill ${t.approval === "approved" ? "ok" : "warn"}`}>{t.approval}</span></>}{t.reject_reason && <><br /><span className="muted small">{t.reject_reason}</span></>}</td>

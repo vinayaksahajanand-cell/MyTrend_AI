@@ -43,6 +43,21 @@ The gallery and any app show a template's preview from its `preview_url`. After 
 - Only listed, active templates are served; everything else is `404`. The route is public because a `<video>` tag cannot send a key, so anyone who knows a template id can fetch that template's video: the same video the gallery shows.
 - **Private tab:** templates published with category `romance_kissing` (ids starting `rk_`) show in the gallery's Private section, behind its 18+ confirmation, in production builds too. Every video still needs each person's 18+ and permission statements on the create screen.
 
+## Face selection for two-person templates (added 2026-12-11)
+
+A two-person template renders in two passes, and the worker must pick each person's face in every frame. The default follows the face by how it looks, which breaks when a face turns sideways (hugs, kisses, slow dances): the swap goes missing for some frames and the original face flashes back (measured in `docs/DUO_TEMPLATES.md` section 7). In the staged list, every two-person template has a **Face selection** choice and a **Save** button:
+
+| Choice | What it writes into the registry | Needs |
+|---|---|---|
+| Default (follow the face) | nothing (the worker's own rule) | any worker |
+| Tuned reference frame (frame, distance) | two reference `face_slots` with that frame and distance (distance a multiple of 0.05) | any worker |
+| Left / right position | `face_slots` with `"mode": "position"`: photo 1 on the leftmost face, photo 2 on the rightmost, no face matching | worker built on or after 2026-12-10 |
+
+- Saving only stores the choice (`POST /v1/admin/templates/<id>/face-selection`, owner token). It reaches users at the next **Publish** (use "Publish again" for a template that is already live).
+- **Position selection is refused at Publish unless `ADMIN_WORKER_FACE_SLOT_MODE=1` is set on this server.** An older worker does not know the `mode` key and refuses the WHOLE registry, so every template would stop rendering (checked against the 2026-12-08 worker code: `REFUSED ... face_slots must be a list of two objects with only: order, position, reference_frame, distance`). Set the variable only after the endpoint runs the new image.
+- Which choice fits a clip: run `scripts/duo_face_tune.py NAME=<video>` on the source video (CPU, read-only); it prints the recommendation and the frame and distance to use.
+- Not verified on a GPU render yet: the numbers come from the CPU measurement.
+
 ## Device limit (first 4 devices)
 The owner token works only on the **first 4 devices** that use it (`ADMIN_MAX_DEVICES`, default 4, `0` = off). A device is a browser: the admin page makes a random id once, keeps it in that browser's localStorage and sends it as `X-Mytrend-Device` (plus a short `X-Mytrend-Device-Name`). The server stores only the SHA-256 of each id in `ADMIN_TEMPLATES_DIR/admin_devices.json`.
 - The first 4 devices to log in with the right token are registered. A 5th gets `403` ("already used on 4 devices"). A wrong token never registers anything.

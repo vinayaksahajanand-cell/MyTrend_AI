@@ -1,6 +1,8 @@
 // Client of the PRODUCTION owner-only template admin (web/lib/admin_templates.ts: /v1/admin/templates). Pure: fetch and token are passed in, nothing is stored.
 // The owner token is NOT a user session: the page keeps it in memory only (never localStorage, never a URL) and sends it only as a Bearer header.
-export interface StagedTemplate { id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; sha256: string; size_bytes: number; duration_s: number; width: number; height: number; uploaded_at: string; validation: string; published: boolean; partner?: string; approval?: "pending" | "approved" | "rejected"; reject_reason?: string }
+/** How a two-person template picks each face in the worker (see web/lib/face_selection.ts). */
+export type FaceSelection = { mode: "default" } | { mode: "position" } | { mode: "reference"; reference_frame: number; distance: number };
+export interface StagedTemplate { face_selection?: FaceSelection; id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; sha256: string; size_bytes: number; duration_s: number; width: number; height: number; uploaded_at: string; validation: string; published: boolean; partner?: string; approval?: "pending" | "approved" | "rejected"; reject_reason?: string }
 export interface NewTemplateInput { video: File | Blob; title: string; description?: string; category?: string; faces: 1 | 2; slotLabels?: [string, string] | null; id?: string }
 export interface Partner { id: string; name: string; status: "active" | "revoked"; created: string; expires: string | null; categories?: string[] | null }
 export interface PublishResult { id: string; file: string; sha256: string; registry_sha256: string; uploaded: boolean }
@@ -50,6 +52,9 @@ export const publishTemplate = (f: Fetch, baseUrl: string, token: string, id: st
 /** Refuses a pending PARTNER template; the partner sees the reason. (Approving = publishTemplate.) */
 export const rejectTemplate = (f: Fetch, baseUrl: string, token: string, id: string, reason: string) =>
   run(f, `${base(baseUrl)}/v1/admin/templates/${encodeURIComponent(id)}/reject`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason }) }, token, (b) => b.template as { id: string; status: string });
+/** Sets a two-person staged template's face selection; it takes effect at the next Publish. */
+export const setFaceSelection = (f: Fetch, baseUrl: string, token: string, id: string, selection: FaceSelection) =>
+  run(f, `${base(baseUrl)}/v1/admin/templates/${encodeURIComponent(id)}/face-selection`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(selection) }, token, (b) => b.template as StagedTemplate);
 export const deleteStaged = (f: Fetch, baseUrl: string, token: string, id: string) => run(f, `${base(baseUrl)}/v1/admin/templates/${encodeURIComponent(id)}`, { method: "DELETE" }, token, () => undefined);
 export function stageTemplate(f: Fetch, baseUrl: string, token: string, n: NewTemplateInput) {
   const fd = new FormData();

@@ -10,6 +10,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { spawn } from "node:child_process";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { parseFaceSelection, type FaceSelection } from "./face_selection";
 import { ApiError } from "./errors";
 import { bearerToken } from "./auth";
 import { checkAdminDevice, maxDevicesFromEnv } from "./admin_devices";
@@ -62,13 +63,13 @@ export function hasFtyp(head: Buffer): boolean { return head.length >= 12 && hea
 interface UploadRec { original_name: string; size_bytes: number; sha256: string; uploaded_at: string; facts: Facts }
 export type Approval = "pending" | "approved" | "rejected";
 /** `partner` (a partner key id) marks a template registered by a partner through /v1/partner/templates: it is private to that key and goes live only after approval (see lib/partner_templates.ts). */
-interface CustomRec { id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; created_at: string; partner?: string; approval?: Approval; reject_reason?: string; rights_declared_at?: string }
+interface CustomRec { id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; created_at: string; partner?: string; approval?: Approval; reject_reason?: string; rights_declared_at?: string; face_selection?: FaceSelection }
 export interface PublishedRec { file: string; sha256: string; source_sha256: string; at: string }
 export interface State { schema_version: 1; note: string; entries: Record<string, { upload: UploadRec | null; validation: unknown; rights: unknown }>; deleted?: string[]; custom?: Record<string, CustomRec>; published?: Record<string, PublishedRec>; [k: string]: unknown }
 const NOTE = "Staged by the production admin API. Publishing is the admin's Publish button (POST /v1/admin/templates/<id>/publish) or scripts/publish_template.py.";
 const blankRights = () => ({ status: "needs_review", reviewer: null, reviewed_on: null, basis: null, evidence_ref: null, sha256: null });
 
-export interface StagedTemplate { partner?: string; approval?: Approval; reject_reason?: string; id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; sha256: string; size_bytes: number; duration_s: number; width: number; height: number; uploaded_at: string; validation: string; published: boolean }
+export interface StagedTemplate { partner?: string; approval?: Approval; reject_reason?: string; id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; sha256: string; size_bytes: number; duration_s: number; width: number; height: number; uploaded_at: string; validation: string; published: boolean; face_selection?: FaceSelection }
 
 /** Removes a template's upload folder when it holds nothing (rmdir fails, harmlessly, if a file is still there). */
 const dropEmpty = (dir: string) => fs.rmdir(dir).catch(() => undefined);
@@ -94,7 +95,8 @@ export function view(id: string, st: State): StagedTemplate | null {
   const v = e.validation as { status?: string; sha256?: string } | null;
   return { ...(c.partner ? { partner: c.partner, approval: c.approval ?? "pending", ...(c.reject_reason ? { reject_reason: c.reject_reason } : {}) } : {}), id, title: c.title, description: c.description, category: c.category, faces: c.faces, slot_labels: c.slot_labels, sha256: e.upload.sha256, size_bytes: e.upload.size_bytes,
     duration_s: e.upload.facts.duration_s, width: e.upload.facts.width, height: e.upload.facts.height, uploaded_at: e.upload.uploaded_at,
-    validation: v && v.sha256 === e.upload.sha256 && v.status ? v.status : "not_run", published: st.published?.[id]?.source_sha256 === e.upload.sha256 };
+    validation: v && v.sha256 === e.upload.sha256 && v.status ? v.status : "not_run", published: st.published?.[id]?.source_sha256 === e.upload.sha256,
+    ...(c.faces === 2 ? { face_selection: c.face_selection ?? { mode: "default" as const } } : {}) };
 }
 
 /** Rewrites local_api/{registry,catalog}.json from the state (the pair scripts/publish_template.py reads). Only staged, not deleted templates. */
@@ -234,5 +236,22 @@ export function deleteStaged(cfg: AdminConfig, id: string): Promise<void> {
     await writeJsonAtomic(stateFile, st);
     await writeLocalApi(cfg.dir, st);
     console.info(`admin_template_deleted id=${id}`);
+  });
+}
+
+/** Sets how a TWO-PERSON staged template picks its faces (see lib/face_selection.ts). Takes effect at the next Publish; a template that is already live keeps its published settings until published again. */
+export function setFaceSelection(cfg: AdminConfig, id: string, raw: unknown): Promise<StagedTemplate> {
+  const sel = parseFaceSelection(raw);
+  return locked(async () => {
+    if (!ADMIN_ID_RE.test(id)) throw new ApiError("NOT_FOUND", "no such staged template", 404, "No such template.");
+    const stateFile = path.join(cfg.dir, "state.json");
+    const st = await readJson<State>(stateFile, emptyState());
+    const c = st.custom?.[id];
+    if (!view(id, st) || !c) throw new ApiError("NOT_FOUND", "no such staged template", 404, "No such template.");
+    if (c.faces !== 2) throw bad("face selection belongs to a two-person template");
+    if (sel.mode === "default") delete c.face_selection; else c.face_selection = sel;
+    await writeJsonAtomic(stateFile, st);
+    console.info(`admin_template_face_selection id=${id} mode=${sel.mode}`);
+    return view(id, st)!;
   });
 }

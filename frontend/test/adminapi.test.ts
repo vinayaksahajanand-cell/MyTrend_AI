@@ -1,7 +1,7 @@
 // The production admin client: token handling, request shape, error mapping. No network: fetch is a fake.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { AdminApiError, adminPageEnabled, createPartner, deleteStaged, fetchStagedVideo, listPartners, listPublished, revokePartner, rejectTemplate, listStaged, stageTemplate, type Fetch } from "../src/adminApi.ts";
+import { AdminApiError, adminPageEnabled, createPartner, deleteStaged, fetchStagedVideo, listPartners, listPublished, revokePartner, rejectTemplate, listStaged, setFaceSelection, stageTemplate, type Fetch } from "../src/adminApi.ts";
 
 const reply = (status: number, body: unknown): Response => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 function fake(status: number, body: unknown) { const calls: { url: string; init: RequestInit }[] = []; const f = (async (url: string, init: RequestInit) => { calls.push({ url, init }); return reply(status, body); }) as unknown as Fetch; return { f, calls }; }
@@ -28,6 +28,15 @@ describe("admin client", () => {
     assert.equal(calls[0].url, "https://api.test/v1/admin/catalog?section=private"); assert.equal(hdr(calls[0]), "Bearer tok");
     assert.deepEqual(r.templates.map((t) => t.id), ["rk_a"]); assert.deepEqual(r.withheld.map((w) => w.id), ["rk_b"]);
     const all = fake(200, {}); assert.deepEqual(await listPublished(all.f, "https://a", "t"), { templates: [], withheld: [] }); assert.equal(all.calls[0].url, "https://a/v1/admin/catalog");
+  });
+  it("saves a face selection with POST and the token, and returns the updated template", async () => {
+    const t = { id: "duo_one", faces: 2, face_selection: { mode: "reference", reference_frame: 94, distance: 0.35 } };
+    const { f, calls } = fake(200, { template: t });
+    const out = await setFaceSelection(f, "https://api.example.com/", "tok", "duo_one", { mode: "reference", reference_frame: 94, distance: 0.35 });
+    assert.equal(calls[0].url, "https://api.example.com/v1/admin/templates/duo_one/face-selection");
+    assert.equal(calls[0].init.method, "POST"); assert.equal(hdr(calls[0]), "Bearer tok");
+    assert.deepEqual(JSON.parse(String(calls[0].init.body)), { mode: "reference", reference_frame: 94, distance: 0.35 });
+    assert.deepEqual(out.face_selection, t.face_selection);
   });
   it("refuses to call without a token", async () => {
     const { f, calls } = fake(200, {});
