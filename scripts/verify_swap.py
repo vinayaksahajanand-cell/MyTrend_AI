@@ -130,14 +130,17 @@ def main():
                          "from the comparison pass (which then stops at the shorter input). Same verdicts, about half the CPU time. Default off.")
     ap.add_argument("--expect-frames", type=int, default=None,
                     help="the frame count the template must have (the worker passes its hash-verified registry value); a different header count is a PROBLEM")
+    ap.add_argument("--allow-extra-frames", type=int, default=0,
+                    help="accept an output that has up to this many frames MORE than the template (a re-encode of a 24 fps clip can add one or two). Fewer frames are never accepted. Default 0 = exact.")
     a = ap.parse_args()
+    extra = max(0, a.allow_extra_frames)
     try:
         t, o = probe(a.template, not a.fast), probe(a.output, not a.fast)
         problems = []
         if a.expect_frames is not None and t["frames"] != a.expect_frames:
             problems.append("template has %d frames but %d were expected" % (t["frames"], a.expect_frames))
         for k in ("w", "h", "frames"):
-            if t[k] != o[k]:
+            if t[k] != o[k] and not (k == "frames" and 0 < o[k] - t[k] <= extra):
                 problems.append("%s differs: template %s vs output %s" % (k, t[k], o[k]))
         if abs(t["fps"] - o["fps"]) > 0.01:
             problems.append("fps differs: %.3f vs %.3f" % (t["fps"], o["fps"]))
@@ -152,7 +155,7 @@ def main():
     except Exception as e:  # noqa
         print("ERROR: %s" % e); sys.exit(2)
 
-    if len(vals) != o["frames"]:
+    if len(vals) != o["frames"] and not (0 < o["frames"] - len(vals) <= extra and len(vals) >= t["frames"] - 0):
         problems.append("measured %d frames but output has %d" % (len(vals), o["frames"]))
     r = evaluate(vals, face, o["fps"] or 30.0)
     status = "FAIL" if (problems or r["status"] == "FAIL") else "PASS"

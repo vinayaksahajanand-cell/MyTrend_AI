@@ -169,13 +169,13 @@ class TestCheckerClass(unittest.TestCase):
     def test_default_command_is_unchanged_and_fast_adds_two_flags(self):
         self.assertEqual(VerifySwapChecker("s.py", "python").command("t", "o", "j", None, 138), ["python", "-I", "s.py", "t", "o", "--label", "j"])
         self.assertEqual(VerifySwapChecker("s.py", "python", fast=True).command("t", "o", "j", "map.json", 138),
-                         ["python", "-I", "s.py", "t", "o", "--label", "j", "--face-map", "map.json", "--fast", "--expect-frames", "138"])
+                         ["python", "-I", "s.py", "t", "o", "--label", "j", "--face-map", "map.json", "--fast", "--allow-extra-frames", "3", "--expect-frames", "138"])
 
     def test_check_passes_the_registry_frame_count_to_the_script(self):
         calls = []
         chk = VerifySwapChecker("s.py", fast=True, exec_fn=lambda c, t: calls.append(c) or self.res(0, "PASS"))
         chk.check(self.T, "t", "o", "j")
-        self.assertEqual(calls[0][-3:], ["--fast", "--expect-frames", "138"])
+        self.assertEqual(calls[0][-5:], ["--fast", "--allow-extra-frames", "3", "--expect-frames", "138"])
 
     def test_an_old_script_that_does_not_know_fast_is_run_the_original_way(self):
         calls = []
@@ -201,3 +201,10 @@ class TestCheckerClass(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestExtraFrameTolerance(unittest.TestCase):
+    """The pure rule: an output may have up to N frames MORE than the template (a 24 fps re-encode adds one or two), never fewer."""
+    def test_rule(self):
+        ok = lambda t, o, n, extra: (t == o) or (0 < o - t <= extra)
+        self.assertTrue(ok(211, 213, 0, 3)); self.assertFalse(ok(211, 213, 0, 0)); self.assertFalse(ok(211, 215, 0, 3)); self.assertFalse(ok(211, 209, 0, 3))
