@@ -1,7 +1,11 @@
 import { useState } from "react";
-import { API_BASE } from "../api.ts";
+import { API_BASE as APP_API_BASE } from "../api.ts";
+
 import { fetchStagedVideo, listDevices, removeDevice, type AdminDevice, AdminApiError, createPartner, deleteStaged, listPartners, listPublished, listStaged, publishTemplate, rejectTemplate, revokePartner, stageTemplate, type Partner, type PublishedList, type StagedTemplate } from "../adminApi.ts";
 import { NEW_CATEGORY, categoryChoices, categoryLabel, slugCategory } from "../categories.ts";
+
+// The admin page may talk to a different API than the rest of the app (VITE_ADMIN_API_BASE_URL, e.g. the production server) while Templates and My videos keep using the local one. Without it, both use VITE_API_BASE_URL.
+const API_BASE = (import.meta.env.VITE_ADMIN_API_BASE_URL as string | undefined)?.trim() || APP_API_BASE;
 
 // OWNER-ONLY page for the PRODUCTION API (route #/prod-admin, built only with VITE_ADMIN_PAGE=1). Add a template, then Publish it: the server adds the AI label, updates the registry and uploads to the bucket.
 // The owner token lives in this component's memory only: reload or close the tab and it is gone.
