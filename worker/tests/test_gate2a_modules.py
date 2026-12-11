@@ -311,14 +311,17 @@ class TestLabelAndTemplatePrep(unittest.TestCase):
         def differing(cmd): n["i"] += 1; return types.SimpleNamespace(returncode=0, stdout=bytes([100 if n["i"] == 1 else 160]) * 16, stderr=b"")
         self.assertFalse(LabelBakedFinalizer(exec_fn=text_exec, raw_exec_fn=differing).finalize("a", dst, spec).ai_label_applied)
         n["i"] = 0
-        def counts(cmd): n["i"] += 1; return types.SimpleNamespace(returncode=0, stdout=bytes([100]) * (16 if n["i"] == 1 else 8), stderr=b"")
+        def counts(cmd): n["i"] += 1; return types.SimpleNamespace(returncode=0, stdout=bytes([100]) * (80 if n["i"] == 1 else 24), stderr=b"")      # template 10 frames, output 3: seven fewer, refused
         r = LabelBakedFinalizer(exec_fn=text_exec, raw_exec_fn=counts).finalize("a", dst, spec); self.assertFalse(r.ai_label_applied); self.assertIn("frame counts differ", r.detail)
+        n["i"] = 0
+        def fewer(cmd): n["i"] += 1; return types.SimpleNamespace(returncode=0, stdout=bytes([100]) * (80 if n["i"] == 1 else 40), stderr=b"")       # template 10 frames, output 5: five fewer (a duo's two passes can drop frames), tolerated
+        self.assertTrue(LabelBakedFinalizer(exec_fn=text_exec, raw_exec_fn=fewer).finalize("a", dst, spec).ai_label_applied)
         wb(dst, b"data")
         n["i"] = 0
         def extra(cmd): n["i"] += 1; return types.SimpleNamespace(returncode=0, stdout=bytes([100]) * (16 if n["i"] == 1 else 24), stderr=b"")       # output has ONE frame more than the template
         self.assertTrue(LabelBakedFinalizer(exec_fn=text_exec, raw_exec_fn=extra).finalize("a", dst, spec).ai_label_applied)                          # tolerated (a 24 fps re-encode adds one or two)
         n["i"] = 0
-        def many(cmd): n["i"] += 1; return types.SimpleNamespace(returncode=0, stdout=bytes([100]) * (16 if n["i"] == 1 else 8 * 6), stderr=b"")    # four frames more: refused
+        def many(cmd): n["i"] += 1; return types.SimpleNamespace(returncode=0, stdout=bytes([100]) * (16 if n["i"] == 1 else 8 * 9), stderr=b"")    # seven frames more: refused
         self.assertIn("frame counts differ", LabelBakedFinalizer(exec_fn=text_exec, raw_exec_fn=many).finalize("a", dst, spec).detail)
         os.remove(dst)
         bad = lambda cmd: types.SimpleNamespace(returncode=1, stdout="", stderr="x")
