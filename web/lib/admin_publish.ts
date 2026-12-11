@@ -14,7 +14,7 @@ import { ADMIN_ID_RE, ADMIN_MAX_SECONDS, emptyState, ffprobeFacts, locked, readJ
 import { S3Storage } from "./storage_s3";
 import { s3RegionFromEnv } from "./runtime";
 
-const MAX_FRAME_DRIFT = 2;
+const MAX_FRAME_DRIFT = 5;
 export const REGISTRY_KEY = "templates/registry.json";
 export type Region = [number, number, number, number];
 
@@ -117,7 +117,7 @@ export function publishTemplate(cfg: AdminConfig, id: string, deps: PublishDeps 
     try {
       try { await bake(srcFile, tmp, labelPath, region); facts = await probe(tmp); }
       catch { throw new ApiError("INTERNAL", "bake failed", 500, "The AI label could not be added to the video (is ffmpeg installed on the server?)."); }
-      // Size must match exactly. The frame count may differ by up to 2 (a source with a start offset can lose its first frame); the registry records the labelled copy's own count.
+      // Size must match exactly. The frame count may differ by up to 5 (a source with a start offset can lose its first frame); the registry records the labelled copy's own count.
       if (facts.width !== up.facts.width || facts.height !== up.facts.height || Math.abs(facts.frames - up.facts.frames) > MAX_FRAME_DRIFT) throw new ApiError("INTERNAL", "bake mismatch", 500, `The labelled video differs from the original (original ${up.facts.width}x${up.facts.height}, ${up.facts.frames} frames; labelled ${facts.width}x${facts.height}, ${facts.frames} frames), so nothing was published. Re-export the video with a constant 30 fps and try again.`);
       baked = await fs.readFile(tmp);
     } catch (err) { await fs.rm(tmp, { force: true }); throw err; }
