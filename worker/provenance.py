@@ -68,10 +68,10 @@ def read_tags(ffprobe: str, path: str, exec_fn: Callable) -> Dict[str, str]:
     return {k.lower(): str(v) for k, v in tags.items()}
 
 
-def region_stats(ffmpeg: str, template: str, output: str, region: Region, raw_exec: Callable, max_extra_frames: int = 0) -> Tuple[float, float, int]:
+def region_stats(ffmpeg: str, template: str, output: str, region: Region, raw_exec: Callable, max_extra_frames: int = 0, max_fewer_frames: int = 0) -> Tuple[float, float, int]:
     """Luma of the region in every frame of both files: (mean over frames of the per-frame mean absolute difference, worst frame, frames compared).
-    An output with up to `max_extra_frames` frames MORE than the template (a 24 fps re-encode can add one or two) is compared over the template's frames; fewer frames, or more
-    than that, still raises ValueError. Raises ValueError if a file cannot be read or the frame counts differ."""
+    An output with up to `max_extra_frames` frames MORE, or up to `max_fewer_frames` frames FEWER, than the template (a re-encode, and a duo's two passes, can add or drop a frame or two)
+    is compared over the frames both files have; a bigger difference still raises ValueError. Raises ValueError if a file cannot be read or the frame counts differ."""
     x, y, w, h = region
     def grab(path):
         # Frame for frame: `passthrough` keeps ffmpeg from inventing frames to fill a late start (a template whose video starts 0.083 s late would otherwise decode to 2 extra
@@ -83,14 +83,15 @@ def region_stats(ffmpeg: str, template: str, output: str, region: Region, raw_ex
         raise ValueError("cannot read region of " + os.path.basename(path))
     a, b = grab(template), grab(output)
     fsz = w * h
-    if len(a) % fsz or len(b) % fsz or not (len(a) <= len(b) <= len(a) + max_extra_frames * fsz):
+    if len(a) % fsz or len(b) % fsz or not (len(a) - max_fewer_frames * fsz <= len(b) <= len(a) + max_extra_frames * fsz):
         raise ValueError("frame counts differ (%d vs %d frames)" % (len(a) // fsz, len(b) // fsz))
-    n = len(a) // fsz
+    n_a, n_b = len(a) // fsz, len(b) // fsz
+    n = min(n_a, n_b)                                            # an output with FEWER frames is compared over the frames both files have (within max_fewer_frames)
     diff = lambda i, off: sum(abs(p - q) for p, q in zip(a[i * fsz:(i + 1) * fsz], b[(i + off) * fsz:(i + off + 1) * fsz])) / fsz
     # The output may start a few frames late (a re-encode can hold the first frame): pick the alignment (0..max_extra_frames) that matches best on a sample, then judge EVERY frame at it.
     # Only the position is searched; the label must still be intact in every frame at that position, so a missing or damaged label fails exactly as before.
     best = 0
-    room = min(max_extra_frames, len(b) // fsz - n)              # only positions where EVERY template frame still has an output frame to compare with (a position past the end would compare nothing and look perfect)
+    room = min(max_extra_frames, n_b - n)                        # only positions where EVERY compared frame still has an output frame (a position past the end would compare nothing and look perfect)
     if room > 0:
         samp = list(range(0, n, 7)) or [0]
         best = min(range(room + 1), key=lambda off: (sum(diff(i, off) for i in samp) / len(samp), off))
@@ -109,8 +110,8 @@ class Finalizer(ABC):
 class LabelBakedFinalizer(Finalizer):
     """Option B. tolerance = largest accepted per-frame mean absolute luma difference (0-255) between template and output inside the label region."""
 
-    def __init__(self, tolerance: float = 6.0, ffmpeg: str = "ffmpeg", ffprobe: str = "ffprobe", exec_fn: Optional[Callable] = None, raw_exec_fn: Optional[Callable] = None, max_extra_frames: int = 3) -> None:
-        self.tolerance, self.ffmpeg, self.ffprobe, self.max_extra_frames = tolerance, ffmpeg, ffprobe, max_extra_frames
+    def __init__(self, tolerance: float = 6.0, ffmpeg: str = "ffmpeg", ffprobe: str = "ffprobe", exec_fn: Optional[Callable] = None, raw_exec_fn: Optional[Callable] = None, max_extra_frames: int = 5, max_fewer_frames: int = 5) -> None:
+        self.tolerance, self.ffmpeg, self.ffprobe, self.max_extra_frames, self.max_fewer_frames = tolerance, ffmpeg, ffprobe, max_extra_frames, max_fewer_frames
         self.exec_fn, self.raw_exec = exec_fn or _default_text_exec, raw_exec_fn or _default_bytes_exec
 
     def build_command(self, src: str, dst: str, spec: ProvenanceSpec) -> List[str]:
@@ -125,7 +126,7 @@ class LabelBakedFinalizer(Finalizer):
         tags = read_tags(self.ffprobe, dst_path, self.exec_fn)
         meta_ok = all(tags.get(k) == v for k, v in metadata_pairs(spec).items())
         try:
-            mean, worst, n = region_stats(self.ffmpeg, spec.template_path, dst_path, spec.label_region, self.raw_exec, self.max_extra_frames)
+            mean, worst, n = region_stats(self.ffmpeg, spec.template_path, dst_path, spec.label_region, self.raw_exec, self.max_extra_frames, self.max_fewer_frames)
         except ValueError as exc:
             return Provenance(False, meta_ok, "label check failed: %s" % exc)
         label_ok = worst <= self.tolerance
