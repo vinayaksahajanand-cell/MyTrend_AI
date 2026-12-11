@@ -85,6 +85,7 @@ def region_stats(ffmpeg: str, template: str, output: str, region: Region, raw_ex
         fa, fb = a[i * fsz:(i + 1) * fsz], b[i * fsz:(i + 1) * fsz]
         means.append(sum(abs(p - q) for p, q in zip(fa, fb)) / fsz)
     region_stats.last_means = means                # for the failure message only (which frames are off)
+    region_stats.last_pair = (a, b, fsz)
     return sum(means) / n, max(means), n
 
 
@@ -117,9 +118,19 @@ class LabelBakedFinalizer(Finalizer):
             return Provenance(False, meta_ok, "label check failed: %s" % exc)
         label_ok = worst <= self.tolerance
         ms = getattr(region_stats, "last_means", [])
+        shift = ""
+        if not label_ok and getattr(region_stats, "last_pair", None):                       # failure message only: does the output match the template better when shifted by a few frames?
+            a, b, fsz = region_stats.last_pair
+            n_a = len(a) // fsz; res = []
+            for off in (-3, -2, -1, 1, 2, 3):
+                idx = [i for i in range(n_a) if 0 <= i + off < len(b) // fsz][::6]               # every 6th frame: enough to see the trend, cheap
+                if idx:
+                    res.append((sum(sum(abs(p - q) for p, q in zip(a[i * fsz:(i + 1) * fsz], b[(i + off) * fsz:(i + off + 1) * fsz])) / fsz for i in idx) / len(idx), off))
+            base = sum(ms[::6]) / max(1, len(ms[::6]))
+            shift = "; sampled mean at offset 0: %.2f, by offset (output frame = template frame + k): %s" % (base, ", ".join("%+d: %.2f" % (o, m) for m, o in sorted(res)[:3]))
         bad = [i for i, v in enumerate(ms) if v > self.tolerance]
         where = "; frames over tolerance: %d, first at %s, last at %s, worst at %s; first 6 means %s" % (
-            len(bad), bad[0] if bad else "-", bad[-1] if bad else "-", ms.index(worst) if ms else "-", [round(v, 1) for v in ms[:6]]) if not label_ok else ""
+            len(bad), bad[0] if bad else "-", bad[-1] if bad else "-", ms.index(worst) if ms else "-", [round(v, 1) for v in ms[:6]]) + ("; last 4 means %s" % [round(v, 1) for v in ms[-4:]]) + shift if not label_ok else ""
         return Provenance(label_ok, meta_ok, "label region: mean diff %.2f, worst frame %.2f over %d frames (tolerance %.1f)%s%s"
                           % (mean, worst, n, self.tolerance, where, "" if meta_ok else "; metadata not found after writing"))
 
