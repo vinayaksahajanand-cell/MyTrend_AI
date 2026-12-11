@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { API_BASE as APP_API_BASE } from "../api.ts";
 
-import { fetchStagedVideo, listDevices, removeDevice, type AdminDevice, AdminApiError, createPartner, deleteStaged, listPartners, listPublished, listStaged, publishTemplate, rejectTemplate, revokePartner, setFaceSelection, stageTemplate, type FaceSelection, type Partner, type PublishedList, type StagedTemplate } from "../adminApi.ts";
+import { fetchStagedVideo, listDevices, removeDevice, type AdminDevice, AdminApiError, createPartner, deleteStaged, listPartners, listPublished, listStaged, publishTemplate, rejectTemplate, revokePartner, setFaceSelection, setRenderSettings, stageTemplate, type FaceSelection, type Partner, type RenderSettings, type PublishedList, type StagedTemplate } from "../adminApi.ts";
 import { NEW_CATEGORY, categoryChoices, categoryLabel, slugCategory } from "../categories.ts";
 
 // The admin page may talk to a different API than the rest of the app (VITE_ADMIN_API_BASE_URL, e.g. the production server) while Templates and My videos keep using the local one. Without it, both use VITE_API_BASE_URL.
@@ -11,6 +11,34 @@ const API_BASE = (import.meta.env.VITE_ADMIN_API_BASE_URL as string | undefined)
 // The owner token lives in this component's memory only: reload or close the tab and it is gone.
 const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
 
+
+/** Render settings of ONE template: mask, mask blur and padding, detector score, face enhancer. Saved on their own; they apply at the next Publish. */
+function RenderForm({ t, busy, onSave }: { t: StagedTemplate; busy: boolean; onSave: (r: RenderSettings) => void }) {
+  const cur: RenderSettings = t.render_settings ?? { mask: "box" };
+  const [mask, setMask] = useState<RenderSettings["mask"]>(cur.mask);
+  const [blur, setBlur] = useState(cur.mask_blur === undefined ? "" : String(cur.mask_blur));
+  const [pad, setPad] = useState((cur.mask_padding ?? [0, 0, 0, 0]).map(String));
+  const [padOn, setPadOn] = useState(!!cur.mask_padding);
+  const [score, setScore] = useState(cur.detector_score === undefined ? "" : String(cur.detector_score));
+  const [enh, setEnh] = useState(!!cur.enhancer);
+  const [blend, setBlend] = useState(String(cur.enhancer?.blend ?? 80));
+  const next: RenderSettings = { mask, ...(blur !== "" ? { mask_blur: Number(blur) } : {}), ...(padOn ? { mask_padding: pad.map(Number) as [number, number, number, number] } : {}),
+    ...(score !== "" ? { detector_score: Number(score) } : {}), ...(enh ? { enhancer: { model: "gfpgan_1.4" as const, blend: Number(blend) } } : {}) };
+  const dirty = JSON.stringify(next) !== JSON.stringify(cur);
+  const num = (v: string, set: (x: string) => void, extra: object) => <input type="number" value={v} onChange={(e) => set(e.target.value)} style={{ width: "4.5em" }} {...extra} />;
+  return <details className="render-form" data-testid={`render-${t.id}`}>
+    <summary className="small">Render settings{dirty ? " (unsaved)" : cur.mask !== "box" || cur.mask_blur !== undefined || cur.mask_padding || cur.detector_score !== undefined || cur.enhancer ? " (custom)" : ""}</summary>
+    <label className="small">Mask <select value={mask} onChange={(e) => setMask(e.target.value as RenderSettings["mask"])}>
+      <option value="box">Box (default)</option><option value="occlusion">Occlusion (keeps hands and hair in front of the face)</option></select></label>
+    <label className="small">Mask blur (0 to 1, empty = default 0.3) {num(blur, setBlur, { min: 0, max: 1, step: 0.05 })}</label>
+    <label className="small"><input type="checkbox" checked={padOn} onChange={(e) => setPadOn(e.target.checked)} /> Mask padding % (top, right, bottom, left)</label>
+    {padOn && <span className="small">{pad.map((v, i) => <span key={i}>{num(v, (x) => setPad((p) => p.map((q, j) => (j === i ? x : q))), { min: 0, max: 100, step: 1 })} </span>)}</span>}
+    <label className="small">Face detector score (0.1 to 0.9, empty = default 0.5; lower finds more turned faces) {num(score, setScore, { min: 0.1, max: 0.9, step: 0.05 })}</label>
+    <label className="small"><input type="checkbox" checked={enh} onChange={(e) => setEnh(e.target.checked)} /> Face enhancer (GFPGAN 1.4), strength {num(blend, setBlend, { min: 1, max: 100, step: 1 })}</label>
+    {enh && t.faces === 2 && <p className="muted small">A duo enhancer needs the new worker, and <code>ADMIN_WORKER_FACE_SLOT_MODE=1</code> on this server.</p>}
+    <button disabled={busy || !dirty} onClick={() => onSave(next)}>Save</button>
+  </details>;
+}
 
 /** Face selection of ONE two-person template (how the worker picks each person's face). Saved on its own; it applies at the next Publish. */
 function FaceSelect({ t, busy, onSave }: { t: StagedTemplate; busy: boolean; onSave: (sel: FaceSelection) => void }) {
@@ -97,6 +125,13 @@ export function ProdAdmin() {
       setMsg({ ok: true, text: `Saved the face selection for ${t.id}. Click Publish (again) to apply it to users.` });
     });
   }
+  function onRenderSave(t: StagedTemplate, r: RenderSettings) {
+    guard("Save render settings", async () => {
+      const u = await setRenderSettings(fetch, API_BASE, token, t.id, r);
+      setRows((rs) => (rs ?? []).map((x) => (x.id === u.id ? u : x)));
+      setMsg({ ok: true, text: `Saved the render settings for ${t.id}. Click Publish (again) to apply them to users.` });
+    });
+  }
   function onPublish(t: StagedTemplate) {
     if (!confirm(`Publish "${t.title}" (${t.id})? It is uploaded to the bucket and shown to users. This takes about a minute.`)) return;
     guard("Publish", async () => {
@@ -151,7 +186,7 @@ export function ProdAdmin() {
         {rows.length > 0 && <table className="adm-table"><thead><tr><th>Template</th><th>People</th><th>Length</th><th>File</th><th>Validation</th><th /></tr></thead><tbody>
           {rows.map((t) => <tr key={t.id}>
             <td><strong>{t.title}</strong><br /><code>{t.id}</code><br /><span className="pill cat">{categoryLabel(t.category)}</span>{t.partner && <><br /><span className="pill warn" title="Registered by a partner key: private to that key">partner {t.partner}</span></>}</td>
-            <td>{t.faces}{t.slot_labels && <><br /><span className="muted small">{t.slot_labels.join(" / ")}</span></>}{t.faces === 2 && <FaceSelect key={t.id + JSON.stringify(t.face_selection ?? null)} t={t} busy={busy} onSave={(sel) => onFaceSave(t, sel)} />}</td>
+            <td>{t.faces}{t.slot_labels && <><br /><span className="muted small">{t.slot_labels.join(" / ")}</span></>}{t.faces === 2 && <FaceSelect key={t.id + JSON.stringify(t.face_selection ?? null)} t={t} busy={busy} onSave={(sel) => onFaceSave(t, sel)} />}<RenderForm key={t.id + JSON.stringify(t.render_settings ?? null)} t={t} busy={busy} onSave={(r) => onRenderSave(t, r)} /></td>
             <td>{t.duration_s}s<br /><span className="muted small">{t.width}x{t.height}</span></td>
             <td>{mb(t.size_bytes)}<br /><span className="sha">{t.sha256.slice(0, 16)}</span></td>
             <td><span className={`pill ${t.validation === "pass" ? "ok" : "warn"}`}>{t.validation.replace("_", " ")}</span> <span className={`pill ${t.published ? "ok" : "warn"}`}>{t.published ? "published" : "not published"}</span>{t.approval && <> <span className={`pill ${t.approval === "approved" ? "ok" : "warn"}`}>{t.approval}</span></>}{t.reject_reason && <><br /><span className="muted small">{t.reject_reason}</span></>}</td>

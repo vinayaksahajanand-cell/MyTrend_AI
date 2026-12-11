@@ -58,6 +58,22 @@ A two-person template renders in two passes, and the worker must pick each perso
 - Which choice fits a clip: run `scripts/duo_face_tune.py NAME=<video>` on the source video (CPU, read-only); it prints the recommendation and the frame and distance to use.
 - Not verified on a GPU render yet: the numbers come from the CPU measurement.
 
+## Render settings per template (mask, blur, padding, detector, enhancer; added 2026-12-11)
+
+Every staged template has a **Render settings** section (fold-out under its name) and a **Save** button. Saving stores the choice (`POST /v1/admin/templates/<id>/render-settings`, owner token); it reaches users at the next **Publish** ("Publish again" for a live template). Everything is optional: with nothing set, the registry entry and the worker's command are exactly what they were before.
+
+| Setting | Registry key | FaceFusion flag | Use |
+|---|---|---|---|
+| Mask: Box / Occlusion | `mask` (`box` default, `occlusion`) | `--face-mask-types box` / `box occlusion` + `xseg_1` | Occlusion keeps hands, hair and objects in front of the face. Works on the current worker image (it has `xseg_1`). |
+| Mask blur (0 to 1, step 0.05) | `mask_blur` | `--face-mask-blur` | Softer or harder edge of the swapped face (FaceFusion's default is 0.3). |
+| Mask padding % (top, right, bottom, left) | `mask_padding` | `--face-mask-padding` | Shrinks or grows the mask edge per side. |
+| Face detector score (0.1 to 0.9, step 0.05) | `detector_score` | `--face-detector-score` | Lower finds more turned faces, and more false ones (default 0.5). |
+| Face enhancer (GFPGAN 1.4, strength 1 to 100) | `enhancer` | `--processors face_swapper face_enhancer` | Sharper faces after the swap. A two-person template runs it in both passes. |
+
+- **Which worker image understands what.** The mask choice and the solo enhancer work on any recent worker. Blur, padding and detector score need a worker built after commit 9316188 (an older worker ignores those three keys silently, so the render is unchanged). The duo enhancer needs a worker built on or after 2026-12-11; an older one refuses the WHOLE registry, so Publish refuses it unless `ADMIN_WORKER_FACE_SLOT_MODE=1` is set (same flag as the position face selection).
+- **Not verified on a GPU.** The values are valid FaceFusion 3.9.2 choices (steps of 0.05, padding 0 to 100) and the commands are pinned by tests, but no render has used them. Compare on one template, one setting at a time, with the same two photos: (1) default, (2) occlusion mask, (3) occlusion + a different blur or padding, (4) the face enhancer on, (5) detector score lowered. Look at the profile frames for the see-through patch near the cheek and nose, flicker, and smoothed-out skin.
+- **Limits of settings.** The only swapper model in the worker image is `hyperswap_1a_256`, trained mostly on front-facing faces; an extreme profile will stay weak whatever the mask. Other swapper models are not in the image (the worker never downloads models).
+
 ## Device limit (first 4 devices)
 The owner token works only on the **first 4 devices** that use it (`ADMIN_MAX_DEVICES`, default 4, `0` = off). A device is a browser: the admin page makes a random id once, keeps it in that browser's localStorage and sends it as `X-Mytrend-Device` (plus a short `X-Mytrend-Device-Name`). The server stores only the SHA-256 of each id in `ADMIN_TEMPLATES_DIR/admin_devices.json`.
 - The first 4 devices to log in with the right token are registered. A 5th gets `403` ("already used on 4 devices"). A wrong token never registers anything.

@@ -1,7 +1,7 @@
 // The production admin client: token handling, request shape, error mapping. No network: fetch is a fake.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { AdminApiError, adminPageEnabled, createPartner, deleteStaged, fetchStagedVideo, listPartners, listPublished, revokePartner, rejectTemplate, listStaged, setFaceSelection, stageTemplate, type Fetch } from "../src/adminApi.ts";
+import { AdminApiError, adminPageEnabled, createPartner, deleteStaged, fetchStagedVideo, listPartners, listPublished, revokePartner, rejectTemplate, listStaged, setFaceSelection, setRenderSettings, stageTemplate, type Fetch } from "../src/adminApi.ts";
 
 const reply = (status: number, body: unknown): Response => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 function fake(status: number, body: unknown) { const calls: { url: string; init: RequestInit }[] = []; const f = (async (url: string, init: RequestInit) => { calls.push({ url, init }); return reply(status, body); }) as unknown as Fetch; return { f, calls }; }
@@ -37,6 +37,15 @@ describe("admin client", () => {
     assert.equal(calls[0].init.method, "POST"); assert.equal(hdr(calls[0]), "Bearer tok");
     assert.deepEqual(JSON.parse(String(calls[0].init.body)), { mode: "reference", reference_frame: 94, distance: 0.35 });
     assert.deepEqual(out.face_selection, t.face_selection);
+  });
+  it("saves render settings with POST and the token", async () => {
+    const t = { id: "t_one", faces: 1, render_settings: { mask: "occlusion", mask_blur: 0.5 } };
+    const { f, calls } = fake(200, { template: t });
+    const out = await setRenderSettings(f, "https://api.example.com/", "tok", "t_one", { mask: "occlusion", mask_blur: 0.5 });
+    assert.equal(calls[0].url, "https://api.example.com/v1/admin/templates/t_one/render-settings");
+    assert.equal(calls[0].init.method, "POST"); assert.equal(hdr(calls[0]), "Bearer tok");
+    assert.deepEqual(JSON.parse(String(calls[0].init.body)), { mask: "occlusion", mask_blur: 0.5 });
+    assert.deepEqual(out.render_settings, t.render_settings);
   });
   it("refuses to call without a token", async () => {
     const { f, calls } = fake(200, {});

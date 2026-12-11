@@ -2,7 +2,9 @@
 // The owner token is NOT a user session: the page keeps it in memory only (never localStorage, never a URL) and sends it only as a Bearer header.
 /** How a two-person template picks each face in the worker (see web/lib/face_selection.ts). */
 export type FaceSelection = { mode: "default" } | { mode: "position" } | { mode: "reference"; reference_frame: number; distance: number };
-export interface StagedTemplate { face_selection?: FaceSelection; id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; sha256: string; size_bytes: number; duration_s: number; width: number; height: number; uploaded_at: string; validation: string; published: boolean; partner?: string; approval?: "pending" | "approved" | "rejected"; reject_reason?: string }
+/** Per-template render settings (see web/lib/render_settings.ts): the mask, FaceFusion mask blur and padding, the face-detector score and an optional face enhancer. All optional except `mask`. */
+export interface RenderSettings { mask: "box" | "occlusion"; mask_blur?: number; mask_padding?: [number, number, number, number]; detector_score?: number; enhancer?: { model: "gfpgan_1.4"; blend: number } | null }
+export interface StagedTemplate { render_settings?: RenderSettings; face_selection?: FaceSelection; id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; sha256: string; size_bytes: number; duration_s: number; width: number; height: number; uploaded_at: string; validation: string; published: boolean; partner?: string; approval?: "pending" | "approved" | "rejected"; reject_reason?: string }
 export interface NewTemplateInput { video: File | Blob; title: string; description?: string; category?: string; faces: 1 | 2; slotLabels?: [string, string] | null; id?: string }
 export interface Partner { id: string; name: string; status: "active" | "revoked"; created: string; expires: string | null; categories?: string[] | null }
 export interface PublishResult { id: string; file: string; sha256: string; registry_sha256: string; uploaded: boolean }
@@ -55,6 +57,9 @@ export const rejectTemplate = (f: Fetch, baseUrl: string, token: string, id: str
 /** Sets a two-person staged template's face selection; it takes effect at the next Publish. */
 export const setFaceSelection = (f: Fetch, baseUrl: string, token: string, id: string, selection: FaceSelection) =>
   run(f, `${base(baseUrl)}/v1/admin/templates/${encodeURIComponent(id)}/face-selection`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(selection) }, token, (b) => b.template as StagedTemplate);
+/** Sets a staged template's render settings; they take effect at the next Publish. */
+export const setRenderSettings = (f: Fetch, baseUrl: string, token: string, id: string, settings: RenderSettings) =>
+  run(f, `${base(baseUrl)}/v1/admin/templates/${encodeURIComponent(id)}/render-settings`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(settings) }, token, (b) => b.template as StagedTemplate);
 export const deleteStaged = (f: Fetch, baseUrl: string, token: string, id: string) => run(f, `${base(baseUrl)}/v1/admin/templates/${encodeURIComponent(id)}`, { method: "DELETE" }, token, () => undefined);
 export function stageTemplate(f: Fetch, baseUrl: string, token: string, n: NewTemplateInput) {
   const fd = new FormData();

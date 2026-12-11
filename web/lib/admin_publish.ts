@@ -12,6 +12,7 @@ import path from "node:path";
 import { ApiError } from "./errors";
 import { ADMIN_ID_RE, ADMIN_MAX_SECONDS, emptyState, ffprobeFacts, locked, readJson, writeJsonAtomic, type AdminConfig, type Facts, type Probe, type State } from "./admin_templates";
 import { requireFaceSlotWorker, toFaceSlots } from "./face_selection";
+import { requireNewWorkerForDuoEnhancer, toRegistryFields } from "./render_settings";
 import { S3Storage } from "./storage_s3";
 import { s3RegionFromEnv } from "./runtime";
 
@@ -102,6 +103,7 @@ export function publishTemplate(cfg: AdminConfig, id: string, deps: PublishDeps 
     if (!e?.upload || !c || (st.deleted ?? []).includes(id)) throw new ApiError("NOT_FOUND", "no such staged template", 404, "No such template.");
     const up = e.upload;
     requireFaceSlotWorker(c.faces === 2 ? c.face_selection : undefined);
+    requireNewWorkerForDuoEnhancer(c.render_settings, c.faces);
     if (!(up.facts.duration_s <= ADMIN_MAX_SECONDS + 0.0001)) throw bad(`the video is longer than ${ADMIN_MAX_SECONDS} seconds`);
     const srcFile = path.join(cfg.dir, "uploads", id, up.sha256 + ".mp4");
     const src = await fs.readFile(srcFile).catch(() => null);
@@ -129,7 +131,7 @@ export function publishTemplate(cfg: AdminConfig, id: string, deps: PublishDeps 
     const finalPath = path.join(pubDir, "templates", file);
     await fs.rename(tmp, finalPath);
 
-    const entry: RegEntry = { id, file, sha256: bsha, frames: facts.frames, fps: facts.fps, width: facts.width, height: facts.height, mask: "box", faces: c.faces, active: true, label_region: region,
+    const entry: RegEntry = { id, file, sha256: bsha, frames: facts.frames, fps: facts.fps, width: facts.width, height: facts.height, ...toRegistryFields(c.render_settings), faces: c.faces, active: true, label_region: region,
       ...(c.faces === 2 && toFaceSlots(c.face_selection) ? { face_slots: toFaceSlots(c.face_selection) } : {}),
       source_sha256: up.sha256, note: `Published by the production admin. Source file sha256 ${up.sha256.slice(0, 16)}.` };
     const regFile = path.join(pubDir, "registry.json"), catFile = path.join(pubDir, "catalog.json");
