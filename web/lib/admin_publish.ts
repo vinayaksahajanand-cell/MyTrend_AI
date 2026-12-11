@@ -47,7 +47,8 @@ export function planLabel(width: number, height: number, pngW: number, pngH: num
 export function ffmpegBake(cmd: string, timeoutMs = 600_000): Bake {
   const run = (src: string, dst: string, labelPng: string, [x, y, w, h]: Region, timing: string[]) => new Promise<void>((resolve, reject) => {
     const graph = `[1:v]scale=${w}:${h}:flags=lanczos[l];[0:v][l]overlay=${x}:${y}:format=auto[v]`;
-    // `timing` keeps every source frame (no duplicated or dropped frames for variable-rate or offset sources), so the frame count of the labelled copy matches the original.
+    // `timing` makes the labelled copy a CONSTANT frame rate that starts at time 0 (a source that starts late, e.g. at 0.083 s, gets its first frame held, as every later decoder does anyway).
+    // Keeping the odd timing instead made the worker's decoders see 2 frames more than the registry said, and the output check and the label check then disagreed.
     const p = spawn(cmd, ["-v", "error", "-y", "-i", src, "-i", labelPng, "-filter_complex", graph, "-map", "[v]", "-map", "0:a?", ...timing, "-c:v", "libx264", "-crf", "12", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "copy", "-f", "mp4", dst],
       { stdio: ["ignore", "ignore", "ignore"] });
     let done = false;
@@ -58,8 +59,8 @@ export function ffmpegBake(cmd: string, timeoutMs = 600_000): Bake {
   });
   // `-fps_mode` exists from ffmpeg 5.1; older builds only know `-vsync`. Try the new flag first, then the old one.
   return async (src, dst, labelPng, region) => {
-    try { await run(src, dst, labelPng, region, ["-fps_mode", "passthrough"]); }
-    catch (e) { if ((e as Error).message === "ffmpeg not available" || (e as Error).message === "ffmpeg timeout") throw e; await run(src, dst, labelPng, region, ["-vsync", "0"]); }
+    try { await run(src, dst, labelPng, region, ["-fps_mode", "cfr"]); }
+    catch (e) { if ((e as Error).message === "ffmpeg not available" || (e as Error).message === "ffmpeg timeout") throw e; await run(src, dst, labelPng, region, ["-vsync", "1"]); }
   };
 }
 
