@@ -237,7 +237,9 @@ class Worker:
     # ------------------------------------------------------------------
     def _fail(self, jid: str, wid: str, code: Code, detail: str) -> Outcome:
         state = self.store.fail(jid, wid, code, detail, retryable=is_retryable(code))
-        log.info("job failed", extra={"event": "fail", "job_id": jid, "code": code.value, "result": state})
+        # The platform log shows only the message text, so the failure CODE (a fixed list of names, no paths, hosts, ids or photo data) goes INTO the message; the hidden `extra` fields are not displayed there.
+        # The free-text detail stays out of the log on purpose (tests/test_core: logs carry no paths or hosts) and is kept in the job row.
+        log.info("job failed code=%s result=%s" % (code.value, state), extra={"event": "fail", "job_id": jid, "code": code.value, "result": state})
         return Outcome(jid, state if state else "lost", code)
 
     def _delete_photo(self, job: dict) -> None:
