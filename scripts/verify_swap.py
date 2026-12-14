@@ -59,7 +59,9 @@ def changed_fractions(template, output, w, h, thr=None, shortest=False):
     # never sees a Windows drive-letter colon.
     tmpdir = tempfile.mkdtemp()
     try:
-        vf = ("[0:v][1:v]blend=all_mode=difference%s,extractplanes=y,"
+        # Both inputs are rebased to start at time 0 first: a clip whose video starts late (for example at 0.083 s, which many edited clips do) would otherwise be padded
+        # with held frames by the graph and "measure" 2 frames more than the file really has.
+        vf = ("[0:v]setpts=PTS-STARTPTS[o];[1:v]setpts=PTS-STARTPTS[t];[o][t]blend=all_mode=difference%s,extractplanes=y,"
               "lut=y='if(gt(val\\,%d)\\,255\\,0)',"
               "signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=meta.txt" % (":shortest=1" if shortest else "", thr))
         r = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error",
@@ -132,19 +134,24 @@ def main():
                     help="the frame count the template must have (the worker passes its hash-verified registry value); a different header count is a PROBLEM")
     ap.add_argument("--allow-extra-frames", type=int, default=0,
                     help="accept an output that has up to this many frames MORE than the template (a re-encode of a 24 fps clip can add one or two). Fewer frames are never accepted. Default 0 = exact.")
+    ap.add_argument("--frame-tolerance", type=int, default=0,
+                    help="accept an output whose frame count differs from the template's by up to this many frames, MORE or FEWER (a re-encode or a two-pass render can add or drop a few), "
+                         "and allow the same number of frames in the length check. The size (width and height) must still match exactly. Default 0 = exact.")
     a = ap.parse_args()
     extra = max(0, a.allow_extra_frames)
+    tol = max(0, a.frame_tolerance)
+    more, fewer = max(extra, tol), tol                    # frames the output may have MORE / FEWER than the template
     try:
         t, o = probe(a.template, not a.fast), probe(a.output, not a.fast)
         problems = []
-        if a.expect_frames is not None and t["frames"] != a.expect_frames:
+        if a.expect_frames is not None and abs(t["frames"] - a.expect_frames) > tol:
             problems.append("template has %d frames but %d were expected" % (t["frames"], a.expect_frames))
         for k in ("w", "h", "frames"):
-            if t[k] != o[k] and not (k == "frames" and 0 < o[k] - t[k] <= extra):
+            if t[k] != o[k] and not (k == "frames" and -fewer <= o[k] - t[k] <= more):
                 problems.append("%s differs: template %s vs output %s" % (k, t[k], o[k]))
         if abs(t["fps"] - o["fps"]) > 0.01:
             problems.append("fps differs: %.3f vs %.3f" % (t["fps"], o["fps"]))
-        if abs(t["dur"] - o["dur"]) > 0.1:
+        if abs(t["dur"] - o["dur"]) > 0.1 + max(more, fewer) / (o["fps"] or t["fps"] or 30.0):      # the same few frames are allowed in the length
             problems.append("duration differs: %.2f vs %.2f" % (t["dur"], o["dur"]))
         face = None
         if a.face_map:
@@ -155,7 +162,7 @@ def main():
     except Exception as e:  # noqa
         print("ERROR: %s" % e); sys.exit(2)
 
-    if len(vals) != o["frames"] and not (0 < o["frames"] - len(vals) <= extra and len(vals) >= t["frames"] - 0):
+    if len(vals) != o["frames"] and not (abs(o["frames"] - len(vals)) <= max(more, fewer) and len(vals) >= t["frames"] - fewer):
         problems.append("measured %d frames but output has %d" % (len(vals), o["frames"]))
     r = evaluate(vals, face, o["fps"] or 30.0)
     status = "FAIL" if (problems or r["status"] == "FAIL") else "PASS"

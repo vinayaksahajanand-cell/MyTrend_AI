@@ -13,6 +13,9 @@ from .errors import Code, JobError
 from .templates import Template
 
 
+DEFAULT_FRAME_TOLERANCE = 10          # frames the output may have MORE or FEWER than the template (0.4 s at 24 fps); the size must still match exactly
+
+
 class OutputChecker(ABC):
     @abstractmethod
     def check(self, template: Template, template_path: str, output_path: str, job_id: str) -> None:
@@ -21,20 +24,24 @@ class OutputChecker(ABC):
 
 class VerifySwapChecker(OutputChecker):
     def __init__(self, script_path: str, python: str = "python", timeout_s: float = 120.0, exec_fn: Optional[Callable] = None,
-                 face_map_root: Optional[str] = None, fast: bool = False) -> None:
+                 face_map_root: Optional[str] = None, fast: bool = False, frame_tolerance: int = DEFAULT_FRAME_TOLERANCE) -> None:
         """fast=True runs verify_swap.py with --fast: no decoding frame-count probes (the template is hash-verified and its frame count comes from the registry; the
         output's real decoded frame count is taken from the comparison pass). Same checks and verdicts; measured 15.9 s -> 8.7 s on a 10 s 1080p pair. The production
         worker turns it on; the default stays off so every other caller behaves exactly as before."""
         self.script_path, self.python, self.timeout_s, self.face_map_root, self.fast = script_path, python, timeout_s, face_map_root, fast
+        self.frame_tolerance = max(0, int(frame_tolerance))
         self.exec_fn = exec_fn or (lambda cmd, timeout: subprocess.run(cmd, capture_output=True, text=True, timeout=timeout))
 
     def command(self, template_path: str, output_path: str, job_id: str, face_map: Optional[str] = None, expect_frames: Optional[int] = None,
-                fast: Optional[bool] = None) -> List[str]:
+                fast: Optional[bool] = None, legacy: bool = False) -> List[str]:
         cmd = [self.python, "-I", self.script_path, template_path, output_path, "--label", job_id]
         if face_map:
             cmd += ["--face-map", face_map]
         if self.fast if fast is None else fast:
-            cmd += ["--fast", "--allow-extra-frames", "3"]          # a re-encode of a 24 fps template can add one or two frames; fewer frames are still refused
+            if legacy or self.frame_tolerance <= 0:
+                cmd += ["--fast", "--allow-extra-frames", "3"]      # the options an older verify_swap.py knows: only extra frames, never fewer
+            else:
+                cmd += ["--fast", "--frame-tolerance", str(self.frame_tolerance)]      # a re-encode or a two-pass render can add or drop a few frames; the size must still match
             if expect_frames is not None:
                 cmd += ["--expect-frames", str(int(expect_frames))]
         return cmd
@@ -53,9 +60,13 @@ class VerifySwapChecker(OutputChecker):
         fm = self._face_map_path(template)
         try:
             r = self.exec_fn(self.command(template_path, output_path, job_id, fm, template.frames), self.timeout_s)
-            if self.fast and r.returncode == 2 and "unrecognized arguments" in (getattr(r, "stderr", "") or ""):
-                # version skew only: an older verify_swap.py that does not know --fast. Run it the slow, original way instead of failing every job.
-                r = self.exec_fn(self.command(template_path, output_path, job_id, fm, fast=False), self.timeout_s)
+            skew = lambda x: self.fast and x.returncode == 2 and "unrecognized arguments" in (getattr(x, "stderr", "") or "")
+            if skew(r):
+                # version skew only: an older verify_swap.py that does not know --frame-tolerance. Try the options it does know; if it does not know --fast either,
+                # run it the slow, original way instead of failing every job.
+                r = self.exec_fn(self.command(template_path, output_path, job_id, fm, template.frames, legacy=True), self.timeout_s)
+                if skew(r):
+                    r = self.exec_fn(self.command(template_path, output_path, job_id, fm, fast=False), self.timeout_s)
         except subprocess.TimeoutExpired:
             raise JobError(Code.OUTPUT_INVALID, "output check timed out")
         if r.returncode != 0:

@@ -110,6 +110,76 @@ class TestFastModeOnRealClips(unittest.TestCase):
         self.assertNotIn("expected", out)
 
 
+@unittest.skipUnless(HAVE_FFMPEG, "ffmpeg/ffprobe not installed")
+class TestFrameTolerance(unittest.TestCase):
+    """--frame-tolerance N: a frame count that is up to N frames MORE or FEWER than the template's is accepted; anything bigger, a different size, or a truncated file is still refused."""
+    @classmethod
+    def setUpClass(cls):
+        cls.d = tempfile.mkdtemp(prefix="wk_tol_")
+        P = lambda n: os.path.join(cls.d, n)  # noqa: E731
+        enc = ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-movflags", "+faststart"]
+        box = "drawbox=x=30:y=60:w=100:h=120:color=red@1:t=fill"
+        cls.tpl = P("t.mp4")
+        ff("-f", "lavfi", "-i", "testsrc2=size=160x284:rate=30", "-frames:v", str(N), *enc, "-g", "15", cls.tpl)
+        cls.out = {}
+        for n in (45, 55, 68, 75):                                    # 15 fewer, 5 fewer, 8 more, 15 more than the template's 60
+            cls.out[n] = P("o%d.mp4" % n)
+            ff("-f", "lavfi", "-i", "testsrc2=size=160x284:rate=30", "-frames:v", str(n), "-vf", box, *enc, cls.out[n])
+        cls.good = P("good.mp4")
+        ff("-i", cls.tpl, "-vf", box, *enc, cls.good)
+        cls.late = P("late.mp4")                                      # the same template but its video starts 2 frames late (start_time 0.067 s), as many edited clips do
+        ff("-i", cls.tpl, "-output_ts_offset", "0.0667", *enc, cls.late)
+        cls.other = P("other.mp4")
+        ff("-f", "lavfi", "-i", "testsrc2=size=176x304:rate=30", "-frames:v", str(N), *enc, cls.other)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.d, ignore_errors=True)
+
+    def test_a_few_frames_fewer_or_more_pass_only_with_the_tolerance(self):
+        for n in (55, 68):
+            self.assertEqual(run_script(self.tpl, self.out[n], "--fast", "--expect-frames", str(N))[0], 1, n)                          # exact by default
+            code, lines, text = run_script(self.tpl, self.out[n], "--fast", "--expect-frames", str(N), "--frame-tolerance", "10")
+            self.assertEqual(code, 0, text)
+            code, lines, text = run_script(self.tpl, self.out[n], "--frame-tolerance", "10")                                          # and in the default (slow) mode
+            self.assertEqual(code, 0, text)
+
+    def test_more_than_the_tolerance_is_still_refused(self):
+        for n in (45, 75):
+            code, lines, text = run_script(self.tpl, self.out[n], "--fast", "--expect-frames", str(N), "--frame-tolerance", "10")
+            self.assertEqual(code, 1, text)
+            self.assertTrue(any("frames differs" in l for l in lines), text)
+        self.assertEqual(run_script(self.tpl, self.out[45], "--fast", "--frame-tolerance", "20")[0], 0)                                # a bigger tolerance accepts it
+
+    def test_the_size_must_still_match_with_the_tolerance(self):
+        code, lines, text = run_script(self.tpl, self.other, "--fast", "--frame-tolerance", "10")
+        self.assertNotEqual(code, 0)
+
+    def test_the_registry_frame_count_may_be_a_few_frames_off_but_not_many(self):
+        self.assertEqual(run_script(self.tpl, self.good, "--fast", "--expect-frames", str(N + 8), "--frame-tolerance", "10")[0], 0)
+        self.assertEqual(run_script(self.tpl, self.good, "--fast", "--expect-frames", str(N + 20), "--frame-tolerance", "10")[0], 1)
+
+    def test_a_template_that_starts_late_is_not_measured_as_having_extra_frames(self):
+        """Without rebasing the timestamps the comparison graph held the first frame and measured 2 frames more than the files have ("measured 62 frames but output has 60")."""
+        code, lines, text = run_script(self.late, self.good)
+        self.assertEqual(code, 0, text)
+        self.assertFalse(any("measured" in l for l in lines), text)
+
+    def test_a_truncated_output_is_refused_even_with_the_tolerance(self):
+        trunc = os.path.join(self.d, "trunc.mp4")
+        with open(self.good, "rb") as fh:
+            data = fh.read()
+        with open(trunc, "wb") as fh:
+            fh.write(data[:int(len(data) * 0.6)])
+        code, lines, text = run_script(self.tpl, trunc, "--fast", "--expect-frames", str(N), "--frame-tolerance", "10")
+        self.assertNotEqual(code, 0, text)
+        self.assertNotIn("status=PASS", text)
+
+    def test_an_unswapped_output_is_still_refused_with_the_tolerance(self):
+        code, lines, text = run_script(self.tpl, self.tpl, "--fast", "--expect-frames", str(N), "--frame-tolerance", "10")
+        self.assertEqual(code, 1, text)
+
+
 class TestProbe(unittest.TestCase):
     def fake_run(self, answers, seen):
         def run(cmd, **kw):
@@ -166,16 +236,20 @@ class TestCheckerClass(unittest.TestCase):
     def res(self, rc, out="", err=""):
         return types.SimpleNamespace(returncode=rc, stdout=out, stderr=err)
 
-    def test_default_command_is_unchanged_and_fast_adds_two_flags(self):
+    def test_default_command_is_unchanged_and_fast_adds_the_tolerance_flags(self):
         self.assertEqual(VerifySwapChecker("s.py", "python").command("t", "o", "j", None, 138), ["python", "-I", "s.py", "t", "o", "--label", "j"])
         self.assertEqual(VerifySwapChecker("s.py", "python", fast=True).command("t", "o", "j", "map.json", 138),
-                         ["python", "-I", "s.py", "t", "o", "--label", "j", "--face-map", "map.json", "--fast", "--allow-extra-frames", "3", "--expect-frames", "138"])
+                         ["python", "-I", "s.py", "t", "o", "--label", "j", "--face-map", "map.json", "--fast", "--frame-tolerance", "10", "--expect-frames", "138"])
+        self.assertEqual(VerifySwapChecker("s.py", "python", fast=True, frame_tolerance=4).command("t", "o", "j", None, 138)[-4:], ["--frame-tolerance", "4", "--expect-frames", "138"])
+        # tolerance 0 or the legacy flag set: only the options the older script knows
+        self.assertEqual(VerifySwapChecker("s.py", "python", fast=True, frame_tolerance=0).command("t", "o", "j", None, 138)[-4:], ["--allow-extra-frames", "3", "--expect-frames", "138"])
+        self.assertEqual(VerifySwapChecker("s.py", "python", fast=True).command("t", "o", "j", None, 138, legacy=True)[-4:], ["--allow-extra-frames", "3", "--expect-frames", "138"])
 
     def test_check_passes_the_registry_frame_count_to_the_script(self):
         calls = []
         chk = VerifySwapChecker("s.py", fast=True, exec_fn=lambda c, t: calls.append(c) or self.res(0, "PASS"))
         chk.check(self.T, "t", "o", "j")
-        self.assertEqual(calls[0][-5:], ["--fast", "--allow-extra-frames", "3", "--expect-frames", "138"])
+        self.assertEqual(calls[0][-4:], ["--frame-tolerance", "10", "--expect-frames", "138"])
 
     def test_an_old_script_that_does_not_know_fast_is_run_the_original_way(self):
         calls = []
@@ -183,8 +257,25 @@ class TestCheckerClass(unittest.TestCase):
             calls.append(c)
             return self.res(2, "", "verify_swap.py: error: unrecognized arguments: --fast --expect-frames 138") if "--fast" in c else self.res(0, "PASS")
         VerifySwapChecker("s.py", fast=True, exec_fn=ex).check(self.T, "t", "o", "j")
-        self.assertEqual(len(calls), 2)
-        self.assertNotIn("--fast", calls[1])
+        self.assertEqual(len(calls), 3)                      # the new options, then the older ones, then the original way
+        self.assertNotIn("--fast", calls[2])
+
+    def test_a_script_that_knows_fast_but_not_the_tolerance_flag_gets_the_options_it_knows(self):
+        """The deployed image shipped a verify_swap.py that has --fast but not --frame-tolerance / --allow-extra-frames: three tries, each with fewer new options."""
+        calls = []
+        def ex(c, t):
+            calls.append(c)
+            bad = [f for f in ("--frame-tolerance", "--allow-extra-frames") if f in c]
+            return self.res(2, "", "error: unrecognized arguments: " + " ".join(bad)) if bad else self.res(0, "PASS")
+        VerifySwapChecker("s.py", fast=True, exec_fn=ex).check(self.T, "t", "o", "j")
+        self.assertEqual(len(calls), 3)
+        self.assertIn("--frame-tolerance", calls[0]); self.assertIn("--allow-extra-frames", calls[1]); self.assertNotIn("--fast", calls[2])
+
+    def test_the_tolerance_is_one_setting_for_the_output_check_and_the_label_check(self):
+        src = inspect.getsource(serverless)
+        self.assertIn("OUTPUT_FRAME_TOLERANCE", src)
+        self.assertIn("frame_tolerance=cfg.get(\"frame_tolerance\", 10)", src)
+        self.assertIn("max_extra_frames=cfg.get(\"frame_tolerance\", 10), max_fewer_frames=cfg.get(\"frame_tolerance\", 10)", src)
 
     def test_a_real_script_error_or_fail_is_not_retried_and_is_not_a_pass(self):
         for rc, err in ((2, "ERROR: ffmpeg failed"), (1, "")):

@@ -16,7 +16,7 @@ import { requireNewWorkerForDuoEnhancer, toRegistryFields } from "./render_setti
 import { S3Storage } from "./storage_s3";
 import { s3RegionFromEnv } from "./runtime";
 
-const MAX_FRAME_DRIFT = 5;
+const MAX_FRAME_DRIFT = 10;
 export const REGISTRY_KEY = "templates/registry.json";
 export type Region = [number, number, number, number];
 

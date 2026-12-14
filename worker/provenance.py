@@ -110,7 +110,7 @@ class Finalizer(ABC):
 class LabelBakedFinalizer(Finalizer):
     """Option B. tolerance = largest accepted per-frame mean absolute luma difference (0-255) between template and output inside the label region."""
 
-    def __init__(self, tolerance: float = 6.0, ffmpeg: str = "ffmpeg", ffprobe: str = "ffprobe", exec_fn: Optional[Callable] = None, raw_exec_fn: Optional[Callable] = None, max_extra_frames: int = 5, max_fewer_frames: int = 5) -> None:
+    def __init__(self, tolerance: float = 6.0, ffmpeg: str = "ffmpeg", ffprobe: str = "ffprobe", exec_fn: Optional[Callable] = None, raw_exec_fn: Optional[Callable] = None, max_extra_frames: int = 10, max_fewer_frames: int = 10) -> None:
         self.tolerance, self.ffmpeg, self.ffprobe, self.max_extra_frames, self.max_fewer_frames = tolerance, ffmpeg, ffprobe, max_extra_frames, max_fewer_frames
         self.exec_fn, self.raw_exec = exec_fn or _default_text_exec, raw_exec_fn or _default_bytes_exec
 

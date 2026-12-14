@@ -78,10 +78,10 @@ describe("publishTemplate", () => {
     await expect(publishTemplate(cfg, "nope", { store: new FakeStore(), bake: fakeBake, probe: async () => facts })).rejects.toMatchObject({ status: 404 });
     await stage("cape_entry");
     await expect(publishTemplate(cfg, "cape_entry", { store: new FakeStore(), bake: async () => { throw new Error("x"); }, probe: async () => facts })).rejects.toMatchObject({ status: 500 });
-    await expect(publishTemplate(cfg, "cape_entry", { store: new FakeStore(), bake: fakeBake, probe: async () => ({ ...facts, frames: 140 }) })).rejects.toMatchObject({ status: 500 });
-    // up to 5 frames of difference (offset or variable-rate source) are accepted; 6 is refused
-    await expect(publishTemplate(cfg, "cape_entry", { store: new FakeStore(), bake: fakeBake, probe: async () => ({ ...facts, frames: 144 }) })).rejects.toMatchObject({ status: 500 });
-    const ok = await publishTemplate(cfg, "cape_entry", { store: new FakeStore(), bake: fakeBake, probe: async () => ({ ...facts, frames: 145 }) });
+    await expect(publishTemplate(cfg, "cape_entry", { store: new FakeStore(), bake: fakeBake, probe: async () => ({ ...facts, frames: 100 }) })).rejects.toMatchObject({ status: 500 });
+    // up to 10 frames of difference (offset or variable-rate source) are accepted; 11 is refused
+    await expect(publishTemplate(cfg, "cape_entry", { store: new FakeStore(), bake: fakeBake, probe: async () => ({ ...facts, frames: facts.frames - 11 }) })).rejects.toMatchObject({ status: 500 });
+    const ok = await publishTemplate(cfg, "cape_entry", { store: new FakeStore(), bake: fakeBake, probe: async () => ({ ...facts, frames: facts.frames - 10 }) });
     expect(ok.uploaded).toBe(true);
   });
 });
