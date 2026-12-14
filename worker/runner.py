@@ -23,9 +23,10 @@ import time
 from abc import ABC, abstractmethod
 import dataclasses
 from dataclasses import dataclass
-from typing import Callable, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
-from .config import MASKS, Enhancer, FaceSlot, Segment
+from .config import MASKS, Contact, Enhancer, FaceSlot, Segment
+from .contact import merge_args
 from .errors import Code, JobError
 from .gpu import GpuSampler
 
@@ -46,6 +47,7 @@ class RunSpec:
     mask_padding: Optional[Tuple[int, int, int, int]] = None
     detector_score: Optional[float] = None
     segments: Optional[Tuple[Segment, ...]] = None    # a template with parts: each part is cut out, rendered with its own settings and the parts are joined again (None = one render, the unchanged path)
+    contact_paths: Optional[Dict[str, str]] = None    # a template with contact protection: {matte file name: verified path} (core.py fills it from TemplateRegistry.verify_contact)
 
 
 @dataclass
@@ -125,6 +127,23 @@ def build_duo_commands(spec: RunSpec, python: str = "python", intermediate: Opti
     out = []
     for sp, slot in ((one, spec.slots[0]), (two, spec.slots[1])):
         c = build_facefusion_command(sp, python)
+        i = c.index("--face-selector-mode")
+        assert c[i:i + 4] == ["--face-selector-mode", "one", "--face-selector-order", "large-small"]
+        out.append(c[:i] + _selector_flags(slot) + c[i + 4:])
+    return out
+
+
+def build_contact_commands(spec: RunSpec, out_1: str, out_2: str, python: str = "python") -> List[List[str]]:
+    """The two INDEPENDENT passes of a part with contact protection: pass 1 swaps photo 1 onto the face of slot 1 and pass 2 swaps photo 2 onto the face of slot 2, BOTH on the original part clip
+    (`spec.template_path`), each writing its own video; worker/contact.py then merges them into the original with the mattes. Everything but the output path and the source photo is the same as in
+    build_duo_commands, so both passes have exactly the settings of a normal part."""
+    if spec.source_path_2 is None or spec.slots is None or len(spec.slots) != 2:
+        raise ValueError("a two-person job needs a second photo and two face slots")
+    tmp = (lambda n: os.path.join(spec.temp_path, n)) if spec.temp_path else (lambda n: None)
+    out = []
+    for src, dst, slot, name in ((spec.source_path, out_1, spec.slots[0], "pass1"), (spec.source_path_2, out_2, spec.slots[1], "pass2")):
+        one = RunSpec(spec.job_id, src, spec.template_path, dst, spec.mask, spec.timeout_s, tmp(name), enhancer=spec.enhancer, mask_blur=spec.mask_blur, mask_padding=spec.mask_padding, detector_score=spec.detector_score)
+        c = build_facefusion_command(one, python)
         i = c.index("--face-selector-mode")
         assert c[i:i + 4] == ["--face-selector-mode", "one", "--face-selector-order", "large-small"]
         out.append(c[:i] + _selector_flags(slot) + c[i + 4:])
@@ -345,6 +364,29 @@ class FaceFusionRunner(Runner):
         return ["-i", template, "-vf", "select='between(n\\,%d\\,%d)',setpts=N/FRAME_RATE/TB" % (seg.start, seg.end - 1), "-an", "-c:v", "libx264", "-crf", SEGMENT_CRF, "-preset", "veryfast",
                 "-pix_fmt", "yuv420p", clip]
 
+    def _contact_part(self, spec: RunSpec, sub: RunSpec, seg: Segment, index: int, clip: str, out: str, work: str, deadline: float) -> Tuple[List[float], str]:
+        """A part with contact protection (see worker/contact.py): two independent passes on the original part clip, then one merge through the two mattes."""
+        c: Contact = seg.contact
+        paths = spec.contact_paths or {}
+        m1, m2 = paths.get(c.matte_for_photo(1).file), paths.get(c.matte_for_photo(2).file)
+        if not m1 or not m2:
+            raise RunnerFailure(Code.TEMPLATE_INVALID, "the matte files of a contact part are missing")
+        out_1, out_2 = os.path.join(work, "part%d_c1.mp4" % index), os.path.join(work, "part%d_c2.mp4" % index)
+        seconds: List[float] = []
+        tail = ""
+        for n, (cmd, op) in enumerate(zip(build_contact_commands(sub, out_1, out_2, self.python), (out_1, out_2))):
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise RunnerTimeout("render exceeded %.0f s" % spec.timeout_s)
+            tail = self._one_pass(cmd, left, op, Code.NO_FACE_2 if n == 1 else Code.NO_FACE)
+            m = _PROC_RE.findall(tail)
+            if m:
+                seconds.append(float(m[-1]))
+        self._ffmpeg(merge_args(clip, out_1, out_2, m1, m2, out), deadline, "merging part %d" % (index + 1), spec.timeout_s)
+        if not os.path.isfile(out) or os.path.getsize(out) == 0:
+            raise RunnerFailure(Code.OUTPUT_INVALID, "no output file")
+        return seconds, tail
+
     def _run_segments(self, spec: RunSpec) -> RunResult:
         work = spec.temp_path or (spec.output_path + ".parts")
         os.makedirs(work, exist_ok=True)
@@ -361,12 +403,17 @@ class FaceFusionRunner(Runner):
                 if sub.temp_path:
                     os.makedirs(sub.temp_path, exist_ok=True)
                 try:
-                    sec, tail = self._passes(sub, deadline)
+                    if seg.contact is not None:
+                        sec, tail = self._contact_part(spec, sub, seg, i, clip, out, work, deadline)
+                    else:
+                        sec, tail = self._passes(sub, deadline)
                 finally:
                     self._discard_partial(clip)
                     inter = self._intermediate(sub) if sub.source_path_2 is not None else None
                     if inter:
                         self._discard_partial(inter)
+                    for extra in ("part%d_c1.mp4" % i, "part%d_c2.mp4" % i):
+                        self._discard_partial(os.path.join(work, extra))
                     if sub.temp_path:
                         shutil.rmtree(sub.temp_path, ignore_errors=True)
                 seconds += sec

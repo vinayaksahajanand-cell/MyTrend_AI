@@ -14,6 +14,7 @@ import { ADMIN_ID_RE, ADMIN_MAX_SECONDS, emptyState, ffprobeFacts, locked, readJ
 import { requireFaceSlotWorker, toFaceSlots } from "./face_selection";
 import { requireNewWorkerForDuoEnhancer, toRegistryFields } from "./render_settings";
 import { requireNewWorkerForSegments, toRegistrySegments } from "./segments";
+import { attachContact, requireNewWorkerForContact, type ContactFileToStore } from "./contact";
 import { S3Storage } from "./storage_s3";
 import { s3RegionFromEnv } from "./runtime";
 
@@ -106,6 +107,7 @@ export function publishTemplate(cfg: AdminConfig, id: string, deps: PublishDeps 
     requireFaceSlotWorker(c.faces === 2 ? c.face_selection : undefined);
     requireNewWorkerForDuoEnhancer(c.render_settings, c.faces);
     requireNewWorkerForSegments(c.segments, c.render_settings, c.faces);
+    requireNewWorkerForContact(c.contact);
     if (!(up.facts.duration_s <= ADMIN_MAX_SECONDS + 0.0001)) throw bad(`the video is longer than ${ADMIN_MAX_SECONDS} seconds`);
     const srcFile = path.join(cfg.dir, "uploads", id, up.sha256 + ".mp4");
     const src = await fs.readFile(srcFile).catch(() => null);
@@ -120,19 +122,21 @@ export function publishTemplate(cfg: AdminConfig, id: string, deps: PublishDeps 
     const pubDir = path.join(cfg.dir, "published");
     const tmp = path.join(pubDir, "templates", `.bake-${process.pid}-${Date.now()}.mp4`);
     await fs.mkdir(path.dirname(tmp), { recursive: true });
-    let baked: Buffer; let facts: Facts; let segments: Array<Record<string, unknown>> | null = null;
+    let baked: Buffer; let facts: Facts; let segments: Array<Record<string, unknown>> | null = null; let contactFiles: ContactFileToStore[] = [];
     try {
       try { await bake(srcFile, tmp, labelPath, region); facts = await probe(tmp); }
       catch { throw new ApiError("INTERNAL", "bake failed", 500, "The AI label could not be added to the video (is ffmpeg installed on the server?)."); }
       // Size must match exactly. The frame count may differ by up to 5 (a source with a start offset can lose its first frame); the registry records the labelled copy's own count.
       if (facts.width !== up.facts.width || facts.height !== up.facts.height || Math.abs(facts.frames - up.facts.frames) > MAX_FRAME_DRIFT) throw new ApiError("INTERNAL", "bake mismatch", 500, `The labelled video differs from the original (original ${up.facts.width}x${up.facts.height}, ${up.facts.frames} frames; labelled ${facts.width}x${facts.height}, ${facts.frames} frames), so nothing was published. Re-export the video with a constant 30 fps and try again.`);
       segments = c.segments?.length ? toRegistrySegments(c.segments, facts.frames, c.faces) : null;     // checked against the LABELLED copy's frame count; refused here, before anything is written
+      if (c.contact?.length) contactFiles = await attachContact(cfg.dir, id, c.contact, segments, facts, probe);      // each pack is checked against the labelled copy and the final parts; adds `contact` to its part
       baked = await fs.readFile(tmp);
     } catch (err) { await fs.rm(tmp, { force: true }); throw err; }
     const bsha = sha256(baked);
     const file = `${id}-${bsha.slice(0, 12)}.mp4`;
     const finalPath = path.join(pubDir, "templates", file);
     await fs.rename(tmp, finalPath);
+    for (const cf of contactFiles) await fs.writeFile(path.join(pubDir, "templates", cf.file), cf.data);
 
     const entry: RegEntry = { id, file, sha256: bsha, frames: facts.frames, fps: facts.fps, width: facts.width, height: facts.height, ...toRegistryFields(c.render_settings), faces: c.faces, active: true, label_region: region,
       ...(c.faces === 2 && toFaceSlots(c.face_selection) ? { face_slots: toFaceSlots(c.face_selection) } : {}), ...(segments ? { segments } : {}),
@@ -145,6 +149,7 @@ export function publishTemplate(cfg: AdminConfig, id: string, deps: PublishDeps 
 
     if (store) {
       await store.put(`templates/${file}`, baked);
+      for (const cf of contactFiles) await store.put(`templates/${cf.file}`, cf.data);          // the matte files BEFORE the registry that points at them
       await store.put(REGISTRY_KEY, registry);                                                  // LAST
       const back = await store.get(REGISTRY_KEY);
       if (!back || sha256(back) !== regSha) throw new ApiError("SERVICE_UNAVAILABLE", "readback mismatch", 502, "The registry read back from the bucket differs, so the template is not live yet. Try again.");

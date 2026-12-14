@@ -47,7 +47,7 @@ class SyncResult:
     registry: TemplateRegistry
     downloaded: List[str] = field(default_factory=list)
     cached: List[str] = field(default_factory=list)
-    unavailable: Dict[str, str] = field(default_factory=dict)      # template id -> file_missing | hash_mismatch | storage_unavailable | too_large | bad_file_name
+    unavailable: Dict[str, str] = field(default_factory=dict)      # template id -> file_missing | hash_mismatch | storage_unavailable | too_large | bad_file_name | contact_file_missing
 
     def summary(self) -> Dict:
         return {"source": "storage", "loaded": len(self.downloaded) + len(self.cached), "downloaded": len(self.downloaded), "cached": len(self.cached),
@@ -81,6 +81,35 @@ def _get_with_retries(storage: Storage, key: str, dest: str, attempts: int, slee
             if i == attempts - 1:
                 raise
             sleep(min(2.0 ** i, 5.0))
+
+
+def _sync_contact_files(storage: Storage, cache_dir: str, t, attempts: int, sleep: Callable[[float], None]) -> str:
+    """The matte files of a template with contact protection (flat .mp4 names next to the template files): cached files are re-hashed, the others are downloaded, hashed and moved into place the
+    same way as a template file. Returns "" when every file is there and verified, otherwise a fixed reason word (the template is then unavailable, never half-usable)."""
+    for cf in t.contact_files():
+        if not FILE_NAME_RE.fullmatch(cf.file):
+            return "bad_file_name"
+        final = os.path.join(cache_dir, cf.file)
+        if os.path.isfile(final):
+            if os.path.getsize(final) <= MAX_TEMPLATE_BYTES and _sha256(final) == cf.sha256:
+                continue
+            _rm(final)
+        part = os.path.join(cache_dir, ".dl-" + secrets.token_hex(6))
+        try:
+            try:
+                _get_with_retries(storage, "templates/" + cf.file, part, attempts, sleep)
+            except StorageNotFound:
+                return "contact_file_missing"
+            except StorageError:
+                return "storage_unavailable"
+            if os.path.getsize(part) > MAX_TEMPLATE_BYTES:
+                return "too_large"
+            if _sha256(part) != cf.sha256:
+                return "hash_mismatch"
+            os.replace(part, final)
+        finally:
+            _rm(part)
+    return ""
 
 
 def sync_templates(storage: Storage, cache_dir: str, limits: Optional[Limits] = None, *, registry_sha256: Optional[str] = None,
@@ -153,6 +182,14 @@ def sync_templates(storage: Storage, cache_dir: str, limits: Optional[Limits] = 
             sigs[t.id] = (pst.st_size, pst.st_mtime)
         finally:
             _rm(part)
+    for tid in sorted(usable):                                           # a template with contact protection also needs its matte files
+        reason = _sync_contact_files(storage, cache_dir, usable[tid], attempts, sleep) if usable[tid].contact_files() else ""
+        if reason:
+            res.unavailable[tid] = reason
+            del usable[tid]
+            sigs.pop(tid, None)
+            res.cached = [x for x in res.cached if x != tid]
+            res.downloaded = [x for x in res.downloaded if x != tid]
     if res.unavailable:
         log.warning("some templates are unavailable", extra={"event": "template_sync_partial", "unavailable": dict(sorted(res.unavailable.items()))})
     if not usable:
@@ -175,6 +212,8 @@ def publish_templates(storage: Storage, registry_json_path: str, files_root: str
             raise ValueError("template file name must be flat: " + t.id)
         reg.verify(t)
         storage.put_file("templates/" + t.file, reg.path(t))
+        for name, path in reg.verify_contact(t).items():
+            storage.put_file("templates/" + name, path)
         ids.append(t.id)
     storage.put_file(REGISTRY_KEY, registry_json_path)
     return ids

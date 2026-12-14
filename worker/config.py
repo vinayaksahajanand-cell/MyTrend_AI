@@ -94,6 +94,47 @@ MAX_SEGMENTS = 6
 MIN_SEGMENT_FRAMES = 6
 
 
+CONTACT_PERSONS = ("A", "B")
+CONTACT_FILE_RE = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\.mp4$"
+
+
+@dataclass(frozen=True)
+class ContactFile:
+    """One file of a contact pack in the template storage (a matte video): a flat .mp4 name and its SHA-256, checked like a template file."""
+    file: str
+    sha256: str
+
+    def __post_init__(self) -> None:
+        import re
+        if not isinstance(self.file, str) or not re.fullmatch(CONTACT_FILE_RE, self.file) or not isinstance(self.sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", self.sha256):
+            raise ValueError("invalid contact file: a flat .mp4 name and a 64-digit lowercase SHA-256")
+
+
+@dataclass(frozen=True)
+class Contact:
+    """CONTACT PROTECTION of one part of a TWO-PERSON template (two faces that touch, overlap and separate, e.g. a kiss). The part is rendered as two INDEPENDENT passes on the original part clip and
+    merged into it through one matte per person (white = use the swapped pixel); see worker/contact.py and scripts/contact_pack.py. `matte_a` / `matte_b` belong to the tracked persons A and B of the
+    pack, `photo1` says which of them photo 1 goes on (photo 2 goes on the other). Added 2026-12-15, run on CPU only, NOT yet on a GPU."""
+    photo1: str
+    matte_a: ContactFile
+    matte_b: ContactFile
+
+    def __post_init__(self) -> None:
+        if self.photo1 not in CONTACT_PERSONS:
+            raise ValueError("contact photo1 must be A or B")
+        if not isinstance(self.matte_a, ContactFile) or not isinstance(self.matte_b, ContactFile) or self.matte_a.file == self.matte_b.file:
+            raise ValueError("a contact needs two different matte files")
+
+    def files(self) -> Tuple[ContactFile, ContactFile]:
+        return (self.matte_a, self.matte_b)
+
+    def matte_for_photo(self, n: int) -> ContactFile:
+        """The matte of the person photo n (1 or 2) is swapped onto."""
+        first = self.matte_a if self.photo1 == "A" else self.matte_b
+        second = self.matte_b if self.photo1 == "A" else self.matte_a
+        return first if n == 1 else second
+
+
 @dataclass(frozen=True)
 class Segment:
     """One PART of a template with its own render settings, for a clip whose people change sides, turn away or kiss (one setting cannot suit all of it). The registry lists the parts in
@@ -109,6 +150,7 @@ class Segment:
     mask_blur: Optional[float] = None
     mask_padding: Optional[Tuple[int, int, int, int]] = None
     detector_score: Optional[float] = None
+    contact: Optional[Contact] = None            # contact protection of a two-person part (None = the normal chained passes, the default and the unchanged command)
 
     def __post_init__(self) -> None:
         for name in ("start", "end"):
@@ -121,3 +163,5 @@ class Segment:
             raise ValueError("invalid segment mask")
         if self.face_slots is not None and (len(self.face_slots) != 2 or self.face_slots[0] == self.face_slots[1]):
             raise ValueError("a two-person part needs two different face slots")
+        if self.contact is not None and (self.face_slots is None or not isinstance(self.contact, Contact)):
+            raise ValueError("contact protection only belongs to a part of a two-person template")

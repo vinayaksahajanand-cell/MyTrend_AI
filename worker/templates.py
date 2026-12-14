@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass
 from typing import Dict, Optional, Tuple
 
-from .config import MASKS, MAX_SEGMENTS, Enhancer, FaceSlot, Limits, Segment
+from .config import MASKS, MAX_SEGMENTS, Contact, ContactFile, Enhancer, FaceSlot, Limits, Segment
 from .errors import Code, JobError
 
 ID_RE = re.compile(r"^[a-z0-9_]{1,40}$")
@@ -41,6 +41,16 @@ class Template:
     @property
     def duration_s(self) -> float:
         return self.frames / self.fps
+
+    def contact_files(self) -> Tuple[ContactFile, ...]:
+        """Every matte file the parts of this template need (without duplicates, in order)."""
+        seen, out = set(), []
+        for seg in self.segments or ():
+            for cf in (seg.contact.files() if seg.contact else ()):
+                if cf.file not in seen:
+                    seen.add(cf.file)
+                    out.append(cf)
+        return tuple(out)
 
 
 ENHANCER_KEYS = {"model", "blend"}
@@ -78,7 +88,26 @@ def _parse_enhancer(e: dict, faces: int):
 
 
 SLOT_KEYS = {"order", "position", "reference_frame", "distance", "mode"}
-SEGMENT_KEYS = {"start", "end", "mask", "face_slots", "enhancer", "mask_blur", "mask_padding", "detector_score"}
+SEGMENT_KEYS = {"start", "end", "mask", "face_slots", "enhancer", "mask_blur", "mask_padding", "detector_score", "contact"}
+CONTACT_KEYS = {"photo1", "matte_a", "matte_b"}
+CONTACT_FILE_KEYS = {"file", "sha256"}
+
+
+def _parse_contact(raw, faces: int):
+    """The optional `contact` of a part: {"photo1": "A"|"B", "matte_a": {"file", "sha256"}, "matte_b": {...}}; only for a two-person template. null = none."""
+    if raw is None:
+        return None
+    if faces != 2:
+        raise ValueError("contact protection only belongs to a two-person template")
+    if not isinstance(raw, dict) or set(raw) != CONTACT_KEYS:
+        raise ValueError("contact must be an object with exactly: photo1, matte_a, matte_b")
+    mattes = []
+    for k in ("matte_a", "matte_b"):
+        m = raw[k]
+        if not isinstance(m, dict) or set(m) != CONTACT_FILE_KEYS:
+            raise ValueError("contact %s must be an object with exactly: file, sha256" % k)
+        mattes.append(ContactFile(file=m["file"], sha256=m["sha256"]))
+    return Contact(photo1=raw["photo1"], matte_a=mattes[0], matte_b=mattes[1])
 
 
 def _parse_segments(e: dict, faces: int, slots, mask: str, enhancer, blur, pad, score):
@@ -116,7 +145,8 @@ def _parse_segments(e: dict, faces: int, slots, mask: str, enhancer, blur, pad, 
         tune = {k: s[k] for k in ("mask_blur", "mask_padding", "detector_score") if k in s}
         b, p, sc = _parse_render_tuning(tune)
         out.append(Segment(start=s["start"], end=s["end"], mask=m, face_slots=sslots, enhancer=enh,
-                           mask_blur=b if "mask_blur" in s else blur, mask_padding=p if "mask_padding" in s else pad, detector_score=sc if "detector_score" in s else score))
+                           mask_blur=b if "mask_blur" in s else blur, mask_padding=p if "mask_padding" in s else pad, detector_score=sc if "detector_score" in s else score,
+                           contact=_parse_contact(s.get("contact"), faces)))
     if nxt != frames:
         raise ValueError("the parts must end at the template's last frame (%d), the last part ends at %d" % (frames, nxt))
     return tuple(out)
@@ -166,6 +196,8 @@ class TemplateRegistry:
                 raise ValueError("the parts of a template must cover its frames exactly: %s" % t.id)
             if any((s.face_slots is None) != (t.faces == 1) for s in t.segments):
                 raise ValueError("every part of a two-person template needs two face slots, and a one-person part none: %s" % t.id)
+            if any(s.contact is not None for s in t.segments) and t.faces != 2:
+                raise ValueError("contact protection only belongs to a two-person template: %s" % t.id)
         if t.label_region is not None:
             x, y, w, h = t.label_region
             if min(x, y) < 0 or min(w, h) < 1 or x + w > t.width or y + h > t.height:
@@ -223,6 +255,31 @@ class TemplateRegistry:
         of the first job after a cold start; it trusts nothing the old cache did not already trust (size and mtime)."""
         if t.id in self._t:
             self._verified[t.id] = (size, mtime)
+
+    def verify_contact(self, t: Template) -> Dict[str, str]:
+        """The matte files of a template with contact protection: hash each one (cached while its size and mtime stay the same) and return {file name: path}; {} when the template has none.
+        JobError(TEMPLATE_INVALID) on any missing file or hash mismatch."""
+        out: Dict[str, str] = {}
+        for cf in t.contact_files():
+            p = os.path.abspath(os.path.join(self.files_root, cf.file))
+            if os.path.commonpath([self.files_root, p]) != self.files_root:
+                raise JobError(Code.TEMPLATE_INVALID, "contact file path escapes the files root")
+            try:
+                st = os.stat(p)
+            except OSError:
+                raise JobError(Code.TEMPLATE_INVALID, "contact file missing: " + t.id)
+            key = "contact:" + cf.file
+            sig = (st.st_size, st.st_mtime)
+            if self._verified.get(key) != sig:
+                h = hashlib.sha256()
+                with open(p, "rb") as fh:
+                    for chunk in iter(lambda: fh.read(1 << 20), b""):
+                        h.update(chunk)
+                if h.hexdigest() != cf.sha256:
+                    raise JobError(Code.TEMPLATE_INVALID, "contact file hash mismatch: " + t.id)
+                self._verified[key] = sig
+            out[cf.file] = p
+        return out
 
     def verify(self, t: Template) -> str:
         """Hash the template file (cached while size and mtime stay the same) and return its path; JobError(TEMPLATE_INVALID) on any mismatch."""

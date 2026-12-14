@@ -134,6 +134,7 @@ class Worker:
             tpl = self.registry.get(job["template_id"])
             with _timed(stages, "template_verify", self.clock):
                 tpl_path = self.registry.verify(tpl)
+                contact_paths = self.registry.verify_contact(tpl) if tpl.contact_files() else None
             extra.update(width=tpl.width, height=tpl.height, frames=tpl.frames, template_id=tpl.id)
             self.store.set_progress(jid, wid, 10)
             keys = [job["input_key"]] + ([job["input_key_2"]] if job.get("input_key_2") else [])
@@ -169,7 +170,7 @@ class Worker:
             r0 = self.clock()
             try:
                 res = self.runner.run(RunSpec(jid, src, tpl_path, out, tpl.mask, remaining, os.path.join(workdir, "ff_temp"), srcs[1] if len(srcs) == 2 else None,
-                                              tpl.face_slots if len(srcs) == 2 else None, tpl.enhancer, tpl.mask_blur, tpl.mask_padding, tpl.detector_score, tpl.segments))
+                                              tpl.face_slots if len(srcs) == 2 else None, tpl.enhancer, tpl.mask_blur, tpl.mask_padding, tpl.detector_score, tpl.segments, contact_paths))
             except RunnerTimeout as exc:
                 raise JobError(Code.TIMEOUT, str(exc))
             except RunnerFailure as exc:

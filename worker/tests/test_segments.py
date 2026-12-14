@@ -392,7 +392,7 @@ class TestCoreHandsTheParts(unittest.TestCase):
     def test_the_job_core_passes_the_parts_of_the_template_to_the_runner(self):
         with open(os.path.join(REPO, "worker", "core.py"), encoding="utf-8") as fh:
             src = fh.read()
-        self.assertIn("tpl.detector_score, tpl.segments))", src)
+        self.assertIn("tpl.detector_score, tpl.segments, contact_paths))", src)
         fr = FakeRunner("ok")
         self.assertTrue(hasattr(RunSpec("j", "a", "t", "o", "box", 1.0), "segments"))
         self.assertIsNone(RunSpec("j", "a", "t", "o", "box", 1.0).segments)

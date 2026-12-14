@@ -13,6 +13,7 @@ import path from "node:path";
 import { parseFaceSelection, type FaceSelection } from "./face_selection";
 import { DEFAULT_RENDER, parseRenderSettings, type RenderSettings } from "./render_settings";
 import { parseSegments, type SegmentPart } from "./segments";
+import { checkMatteFacts, contactStoredPath, summarize, type ContactInput, type ContactPack, type ContactSummary } from "./contact";
 import { ApiError } from "./errors";
 import { bearerToken } from "./auth";
 import { checkAdminDevice, maxDevicesFromEnv } from "./admin_devices";
@@ -65,13 +66,13 @@ export function hasFtyp(head: Buffer): boolean { return head.length >= 12 && hea
 interface UploadRec { original_name: string; size_bytes: number; sha256: string; uploaded_at: string; facts: Facts }
 export type Approval = "pending" | "approved" | "rejected";
 /** `partner` (a partner key id) marks a template registered by a partner through /v1/partner/templates: it is private to that key and goes live only after approval (see lib/partner_templates.ts). */
-interface CustomRec { id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; created_at: string; partner?: string; approval?: Approval; reject_reason?: string; rights_declared_at?: string; face_selection?: FaceSelection; render_settings?: RenderSettings; segments?: SegmentPart[] }
+interface CustomRec { id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; created_at: string; partner?: string; approval?: Approval; reject_reason?: string; rights_declared_at?: string; face_selection?: FaceSelection; render_settings?: RenderSettings; segments?: SegmentPart[]; contact?: ContactPack[] }
 export interface PublishedRec { file: string; sha256: string; source_sha256: string; at: string }
 export interface State { schema_version: 1; note: string; entries: Record<string, { upload: UploadRec | null; validation: unknown; rights: unknown }>; deleted?: string[]; custom?: Record<string, CustomRec>; published?: Record<string, PublishedRec>; [k: string]: unknown }
 const NOTE = "Staged by the production admin API. Publishing is the admin's Publish button (POST /v1/admin/templates/<id>/publish) or scripts/publish_template.py.";
 const blankRights = () => ({ status: "needs_review", reviewer: null, reviewed_on: null, basis: null, evidence_ref: null, sha256: null });
 
-export interface StagedTemplate { partner?: string; approval?: Approval; reject_reason?: string; id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; sha256: string; size_bytes: number; duration_s: number; frames: number; fps: number; width: number; height: number; uploaded_at: string; validation: string; published: boolean; face_selection?: FaceSelection; render_settings: RenderSettings; segments?: SegmentPart[] }
+export interface StagedTemplate { partner?: string; approval?: Approval; reject_reason?: string; id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; sha256: string; size_bytes: number; duration_s: number; frames: number; fps: number; width: number; height: number; uploaded_at: string; validation: string; published: boolean; face_selection?: FaceSelection; render_settings: RenderSettings; segments?: SegmentPart[]; contact?: ContactSummary[] }
 
 /** Removes a template's upload folder when it holds nothing (rmdir fails, harmlessly, if a file is still there). */
 const dropEmpty = (dir: string) => fs.rmdir(dir).catch(() => undefined);
@@ -98,7 +99,7 @@ export function view(id: string, st: State): StagedTemplate | null {
   return { ...(c.partner ? { partner: c.partner, approval: c.approval ?? "pending", ...(c.reject_reason ? { reject_reason: c.reject_reason } : {}) } : {}), id, title: c.title, description: c.description, category: c.category, faces: c.faces, slot_labels: c.slot_labels, sha256: e.upload.sha256, size_bytes: e.upload.size_bytes,
     duration_s: e.upload.facts.duration_s, frames: e.upload.facts.frames, fps: e.upload.facts.fps, width: e.upload.facts.width, height: e.upload.facts.height, uploaded_at: e.upload.uploaded_at,
     validation: v && v.sha256 === e.upload.sha256 && v.status ? v.status : "not_run", published: st.published?.[id]?.source_sha256 === e.upload.sha256,
-    ...(c.faces === 2 ? { face_selection: c.face_selection ?? { mode: "default" as const } } : {}), render_settings: c.render_settings ?? DEFAULT_RENDER, ...(c.segments?.length ? { segments: c.segments } : {}) };
+    ...(c.faces === 2 ? { face_selection: c.face_selection ?? { mode: "default" as const } } : {}), render_settings: c.render_settings ?? DEFAULT_RENDER, ...(c.segments?.length ? { segments: c.segments } : {}), ...(summarize(c.contact) ? { contact: summarize(c.contact) } : {}) };
 }
 
 /** Rewrites local_api/{registry,catalog}.json from the state (the pair scripts/publish_template.py reads). Only staged, not deleted templates. */
@@ -314,8 +315,77 @@ export function setSegments(cfg: AdminConfig, id: string, raw: unknown): Promise
     const frames = st.entries[id].upload!.facts.frames;
     if (parts && parts[parts.length - 1].start >= frames) throw bad(`the last part starts at frame ${parts[parts.length - 1].start} but the video has only ${frames} frames`);
     if (parts) c.segments = parts; else delete c.segments;
+    const gone = pruneContact(c, parts ? parts.length : 0);                                  // a pack belongs to a part: it goes with the part
     await writeJsonAtomic(stateFile, st);
+    await dropContactFiles(cfg.dir, id, st, gone);
     console.info(`admin_template_segments id=${id} parts=${parts ? parts.length : 0}`);
+    return view(id, st)!;
+  });
+}
+
+/** Drops the packs of parts that no longer exist (part > count); returns the dropped packs so their files can be deleted once the state is written. */
+function pruneContact(c: CustomRec, count: number): ContactPack[] {
+  if (!c.contact?.length) return [];
+  const gone = c.contact.filter((p) => p.part > count);
+  const kept = c.contact.filter((p) => p.part <= count);
+  if (kept.length) c.contact = kept; else delete c.contact;
+  return gone;
+}
+
+/** Deletes the matte files of dropped / replaced packs, unless another pack of this template still uses the same file. */
+async function dropContactFiles(dir: string, id: string, st: State, gone: ContactPack[]) {
+  const live = new Set((st.custom?.[id]?.contact ?? []).flatMap((p) => [p.matte_a.sha256, p.matte_b.sha256]));
+  for (const p of gone) for (const r of [p.matte_a, p.matte_b]) if (!live.has(r.sha256)) await fs.rm(contactStoredPath(dir, id, r.sha256), { force: true });
+  await dropEmpty(path.join(dir, "contact", id));
+}
+
+/** Saves (or removes) the CONTACT PROTECTION pack of one part of a two-person staged template (see lib/contact.ts and docs/CONTACT_PACK.md): two matte videos made offline, one per person. The files are
+ *  checked against the template's size and frame rate here and against the part's frame count at Publish (the labelled copy decides the final count). It takes effect at the next Publish. */
+export function setContact(cfg: AdminConfig, id: string, input: ContactInput, probe: Probe = ffprobeFacts(cfg.ffprobe)): Promise<StagedTemplate> {
+  return locked(async () => {
+    if (!ADMIN_ID_RE.test(id)) throw new ApiError("NOT_FOUND", "no such staged template", 404, "No such template.");
+    const stateFile = path.join(cfg.dir, "state.json");
+    const st = await readJson<State>(stateFile, emptyState());
+    const c = st.custom?.[id];
+    if (!view(id, st) || !c) throw new ApiError("NOT_FOUND", "no such staged template", 404, "No such template.");
+    const old = (c.contact ?? []).filter((p) => p.part === input.part);
+    if (input.remove) {
+      if (!old.length) throw bad(`part ${input.part} has no contact protection`);
+      c.contact = (c.contact ?? []).filter((p) => p.part !== input.part); if (!c.contact.length) delete c.contact;
+      await writeJsonAtomic(stateFile, st);
+      await dropContactFiles(cfg.dir, id, st, old);
+      console.info(`admin_template_contact id=${id} part=${input.part} removed`);
+      return view(id, st)!;
+    }
+    if (c.faces !== 2) throw bad("contact protection is for a two-person template");
+    if (!c.segments?.length || input.part > c.segments.length) throw bad(`save the parts first: part ${input.part} does not exist (contact protection belongs to a part)`);
+    const f = st.entries[id].upload!.facts;
+    const dir = path.join(cfg.dir, "contact", id);
+    await fs.mkdir(dir, { recursive: true });
+    const recs: ContactPack["matte_a"][] = [];
+    const written: string[] = [];
+    try {
+      for (const [who, data] of [["A", input.a], ["B", input.b]] as const) {
+        const sha = createHash("sha256").update(data).digest("hex");
+        const tmp = path.join(dir, `.upload-${process.pid}-${Date.now()}-${who}.mp4`);
+        await fs.writeFile(tmp, data);
+        let facts: Facts;
+        try { facts = await probe(tmp); } catch { await fs.rm(tmp, { force: true }); throw bad(`matte ${who} could not be read as a video (ffprobe failed)`); }
+        try { checkMatteFacts(who, facts, f); } catch (err) { await fs.rm(tmp, { force: true }); throw err; }
+        const final = contactStoredPath(cfg.dir, id, sha);
+        await fs.rename(tmp, final); written.push(final);
+        recs.push({ sha256: sha, size_bytes: data.length, frames: facts.frames, width: facts.width, height: facts.height, fps: facts.fps });
+      }
+      if (recs[0].frames !== recs[1].frames) throw bad(`the two mattes differ in length (${recs[0].frames} and ${recs[1].frames} frames)`);
+    } catch (err) {
+      const keep = new Set((c.contact ?? []).flatMap((p) => [contactStoredPath(cfg.dir, id, p.matte_a.sha256), contactStoredPath(cfg.dir, id, p.matte_b.sha256)]));
+      for (const w of written) if (!keep.has(w)) await fs.rm(w, { force: true });
+      throw err;
+    }
+    c.contact = [...(c.contact ?? []).filter((p) => p.part !== input.part), { part: input.part, photo1: input.photo1, matte_a: recs[0], matte_b: recs[1], saved_at: new Date().toISOString() }].sort((x, y) => x.part - y.part);
+    await writeJsonAtomic(stateFile, st);
+    await dropContactFiles(cfg.dir, id, st, old);
+    console.info(`admin_template_contact id=${id} part=${input.part} photo1=${input.photo1} frames=${recs[0].frames}`);
     return view(id, st)!;
   });
 }
