@@ -1,7 +1,7 @@
 // The production admin client: token handling, request shape, error mapping. No network: fetch is a fake.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { AdminApiError, adminPageEnabled, createPartner, deleteStaged, fetchStagedVideo, listPartners, listPublished, revokePartner, rejectTemplate, listStaged, setFaceSelection, setRenderSettings, stageTemplate, type Fetch } from "../src/adminApi.ts";
+import { AdminApiError, adminPageEnabled, createPartner, deleteStaged, fetchStagedVideo, listPartners, listPublished, revokePartner, rejectTemplate, listStaged, removeFromLive, setFaceSelection, setRenderSettings, stageTemplate, type Fetch } from "../src/adminApi.ts";
 
 const reply = (status: number, body: unknown): Response => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 function fake(status: number, body: unknown) { const calls: { url: string; init: RequestInit }[] = []; const f = (async (url: string, init: RequestInit) => { calls.push({ url, init }); return reply(status, body); }) as unknown as Fetch; return { f, calls }; }
@@ -94,4 +94,10 @@ describe("admin client", () => {
     assert.equal((await revokePartner(v.f, "https://a", "t", "ab12cd34")).status, "revoked"); assert.equal(v.calls[0].init.method, "DELETE");
   });
   it("the page exists only when VITE_ADMIN_PAGE=1", () => { assert.equal(adminPageEnabled({}), false); assert.equal(adminPageEnabled({ VITE_ADMIN_PAGE: "0" }), false); assert.equal(adminPageEnabled({ VITE_ADMIN_PAGE: "1" }), true); });
+  it("removes one template from the live list with DELETE and the owner token", async () => {
+    const ok = fake(200, { removed: { id: "dance_1", remaining: 3, uploaded: true } });
+    assert.deepEqual(await removeFromLive(ok.f, "https://a/", "tok", "dance_1"), { id: "dance_1", remaining: 3, uploaded: true });
+    assert.equal(ok.calls[0].url, "https://a/v1/admin/catalog/dance_1"); assert.equal(ok.calls[0].init.method, "DELETE"); assert.equal(hdr(ok.calls[0]), "Bearer tok");
+    await assert.rejects(removeFromLive(fake(404, { error: { code: "NOT_FOUND", message: "x", category: "service" } }).f, "https://a", "tok", "gone"), AdminApiError);
+  });
 });

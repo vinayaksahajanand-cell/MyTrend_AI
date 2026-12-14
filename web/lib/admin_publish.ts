@@ -160,3 +160,37 @@ export function publishTemplate(cfg: AdminConfig, id: string, deps: PublishDeps 
     return { id, file, sha256: bsha, registry_sha256: regSha, label_region: region, uploaded: !!store };
   });
 }
+
+export interface UnpublishResult { id: string; registry_sha256: string; remaining: number; uploaded: boolean }
+
+/** OWNER-ONLY "Remove from live": takes ONE template out of the live registry (the bucket's copy first when there is a bucket, then the local file) and out of the catalog, and clears its "published" mark.
+ *  It deletes NO video file (a job that is rendering right now keeps working) and touches no other template. It refuses to remove the last live template, because a worker with an empty registry refuses to start.
+ *  The staged copy (if the owner still has one) is left as it is; Publish puts the template back. */
+export function unpublishTemplate(cfg: AdminConfig, id: string, deps: { store?: PublishStore | null } = {}): Promise<UnpublishResult> {
+  const store = deps.store === undefined ? storeFromEnv() : deps.store;
+  return locked(async () => {
+    const notLive = () => new ApiError("NOT_FOUND", "not live", 404, "That template is not live.");
+    if (!ADMIN_ID_RE.test(id)) throw notLive();
+    const pubDir = path.join(cfg.dir, "published"), regFile = path.join(pubDir, "registry.json"), catFile = path.join(pubDir, "catalog.json"), stateFile = path.join(cfg.dir, "state.json");
+    const base = parseRegistry(store ? await store.get(REGISTRY_KEY) : (await fs.readFile(regFile).catch(() => null)));
+    const cat = await readJson<{ _note?: string; templates: Record<string, unknown> }>(catFile, { templates: {} });
+    const inReg = base.some((t) => t.id === id), inCat = Object.prototype.hasOwnProperty.call(cat.templates, id);
+    if (!inReg && !inCat) throw notLive();
+    const templates = base.filter((t) => t.id !== id);
+    if (inReg && templates.length === 0) throw new ApiError("INVALID_REQUEST", "last live template", 409, "Cannot remove the last live template: the worker needs at least one. Publish another one first.");
+    const registry = Buffer.from(JSON.stringify({ _note: "Production registry written by the production admin.", templates }, null, 2) + "\n");
+    const regSha = sha256(registry);
+    if (store) {
+      await store.put(REGISTRY_KEY, registry);
+      const back = await store.get(REGISTRY_KEY);
+      if (!back || sha256(back) !== regSha) throw new ApiError("SERVICE_UNAVAILABLE", "readback mismatch", 502, "The registry read back from the bucket differs, so nothing was removed here. Try again.");
+    }
+    await writeJsonAtomic(regFile, JSON.parse(registry.toString("utf8")));
+    delete cat.templates[id];
+    await writeJsonAtomic(catFile, { _note: "Production catalog written by the production admin.", templates: cat.templates });
+    const st = await readJson<State>(stateFile, emptyState());
+    if (st.published && id in st.published) { delete st.published[id]; await writeJsonAtomic(stateFile, st); }
+    console.info(`admin_template_unpublished id=${id} uploaded=${!!store}`);
+    return { id, registry_sha256: regSha, remaining: templates.length, uploaded: !!store };
+  });
+}

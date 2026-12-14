@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { API_BASE as APP_API_BASE } from "../api.ts";
 
-import { fetchStagedVideo, listDevices, removeDevice, type AdminDevice, AdminApiError, createPartner, deleteStaged, listPartners, listPublished, listStaged, publishTemplate, rejectTemplate, revokePartner, setFaceSelection, setRenderSettings, stageTemplate, type FaceSelection, type Partner, type RenderSettings, type PublishedList, type StagedTemplate } from "../adminApi.ts";
+import { fetchStagedVideo, listDevices, removeDevice, type AdminDevice, AdminApiError, createPartner, deleteStaged, listPartners, listPublished, listStaged, publishTemplate, removeFromLive, rejectTemplate, revokePartner, setFaceSelection, setRenderSettings, stageTemplate, type FaceSelection, type Partner, type RenderSettings, type PublishedList, type StagedTemplate } from "../adminApi.ts";
 import { NEW_CATEGORY, categoryChoices, categoryLabel, slugCategory } from "../categories.ts";
 
 // The admin page may talk to a different API than the rest of the app (VITE_ADMIN_API_BASE_URL, e.g. the production server) while Templates and My videos keep using the local one. Without it, both use VITE_API_BASE_URL.
@@ -141,6 +141,14 @@ export function ProdAdmin() {
       setRows(await listStaged(fetch, API_BASE, token));
     });
   }
+  function onRemoveLive(id: string, title: string) {
+    if (!confirm(`Remove "${title}" (${id}) from the live list? Users stop seeing it. No video file is deleted, and Publish puts it back.`)) return;
+    guard("Remove from live", async () => {
+      const r = await removeFromLive(fetch, API_BASE, token, id);
+      setMsg({ ok: true, text: `Removed ${id} from the live list (${r.remaining} still live).` });
+      setRows(await listStaged(fetch, API_BASE, token)); setLive(await listPublished(fetch, API_BASE, token));
+    });
+  }
   function onReject(t: StagedTemplate) {
     const reason = prompt(`Reject the partner template "${t.title}" (${t.id})? Write a short reason the partner will see:`, "");
     if (reason === null) return;
@@ -210,7 +218,7 @@ export function ProdAdmin() {
                 <td>{t.section}{t.private_category && <><br /><span className="muted small">{t.private_category}</span></>}</td>
                 <td>{t.faces}{t.slot_labels && <><br /><span className="muted small">{t.slot_labels.join(" / ")}</span></>}</td>
                 <td>{t.duration_s}s<br /><span className="muted small">{t.width}x{t.height}</span></td>
-                <td>{t.preview_url ? <a href={t.preview_url} target="_blank" rel="noreferrer">preview</a> : <span className="muted small">no public preview</span>}{rows.some((r) => r.id === t.id) && <> <button className="link" disabled={busy} onClick={() => onPreview(t.id, t.title)}>Play</button></>}</td>
+                <td>{t.preview_url ? <a href={t.preview_url} target="_blank" rel="noreferrer">preview</a> : <span className="muted small">no public preview</span>}{rows.some((r) => r.id === t.id) && <> <button className="link" disabled={busy} onClick={() => onPreview(t.id, t.title)}>Play</button></>} <button className="link" disabled={busy} onClick={() => onRemoveLive(t.id, t.title)}>Remove from live</button></td>
               </tr>)}
             </tbody></table>}
           {live.withheld.length > 0 && <p className="muted small">Withheld by the production review (not shown to apps): {live.withheld.map((w) => `${w.id} (${w.reasons.join("; ")})`).join(", ")}</p>}

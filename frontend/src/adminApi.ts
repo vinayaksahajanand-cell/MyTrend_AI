@@ -86,3 +86,5 @@ export const adminPageEnabled = (env: { VITE_ADMIN_PAGE?: string }) => env.VITE_
 
 /** The staged source video as a Blob (a <video> tag cannot send the Authorization header). Play it with URL.createObjectURL and revoke the URL when done. */
 export const fetchStagedVideo = (f: Fetch, baseUrl: string, token: string, id: string) => run<Blob>(f, `${base(baseUrl)}/v1/admin/templates/${encodeURIComponent(id)}/video`, {}, token, (b) => b as Blob, true);
+/** Takes ONE template out of the live list (registry and catalog). No video file is deleted; Publish puts it back. */
+export const removeFromLive = (f: Fetch, baseUrl: string, token: string, id: string) => run(f, `${base(baseUrl)}/v1/admin/catalog/${encodeURIComponent(id)}`, { method: "DELETE" }, token, (b) => b.removed as { id: string; remaining: number; uploaded: boolean });

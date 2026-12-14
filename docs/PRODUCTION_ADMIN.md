@@ -113,3 +113,9 @@ OPTIONAL and OFF by default: set `PARTNER_TEMPLATES_ENABLED=1` to let a partner 
 `GET /v1/templates` returns, per template: title, description, faces and type (solo or duo), category, slot labels, size, duration and `preview_url`, plus category counts. Where it comes from:
 - **Category, title, description, one or two people:** the "Add a template" form on this page (the category dropdown). Publish writes the category into the catalog. A template added before this change has none (`null`) until it is published again with a category.
 - **Template URL (`preview_url`):** set `TEMPLATE_PREVIEW_BASE_URL` to the public https address where the labelled template files can be read (for example the public path of the `templates/` folder of the bucket, or a CDN in front of it). Publish then writes `<base>/<file>` as the template's `preview_url`. Without it, `preview_url` stays `null` (or the value already in the catalog). **Making that folder public makes the labelled template videos public:** decide that for each template you publish.
+
+## Remove a template from the live list
+Delete in the staged list only hides the staged row (a published copy stays live). To take a template away from users, use **Remove from live** in the "Published (live) templates" table (owner token), or `DELETE /v1/admin/catalog/<id>`.
+- It removes the id from the live registry (the bucket's copy first, then `<ADMIN_TEMPLATES_DIR>/published/registry.json`), from the catalog, and clears its "published" mark. The API picks the change up without a restart.
+- It deletes NO video file (a render that is running keeps working) and changes no other template. The staged copy, if you still have one, stays; Publish puts the template back.
+- It refuses to remove the last live template (a worker with an empty registry refuses to start). Answers 404 for an id that is not live.
