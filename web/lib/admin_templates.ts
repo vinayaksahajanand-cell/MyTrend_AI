@@ -257,6 +257,34 @@ export function setFaceSelection(cfg: AdminConfig, id: string, raw: unknown): Pr
   });
 }
 
+/** Sets WHO each photo slot of a staged TWO-PERSON template is, as the owner declares it (e.g. "Woman on the left" / "Man on the right"). The owner looks at the template and decides; nothing here guesses
+ *  anyone's gender from a face. The labels are display text only (the worker never reads them). If the template is already live, its catalog entry is updated at once, so no re-Publish is needed. */
+export function setSlotLabels(cfg: AdminConfig, id: string, raw: unknown): Promise<StagedTemplate> {
+  const body = (raw && typeof raw === "object" ? raw : {}) as { slot_labels?: unknown };
+  const sl = body.slot_labels;
+  if (!Array.isArray(sl) || sl.length !== 2) throw bad("slot_labels must be two labels, [first photo, second photo]");
+  const a = text(sl[0], 40), b = text(sl[1], 40);
+  if (!a || !b) throw bad("each label must be 1 to 40 characters");
+  if (a === b) throw bad("the two slot labels must differ");
+  return locked(async () => {
+    if (!ADMIN_ID_RE.test(id)) throw new ApiError("NOT_FOUND", "no such staged template", 404, "No such template.");
+    const stateFile = path.join(cfg.dir, "state.json");
+    const st = await readJson<State>(stateFile, emptyState());
+    const c = st.custom?.[id];
+    if (!view(id, st) || !c) throw new ApiError("NOT_FOUND", "no such staged template", 404, "No such template.");
+    if (c.faces !== 2) throw bad("slot labels belong to a two-person template");
+    c.slot_labels = [a, b];
+    await writeJsonAtomic(stateFile, st);
+    if (st.published?.[id]) {                                                              // live already: keep the public listing in step (the catalog is display data only)
+      const catFile = path.join(cfg.dir, "published", "catalog.json");
+      const cat = await readJson<{ _note?: string; templates?: Record<string, Record<string, unknown>> }>(catFile, {});
+      if (cat.templates?.[id]) { cat.templates[id] = { ...cat.templates[id], slot_labels: [a, b] }; await writeJsonAtomic(catFile, cat); }
+    }
+    console.info(`admin_template_slot_labels id=${id}`);
+    return view(id, st)!;
+  });
+}
+
 /** Sets the render settings (mask, mask blur and padding, detector score, enhancer) of a staged template. They take effect at the next Publish. */
 export function setRenderSettings(cfg: AdminConfig, id: string, raw: unknown): Promise<StagedTemplate> {
   const settings = parseRenderSettings(raw);

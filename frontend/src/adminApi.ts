@@ -57,6 +57,9 @@ export const rejectTemplate = (f: Fetch, baseUrl: string, token: string, id: str
 /** Sets a two-person staged template's face selection; it takes effect at the next Publish. */
 export const setFaceSelection = (f: Fetch, baseUrl: string, token: string, id: string, selection: FaceSelection) =>
   run(f, `${base(baseUrl)}/v1/admin/templates/${encodeURIComponent(id)}/face-selection`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(selection) }, token, (b) => b.template as StagedTemplate);
+/** Declares who each photo slot of a two-person staged template is (e.g. "Woman on the left", "Man on the right"). Display text only; a live template's listing updates at once. */
+export const setSlotLabels = (f: Fetch, baseUrl: string, token: string, id: string, slotLabels: [string, string]) =>
+  run(f, `${base(baseUrl)}/v1/admin/templates/${encodeURIComponent(id)}/slot-labels`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slot_labels: slotLabels }) }, token, (b) => b.template as StagedTemplate);
 /** Sets a staged template's render settings; they take effect at the next Publish. */
 export const setRenderSettings = (f: Fetch, baseUrl: string, token: string, id: string, settings: RenderSettings) =>
   run(f, `${base(baseUrl)}/v1/admin/templates/${encodeURIComponent(id)}/render-settings`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(settings) }, token, (b) => b.template as StagedTemplate);

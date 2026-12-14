@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { API_BASE as APP_API_BASE } from "../api.ts";
 
-import { fetchStagedVideo, listDevices, removeDevice, type AdminDevice, AdminApiError, createPartner, deleteStaged, listPartners, listPublished, listStaged, publishTemplate, removeFromLive, rejectTemplate, revokePartner, setFaceSelection, setRenderSettings, stageTemplate, type FaceSelection, type Partner, type RenderSettings, type PublishedList, type StagedTemplate } from "../adminApi.ts";
+import { fetchStagedVideo, listDevices, removeDevice, type AdminDevice, AdminApiError, createPartner, deleteStaged, listPartners, listPublished, listStaged, publishTemplate, removeFromLive, rejectTemplate, setSlotLabels, revokePartner, setFaceSelection, setRenderSettings, stageTemplate, type FaceSelection, type Partner, type RenderSettings, type PublishedList, type StagedTemplate } from "../adminApi.ts";
 import { NEW_CATEGORY, categoryChoices, categoryLabel, slugCategory } from "../categories.ts";
 
 // The admin page may talk to a different API than the rest of the app (VITE_ADMIN_API_BASE_URL, e.g. the production server) while Templates and My videos keep using the local one. Without it, both use VITE_API_BASE_URL.
@@ -57,6 +57,22 @@ function FaceSelect({ t, busy, onSave }: { t: StagedTemplate; busy: boolean; onS
     {mode === "reference" && <span className="small"> frame <input type="number" min={0} max={100000} step={1} value={frame} onChange={(e) => setFrame(e.target.value)} style={{ width: "5em" }} /> distance <input type="number" min={0.05} max={1} step={0.05} value={dist} onChange={(e) => setDist(e.target.value)} style={{ width: "4.5em" }} /></span>}
     {mode === "position" && <p className="muted small">Needs the worker built on or after 2026-12-10, and <code>ADMIN_WORKER_FACE_SLOT_MODE=1</code> on this server.</p>}
     <button disabled={busy || !dirty} onClick={() => onSave(sel)}>Save</button>
+  </div>;
+}
+type Who = "Person" | "Woman" | "Man";
+const WHO: Who[] = ["Person", "Woman", "Man"];
+const whoOf = (label: string | undefined, side: "left" | "right"): Who => (WHO.find((w) => label === `${w} on the ${side}`) ?? "Person");
+/** Who is on each side of ONE two-person template, as the owner sees it (the owner decides; nothing is guessed from faces). Shown to users as the photo slot titles. Saved on its own; a live template updates at once. */
+function WhoIsWho({ t, busy, onSave }: { t: StagedTemplate; busy: boolean; onSave: (labels: [string, string]) => void }) {
+  const [l, setL] = useState<Who>(whoOf(t.slot_labels?.[0], "left"));
+  const [r, setR] = useState<Who>(whoOf(t.slot_labels?.[1], "right"));
+  const custom = !!t.slot_labels && !(WHO.some((w) => t.slot_labels![0] === `${w} on the left`) && WHO.some((w) => t.slot_labels![1] === `${w} on the right`));
+  const next: [string, string] = [`${l} on the left`, `${r} on the right`];
+  const dirty = next[0] !== t.slot_labels?.[0] || next[1] !== t.slot_labels?.[1];
+  return <div className="face-select" data-testid={`who-${t.id}`}>
+    <span className="small">Left is <select value={l} onChange={(e) => setL(e.target.value as Who)} aria-label="Who is on the left">{WHO.map((w) => <option key={w}>{w}</option>)}</select> and right is <select value={r} onChange={(e) => setR(e.target.value as Who)} aria-label="Who is on the right">{WHO.map((w) => <option key={w}>{w}</option>)}</select></span>
+    <button disabled={busy || !dirty} onClick={() => onSave(next)}>Save</button>
+    {custom && <p className="muted small">Custom labels are set; saving replaces them.</p>}
   </div>;
 }
 export function ProdAdmin() {
@@ -123,6 +139,13 @@ export function ProdAdmin() {
       const u = await setFaceSelection(fetch, API_BASE, token, t.id, sel);
       setRows((rs) => (rs ?? []).map((r) => (r.id === u.id ? u : r)));
       setMsg({ ok: true, text: `Saved the face selection for ${t.id}. Click Publish (again) to apply it to users.` });
+    });
+  }
+  function onWhoSave(t: StagedTemplate, labels: [string, string]) {
+    guard("Save who is who", async () => {
+      const u = await setSlotLabels(fetch, API_BASE, token, t.id, labels);
+      setRows((rs) => (rs ?? []).map((r) => (r.id === u.id ? u : r)));
+      setMsg({ ok: true, text: `Saved: ${u.slot_labels?.join(" / ")}. ${t.published ? "Users see it now." : "It shows to users once the template is published."}` });
     });
   }
   function onRenderSave(t: StagedTemplate, r: RenderSettings) {
@@ -194,7 +217,7 @@ export function ProdAdmin() {
         {rows.length > 0 && <table className="adm-table"><thead><tr><th>Template</th><th>People</th><th>Length</th><th>File</th><th>Validation</th><th /></tr></thead><tbody>
           {rows.map((t) => <tr key={t.id}>
             <td><strong>{t.title}</strong><br /><code>{t.id}</code><br /><span className="pill cat">{categoryLabel(t.category)}</span>{t.partner && <><br /><span className="pill warn" title="Registered by a partner key: private to that key">partner {t.partner}</span></>}</td>
-            <td>{t.faces}{t.slot_labels && <><br /><span className="muted small">{t.slot_labels.join(" / ")}</span></>}{t.faces === 2 && <FaceSelect key={t.id + JSON.stringify(t.face_selection ?? null)} t={t} busy={busy} onSave={(sel) => onFaceSave(t, sel)} />}<RenderForm key={t.id + JSON.stringify(t.render_settings ?? null)} t={t} busy={busy} onSave={(r) => onRenderSave(t, r)} /></td>
+            <td>{t.faces}{t.slot_labels && <><br /><span className="muted small">{t.slot_labels.join(" / ")}</span></>}{t.faces === 2 && <WhoIsWho key={t.id + JSON.stringify(t.slot_labels ?? null)} t={t} busy={busy} onSave={(labels) => onWhoSave(t, labels)} />}{t.faces === 2 && <FaceSelect key={t.id + JSON.stringify(t.face_selection ?? null)} t={t} busy={busy} onSave={(sel) => onFaceSave(t, sel)} />}<RenderForm key={t.id + JSON.stringify(t.render_settings ?? null)} t={t} busy={busy} onSave={(r) => onRenderSave(t, r)} /></td>
             <td>{t.duration_s}s<br /><span className="muted small">{t.width}x{t.height}</span></td>
             <td>{mb(t.size_bytes)}<br /><span className="sha">{t.sha256.slice(0, 16)}</span></td>
             <td><span className={`pill ${t.validation === "pass" ? "ok" : "warn"}`}>{t.validation.replace("_", " ")}</span> <span className={`pill ${t.published ? "ok" : "warn"}`}>{t.published ? "published" : "not published"}</span>{t.approval && <> <span className={`pill ${t.approval === "approved" ? "ok" : "warn"}`}>{t.approval}</span></>}{t.reject_reason && <><br /><span className="muted small">{t.reject_reason}</span></>}</td>

@@ -119,3 +119,11 @@ Delete in the staged list only hides the staged row (a published copy stays live
 - It removes the id from the live registry (the bucket's copy first, then `<ADMIN_TEMPLATES_DIR>/published/registry.json`), from the catalog, and clears its "published" mark. The API picks the change up without a restart.
 - It deletes NO video file (a render that is running keeps working) and changes no other template. The staged copy, if you still have one, stays; Publish puts the template back.
 - It refuses to remove the last live template (a worker with an empty registry refuses to start). Answers 404 for an id that is not live.
+
+## Who is who on a two-person template
+
+Each staged two-person row has a "Left is ... and right is ..." line with a choice of **Person**, **Woman** or **Man** for each side. You look at the template and decide; nothing is guessed from faces. Save stores the labels `Woman on the left` / `Man on the right` (or `Person ...`) as the template's slot labels. Users see them as the titles of the two photo slots.
+
+- `POST /v1/admin/templates/<id>/slot-labels` with `{"slot_labels":["Woman on the left","Man on the right"]}` (owner token). Two labels, 1 to 40 characters, they must differ. Two-person templates only.
+- If the template is already live, its catalog entry is updated at once, so no new Publish is needed. The worker never reads these labels, so rendering is unchanged.
+- Photo order does not change: the first label is the first photo (`photo`), the second label is `photo_2`. With a tuned-reference or position selection, "left" and "right" mean the sides at the reference frame, so label the people as they stand there.
