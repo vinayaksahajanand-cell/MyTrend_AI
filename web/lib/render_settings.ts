@@ -1,5 +1,6 @@
 // Per-template RENDER settings the owner chooses in the admin; Publish writes them into the registry entry the worker reads. Every field is optional: absent = the worker's unchanged default.
-//   mask           "box" (default) or "occlusion" (also keeps hands, hair and objects in front of the face; needs the xseg_1 model, which the worker image has)
+//   mask           "box" (default), "occlusion" (also keeps hands, hair and objects in front of the face; needs the xseg_1 model, which the worker image has) or "region" (box plus a face-region
+//                  mask that leaves the lips out, so two faces can touch in a kiss without haze; needs the bisenet_resnet_34 model and a worker built on or after 2026-12-14, see lib/segments.ts)
 //   mask_blur      FaceFusion --face-mask-blur, 0 to 1 in steps of 0.05 (default 0.3)
 //   mask_padding   FaceFusion --face-mask-padding top, right, bottom, left, whole percents 0 to 100
 //   detector_score FaceFusion --face-detector-score, 0.1 to 0.9 in steps of 0.05 (default 0.5; lower finds more turned faces and more false ones)
@@ -7,7 +8,7 @@
 // The limits follow worker/templates.py (_parse_render_tuning, _parse_enhancer). Not yet seen on a GPU render.
 import { ApiError } from "./errors";
 
-export interface RenderSettings { mask: "box" | "occlusion"; mask_blur?: number; mask_padding?: [number, number, number, number]; detector_score?: number; enhancer?: { model: "gfpgan_1.4"; blend: number } | null }
+export interface RenderSettings { mask: "box" | "occlusion" | "region"; mask_blur?: number; mask_padding?: [number, number, number, number]; detector_score?: number; enhancer?: { model: "gfpgan_1.4"; blend: number } | null }
 export const DEFAULT_RENDER: RenderSettings = { mask: "box" };
 
 const bad = (why: string) => new ApiError("INVALID_REQUEST", why, 400, "The render settings are not valid: " + why);
@@ -21,7 +22,7 @@ export function parseRenderSettings(raw: unknown): RenderSettings {
   const o = raw as Record<string, unknown>;
   for (const k of Object.keys(o)) if (!["mask", "mask_blur", "mask_padding", "detector_score", "enhancer"].includes(k)) throw bad("unexpected field " + k);
   const out: RenderSettings = { mask: "box" };
-  if (o.mask !== undefined) { if (o.mask !== "box" && o.mask !== "occlusion") throw bad('mask must be "box" or "occlusion"'); out.mask = o.mask; }
+  if (o.mask !== undefined) { if (o.mask !== "box" && o.mask !== "occlusion" && o.mask !== "region") throw bad('mask must be "box", "occlusion" or "region"'); out.mask = o.mask; }
   if (o.mask_blur != null) out.mask_blur = step05(o.mask_blur, 0, 1, "mask_blur");
   if (o.mask_padding != null) {
     const p = o.mask_padding;

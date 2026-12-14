@@ -18,12 +18,15 @@ from typing import Dict, Iterable, List, Optional, Tuple
 # "validating ..." line which the runner classifies as MODEL_INVALID.
 BASE_REQUIRED = ("yoloface_8n", "2dfan4", "fan_68_5", "arcface_w600k_r50", "fairface", "nsfw_1", "nsfw_2", "nsfw_3", "hyperswap_1a_256")
 OCCLUSION_REQUIRED = ("xseg_1",)
+REGION_REQUIRED = ("bisenet_resnet_34",)        # the face-region mask (a template or a part with mask "region")
 
 
 def required_for(masks: Iterable[str], enhancer_models: Iterable[str] = ()) -> List[str]:
     out = list(BASE_REQUIRED)
     if "occlusion" in set(masks):
         out += list(OCCLUSION_REQUIRED)
+    if "region" in set(masks):
+        out += list(REGION_REQUIRED)
     for m in enhancer_models:                                   # a template with a face enhancer also needs that model (and its .hash)
         if m not in out:
             out.append(m)
@@ -33,7 +36,8 @@ def required_for(masks: Iterable[str], enhancer_models: Iterable[str] = ()) -> L
 def required_for_registry(registry) -> List[str]:
     """Every model the ACTIVE templates of a registry need: the base set, xseg_1 for an occlusion mask, and the enhancer models of templates that use one."""
     tpls = [registry.get(t) for t in registry.ids()]
-    return required_for([t.mask for t in tpls], [t.enhancer.model for t in tpls if t.enhancer])
+    parts = [s for t in tpls for s in (t.segments or ())]
+    return required_for([t.mask for t in tpls] + [s.mask for s in parts], [t.enhancer.model for t in tpls if t.enhancer] + [s.enhancer.model for s in parts if s.enhancer])
 
 
 def parse_manifest(sha_path: str, crc_path: str) -> Dict[str, Tuple[str, str]]:

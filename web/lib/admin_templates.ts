@@ -12,6 +12,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { parseFaceSelection, type FaceSelection } from "./face_selection";
 import { DEFAULT_RENDER, parseRenderSettings, type RenderSettings } from "./render_settings";
+import { parseSegments, type SegmentPart } from "./segments";
 import { ApiError } from "./errors";
 import { bearerToken } from "./auth";
 import { checkAdminDevice, maxDevicesFromEnv } from "./admin_devices";
@@ -64,13 +65,13 @@ export function hasFtyp(head: Buffer): boolean { return head.length >= 12 && hea
 interface UploadRec { original_name: string; size_bytes: number; sha256: string; uploaded_at: string; facts: Facts }
 export type Approval = "pending" | "approved" | "rejected";
 /** `partner` (a partner key id) marks a template registered by a partner through /v1/partner/templates: it is private to that key and goes live only after approval (see lib/partner_templates.ts). */
-interface CustomRec { id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; created_at: string; partner?: string; approval?: Approval; reject_reason?: string; rights_declared_at?: string; face_selection?: FaceSelection; render_settings?: RenderSettings }
+interface CustomRec { id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; created_at: string; partner?: string; approval?: Approval; reject_reason?: string; rights_declared_at?: string; face_selection?: FaceSelection; render_settings?: RenderSettings; segments?: SegmentPart[] }
 export interface PublishedRec { file: string; sha256: string; source_sha256: string; at: string }
 export interface State { schema_version: 1; note: string; entries: Record<string, { upload: UploadRec | null; validation: unknown; rights: unknown }>; deleted?: string[]; custom?: Record<string, CustomRec>; published?: Record<string, PublishedRec>; [k: string]: unknown }
 const NOTE = "Staged by the production admin API. Publishing is the admin's Publish button (POST /v1/admin/templates/<id>/publish) or scripts/publish_template.py.";
 const blankRights = () => ({ status: "needs_review", reviewer: null, reviewed_on: null, basis: null, evidence_ref: null, sha256: null });
 
-export interface StagedTemplate { partner?: string; approval?: Approval; reject_reason?: string; id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; sha256: string; size_bytes: number; duration_s: number; width: number; height: number; uploaded_at: string; validation: string; published: boolean; face_selection?: FaceSelection; render_settings: RenderSettings }
+export interface StagedTemplate { partner?: string; approval?: Approval; reject_reason?: string; id: string; title: string; description: string; category: string; faces: 1 | 2; slot_labels: [string, string] | null; sha256: string; size_bytes: number; duration_s: number; frames: number; fps: number; width: number; height: number; uploaded_at: string; validation: string; published: boolean; face_selection?: FaceSelection; render_settings: RenderSettings; segments?: SegmentPart[] }
 
 /** Removes a template's upload folder when it holds nothing (rmdir fails, harmlessly, if a file is still there). */
 const dropEmpty = (dir: string) => fs.rmdir(dir).catch(() => undefined);
@@ -95,9 +96,9 @@ export function view(id: string, st: State): StagedTemplate | null {
   if (!e?.upload || !c || (st.deleted ?? []).includes(id)) return null;
   const v = e.validation as { status?: string; sha256?: string } | null;
   return { ...(c.partner ? { partner: c.partner, approval: c.approval ?? "pending", ...(c.reject_reason ? { reject_reason: c.reject_reason } : {}) } : {}), id, title: c.title, description: c.description, category: c.category, faces: c.faces, slot_labels: c.slot_labels, sha256: e.upload.sha256, size_bytes: e.upload.size_bytes,
-    duration_s: e.upload.facts.duration_s, width: e.upload.facts.width, height: e.upload.facts.height, uploaded_at: e.upload.uploaded_at,
+    duration_s: e.upload.facts.duration_s, frames: e.upload.facts.frames, fps: e.upload.facts.fps, width: e.upload.facts.width, height: e.upload.facts.height, uploaded_at: e.upload.uploaded_at,
     validation: v && v.sha256 === e.upload.sha256 && v.status ? v.status : "not_run", published: st.published?.[id]?.source_sha256 === e.upload.sha256,
-    ...(c.faces === 2 ? { face_selection: c.face_selection ?? { mode: "default" as const } } : {}), render_settings: c.render_settings ?? DEFAULT_RENDER };
+    ...(c.faces === 2 ? { face_selection: c.face_selection ?? { mode: "default" as const } } : {}), render_settings: c.render_settings ?? DEFAULT_RENDER, ...(c.segments?.length ? { segments: c.segments } : {}) };
 }
 
 /** Rewrites local_api/{registry,catalog}.json from the state (the pair scripts/publish_template.py reads). Only staged, not deleted templates. */
@@ -297,6 +298,24 @@ export function setRenderSettings(cfg: AdminConfig, id: string, raw: unknown): P
     if (settings.mask === "box" && settings.mask_blur === undefined && !settings.mask_padding && settings.detector_score === undefined && !settings.enhancer) delete c.render_settings; else c.render_settings = settings;
     await writeJsonAtomic(stateFile, st);
     console.info(`admin_template_render_settings id=${id} mask=${settings.mask} enhancer=${settings.enhancer ? settings.enhancer.blend : "off"}`);
+    return view(id, st)!;
+  });
+}
+
+/** Sets the PARTS of a staged template (see lib/segments.ts): 2 to 6 stretches of frames, each with its own face selection, mask and enhancer. `{ parts: [] }` removes them. They take effect at the next Publish. */
+export function setSegments(cfg: AdminConfig, id: string, raw: unknown): Promise<StagedTemplate> {
+  return locked(async () => {
+    if (!ADMIN_ID_RE.test(id)) throw new ApiError("NOT_FOUND", "no such staged template", 404, "No such template.");
+    const stateFile = path.join(cfg.dir, "state.json");
+    const st = await readJson<State>(stateFile, emptyState());
+    const c = st.custom?.[id];
+    if (!view(id, st) || !c) throw new ApiError("NOT_FOUND", "no such staged template", 404, "No such template.");
+    const parts = parseSegments(raw, c.faces);
+    const frames = st.entries[id].upload!.facts.frames;
+    if (parts && parts[parts.length - 1].start >= frames) throw bad(`the last part starts at frame ${parts[parts.length - 1].start} but the video has only ${frames} frames`);
+    if (parts) c.segments = parts; else delete c.segments;
+    await writeJsonAtomic(stateFile, st);
+    console.info(`admin_template_segments id=${id} parts=${parts ? parts.length : 0}`);
     return view(id, st)!;
   });
 }

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import secrets
 import shutil
 import tempfile
@@ -168,11 +169,11 @@ class Worker:
             r0 = self.clock()
             try:
                 res = self.runner.run(RunSpec(jid, src, tpl_path, out, tpl.mask, remaining, os.path.join(workdir, "ff_temp"), srcs[1] if len(srcs) == 2 else None,
-                                              tpl.face_slots if len(srcs) == 2 else None, tpl.enhancer, tpl.mask_blur, tpl.mask_padding, tpl.detector_score))
+                                              tpl.face_slots if len(srcs) == 2 else None, tpl.enhancer, tpl.mask_blur, tpl.mask_padding, tpl.detector_score, tpl.segments))
             except RunnerTimeout as exc:
                 raise JobError(Code.TIMEOUT, str(exc))
             except RunnerFailure as exc:
-                raise JobError(exc.code, exc.detail)
+                raise JobError(exc.code, exc.detail, "no output file" if exc.code == Code.OUTPUT_INVALID else "")
             finally:
                 extra["runner_seconds"] = round(self.clock() - r0, 3)
                 stages["render"] = extra["runner_seconds"]                # the whole runner call: FaceFusion process start, model/provider set-up, processing, encode
@@ -183,7 +184,7 @@ class Worker:
             extra.update(gpu_mem_peak_mib=getattr(res, "gpu_mem_peak_mib", None), gpu_util_peak_pct=getattr(res, "gpu_util_peak_pct", None))
             self.store.set_progress(jid, wid, 90)
             if not os.path.isfile(out) or os.path.getsize(out) == 0:
-                raise JobError(Code.OUTPUT_INVALID, "render produced no file")
+                raise JobError(Code.OUTPUT_INVALID, "render produced no file", "render produced no file")
             with _timed(stages, "output_check", self.clock):
                 self.checker.check(tpl, tpl_path, out, jid)
             self.store.set_progress(jid, wid, 95)
@@ -216,7 +217,7 @@ class Worker:
                 outcome = Outcome(jid, "lost", Code.WORKER_LOST)
             return outcome
         except JobError as exc:
-            outcome = self._fail(jid, wid, exc.code, exc.detail)
+            outcome = self._fail(jid, wid, exc.code, exc.detail, getattr(exc, "reason", ""))
             return outcome
         except Exception as exc:                                       # unknown fault: generic message, not retried (a bug would repeat and cost GPU time)
             outcome = self._fail(jid, wid, Code.INTERNAL, "%s: %s" % (type(exc).__name__, exc))
@@ -235,11 +236,13 @@ class Worker:
                     log.warning("cost log write failed", extra={"event": "costlog_error"})
 
     # ------------------------------------------------------------------
-    def _fail(self, jid: str, wid: str, code: Code, detail: str) -> Outcome:
+    def _fail(self, jid: str, wid: str, code: Code, detail: str, reason: str = "") -> Outcome:
         state = self.store.fail(jid, wid, code, detail, retryable=is_retryable(code))
         # The platform log shows only the message text, so the failure CODE (a fixed list of names, no paths, hosts, ids or photo data) goes INTO the message; the hidden `extra` fields are not displayed there.
         # The free-text detail stays out of the log on purpose (tests/test_core: logs carry no paths or hosts) and is kept in the job row.
-        log.info("job failed code=%s result=%s" % (code.value, state), extra={"event": "fail", "job_id": jid, "code": code.value, "result": state})
+        # `reason` (optional) is a short text made only of fixed words and numbers (see worker.checks.check_reason), so the platform log can say WHY an output was refused without any path or host.
+        safe = re.sub(r"[^A-Za-z0-9 .,;()%]", "", reason or "")[:240]
+        log.info("job failed code=%s result=%s%s" % (code.value, state, (" reason=" + safe) if safe else ""), extra={"event": "fail", "job_id": jid, "code": code.value, "result": state})
         return Outcome(jid, state if state else "lost", code)
 
     def _delete_photo(self, job: dict) -> None:

@@ -180,6 +180,66 @@ class TestFrameTolerance(unittest.TestCase):
         self.assertEqual(code, 1, text)
 
 
+@unittest.skipUnless(HAVE_FFMPEG, "ffmpeg/ffprobe not installed")
+class TestUnswappedLimits(unittest.TestCase):
+    """--max-unswapped-share / --max-unswapped-run: a duo scene where a person turns their back (HUG frames 98-114) has frames that cannot be swapped. Without a face map those frames
+    used to fail a good render (more than 5% unchanged, or 15 in a row). The worker now passes looser limits; a render that never swapped anything must still fail."""
+    @classmethod
+    def setUpClass(cls):
+        cls.d = tempfile.mkdtemp(prefix="wk_uns_")
+        P = lambda n: os.path.join(cls.d, n)  # noqa: E731
+        enc = ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-movflags", "+faststart"]
+        lossless = ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-qp", "0", "-movflags", "+faststart"]      # a lossless copy of a frame is identical to the template's, so "unchanged" means exactly 0
+        box = "drawbox=x=30:y=60:w=100:h=120:color=red@1:t=fill:enable="
+        cls.tpl = P("t.mp4")
+        ff("-f", "lavfi", "-i", "testsrc2=size=160x284:rate=30", "-frames:v", str(N), *enc, "-g", "15", cls.tpl)
+        cls.run7, cls.spread10 = P("run7.mp4"), P("spread10.mp4")
+        ff("-i", cls.tpl, "-vf", box + "not(between(n\\,20\\,26))", *lossless, cls.run7)          # 7 frames in a row left as the template (11.7%, a run of 7)
+        ff("-i", cls.tpl, "-vf", box + "not(eq(mod(n\\,6)\\,3))", *lossless, cls.spread10)       # 10 single frames left as the template (16.7%, runs of 1)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.d, ignore_errors=True)
+
+    def check(self, out, *limits):
+        return run_script(self.tpl, out, "--fast", "--expect-frames", str(N), "--frame-tolerance", "10", *limits)
+
+    def test_the_default_limits_are_unchanged_and_refuse_a_few_unswapped_frames(self):
+        code, lines, text = self.check(self.run7)
+        self.assertEqual(code, 1, text)
+        self.assertIn("limits=share<=5.0%,run<=15", text)
+
+    def test_looser_limits_accept_a_short_stretch_with_no_face_to_swap(self):
+        code, lines, text = self.check(self.run7, "--max-unswapped-share", "0.15", "--max-unswapped-run", "48")
+        self.assertEqual(code, 0, text)
+        self.assertIn("status=PASS", text)
+        self.assertIn("limits=share<=15.0%,run<=48", text)
+
+    def test_the_share_limit_still_refuses_when_too_much_is_unchanged(self):
+        self.assertEqual(self.check(self.spread10, "--max-unswapped-share", "0.15", "--max-unswapped-run", "48")[0], 1)       # 16.7% > 15%
+        self.assertEqual(self.check(self.spread10, "--max-unswapped-share", "0.2", "--max-unswapped-run", "48")[0], 0)
+
+    def test_the_run_limit_still_refuses_a_long_stretch(self):
+        self.assertEqual(self.check(self.run7, "--max-unswapped-share", "0.5", "--max-unswapped-run", "5")[0], 1)
+        self.assertEqual(self.check(self.run7, "--max-unswapped-share", "0.5", "--max-unswapped-run", "7")[0], 0)
+
+    def test_a_render_that_never_swapped_anything_still_fails_with_the_worker_limits(self):
+        code, lines, text = self.check(self.tpl, "--max-unswapped-share", "0.15", "--max-unswapped-run", "48")
+        self.assertEqual(code, 1, text)
+        self.assertIn("status=FAIL", text)
+
+    def test_a_structure_problem_is_still_refused_with_the_looser_limits(self):
+        other = os.path.join(self.d, "other.mp4")
+        ff("-f", "lavfi", "-i", "testsrc2=size=176x304:rate=30", "-frames:v", str(N), "-c:v", "libx264", "-pix_fmt", "yuv420p", other)
+        code, lines, text = self.check(other, "--max-unswapped-share", "0.5", "--max-unswapped-run", "120")
+        self.assertNotEqual(code, 0, text)                      # the comparison cannot even run on two sizes: refused, never a pass
+        self.assertNotIn("status=PASS", text)
+
+    def test_nonsense_limits_are_rejected_by_the_script(self):
+        self.assertEqual(self.check(self.run7, "--max-unswapped-share", "2")[0], 2)
+        self.assertEqual(self.check(self.run7, "--max-unswapped-run", "-1")[0], 2)
+
+
 class TestProbe(unittest.TestCase):
     def fake_run(self, answers, seen):
         def run(cmd, **kw):
@@ -286,8 +346,64 @@ class TestCheckerClass(unittest.TestCase):
             self.assertEqual(cm.exception.code, Code.OUTPUT_INVALID)
             self.assertEqual(len(calls), 1)
 
+    def test_a_refused_output_carries_a_short_log_safe_reason(self):
+        out = ("label=j status=FAIL mode=all-frames (no face map) frames=243 counted=243 excluded_no_face=0 unswapped_face_frames=40 (16.5%) longest_unswapped_run=52 (starts frame 98) "
+               "mean_changed=1.1993% limits=share<=15.0%,run<=48\nPROBLEM: frames differs: template 243 vs output 270\nPROBLEM: fps differs: 24.000 vs 25.000\n")
+        chk = VerifySwapChecker("s.py", fast=True, exec_fn=lambda c, t: self.res(1, out))
+        with self.assertRaises(JobError) as cm:
+            chk.check(self.T, "t", "o", "j")
+        self.assertEqual(cm.exception.code, Code.OUTPUT_INVALID)
+        self.assertEqual(cm.exception.reason, "unswapped 40 of 243 frames (16.5%), longest run 52 from frame 98, limits 15.0% and 48 in a row; frame count differs (template 243, output 270); fps differs (template 24.000, output 25.000)")
+
+    def test_the_reason_never_copies_free_text(self):
+        from worker.checks import check_reason
+        out = "ERROR: ffmpeg failed: /home/me/secret.mp4 on host gpu-7\nPROBLEM: frames differs: template /etc/passwd vs output 3\nPROBLEM: whatever C:\\x\n"
+        self.assertEqual(check_reason(out), "")
+        chk = VerifySwapChecker("s.py", fast=True, exec_fn=lambda c, t: self.res(2, out))
+        with self.assertRaises(JobError) as cm:
+            chk.check(self.T, "t", "o", "j")
+        self.assertEqual(cm.exception.reason, "output check failed (exit 2)")
+        self.assertIn("secret.mp4", cm.exception.detail)                  # the full text still goes to the job row, as before
+
+    def test_a_check_timeout_has_a_fixed_reason(self):
+        def boom(c, t):
+            raise subprocess.TimeoutExpired(c, t)
+        with self.assertRaises(JobError) as cm:
+            VerifySwapChecker("s.py", fast=True, exec_fn=boom).check(self.T, "t", "o", "j")
+        self.assertEqual(cm.exception.reason, "output check timed out")
+
     def test_the_production_worker_builds_the_fast_checker(self):
         self.assertIn("fast=True", inspect.getsource(serverless.build_components))
+
+    def test_the_unswapped_limits_are_sent_only_when_set_and_never_to_an_older_script(self):
+        chk = VerifySwapChecker("s.py", "python", fast=True, max_unswapped_share=0.15, max_unswapped_run=48)
+        self.assertEqual(chk.command("t", "o", "j", None, 138)[-4:], ["--max-unswapped-share", "0.15", "--max-unswapped-run", "48"])
+        self.assertNotIn("--max-unswapped-share", chk.command("t", "o", "j", None, 138, legacy=True))
+        self.assertNotIn("--max-unswapped-run", chk.command("t", "o", "j", None, 138, fast=False, legacy=True))
+        self.assertNotIn("--max-unswapped-share", VerifySwapChecker("s.py", "python", fast=True).command("t", "o", "j", None, 138))      # not set: the script's own limits
+        self.assertNotIn("--max-unswapped-share", VerifySwapChecker("s.py", "python").command("t", "o", "j", None, 138))
+
+    def test_a_script_that_does_not_know_the_limits_is_still_run_with_the_options_it_knows(self):
+        calls = []
+        def ex(c, t):
+            calls.append(c)
+            bad = [f for f in ("--max-unswapped-share", "--max-unswapped-run") if f in c]
+            return self.res(2, "", "error: unrecognized arguments: " + " ".join(bad)) if bad else self.res(0, "PASS")
+        VerifySwapChecker("s.py", fast=True, max_unswapped_share=0.15, max_unswapped_run=48, exec_fn=ex).check(self.T, "t", "o", "j")
+        self.assertEqual(len(calls), 2)
+        self.assertIn("--max-unswapped-run", calls[0]); self.assertNotIn("--max-unswapped-run", calls[1]); self.assertIn("--allow-extra-frames", calls[1])
+
+    def test_the_worker_config_has_the_unswapped_limits_with_safe_ranges(self):
+        env = {"STORAGE_BACKEND": "local"}
+        cfg = serverless.config_from_env(env)
+        self.assertEqual((cfg["max_unswapped_pct"], cfg["max_unswapped_run"]), (15.0, 48))
+        cfg = serverless.config_from_env({**env, "OUTPUT_MAX_UNSWAPPED_PCT": "20", "OUTPUT_MAX_UNSWAPPED_RUN": "60"})
+        self.assertEqual((cfg["max_unswapped_pct"], cfg["max_unswapped_run"]), (20.0, 60))
+        for k, v in (("OUTPUT_MAX_UNSWAPPED_PCT", "0"), ("OUTPUT_MAX_UNSWAPPED_PCT", "80"), ("OUTPUT_MAX_UNSWAPPED_RUN", "0"), ("OUTPUT_MAX_UNSWAPPED_RUN", "500")):
+            with self.assertRaises(ValueError):
+                serverless.config_from_env({**env, k: v})
+        src = inspect.getsource(serverless.build_components)
+        self.assertIn("max_unswapped_share=cfg.get(\"max_unswapped_pct\", 15.0) / 100.0", src)
 
 
 if __name__ == "__main__":

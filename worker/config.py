@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Optional, Tuple
 
 
 @dataclass(frozen=True)
@@ -86,3 +87,37 @@ class FaceSlot:
             raise ValueError("invalid face slot distance: FaceFusion 3.9.2 only accepts multiples of 0.05 (facefusion/choices.py reference_face_distance_range), anything else fails the render")
         if self.mode == "position" and (self.position, self.reference_frame, float(self.distance)) != (0, 0, 0.3):
             raise ValueError("a position-mode face slot only uses the order: position, reference_frame and distance must be left out")
+
+
+MASKS = ("box", "occlusion", "region")      # "region" = box + FaceFusion's face-region mask WITHOUT the lips and mouth (so two faces in a kiss do not blend at the lips); needs bisenet_resnet_34 (in the 13 verified models)
+MAX_SEGMENTS = 6
+MIN_SEGMENT_FRAMES = 6
+
+
+@dataclass(frozen=True)
+class Segment:
+    """One PART of a template with its own render settings, for a clip whose people change sides, turn away or kiss (one setting cannot suit all of it). The registry lists the parts in
+    order; together they cover the template's frames exactly (the first starts at 0, each starts where the one before ended, the last ends at the template's frame count). `end` is EXCLUSIVE.
+    A key the registry leaves out of a part is inherited from the template entry (the loader fills it in), so every field here is the final value for that part.
+    `face_slots[].reference_frame` is a frame NUMBER OF THE WHOLE TEMPLATE (what the admin preview shows); the runner turns it into the frame inside the part's own clip.
+    Added 2026-12-14. Run only on CPU so far, NOT yet on a GPU."""
+    start: int
+    end: int
+    mask: str = "box"
+    face_slots: Optional[Tuple[FaceSlot, ...]] = None
+    enhancer: Optional[Enhancer] = None
+    mask_blur: Optional[float] = None
+    mask_padding: Optional[Tuple[int, int, int, int]] = None
+    detector_score: Optional[float] = None
+
+    def __post_init__(self) -> None:
+        for name in ("start", "end"):
+            v = getattr(self, name)
+            if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+                raise ValueError("invalid segment %s" % name)
+        if self.end - self.start < MIN_SEGMENT_FRAMES:
+            raise ValueError("a template part must be at least %d frames long" % MIN_SEGMENT_FRAMES)
+        if self.mask not in MASKS:
+            raise ValueError("invalid segment mask")
+        if self.face_slots is not None and (len(self.face_slots) != 2 or self.face_slots[0] == self.face_slots[1]):
+            raise ValueError("a two-person part needs two different face slots")

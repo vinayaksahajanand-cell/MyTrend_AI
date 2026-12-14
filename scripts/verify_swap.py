@@ -14,7 +14,9 @@ Method (stdlib + ffmpeg only, no face images are written):
      Frames with no template face are EXCLUDED from the success calculation (reported separately; a large change in
      such a frame is only a warning). Without --face-map v1 behaviour is used (all frames count) and a NOTE is printed.
   4. FAIL when: structure differs, more than MAX_UNSWAPPED_SHARE of the face frames are unchanged, or a run of
-     MAX_UNSWAPPED_RUN consecutive face frames is unchanged (about 0.5 s at 30 fps).
+     MAX_UNSWAPPED_RUN consecutive face frames is unchanged (about 0.5 s at 30 fps). --max-unswapped-share and
+     --max-unswapped-run replace those two limits for one run: the worker uses 15% and 48 frames, because without a face
+     map a frame where a person turns their back or a face is hidden cannot be swapped and would otherwise fail a good render.
 
 usage: py -3.12 -I scripts/verify_swap.py <template.mp4> <output.mp4> [--face-map map.json] [--csv out.csv] [--label name]
 exit code: 0 = PASS, 1 = FAIL, 2 = error
@@ -81,9 +83,12 @@ def changed_fractions(template, output, w, h, thr=None, shortest=False):
         shutil.rmtree(tmpdir, ignore_errors=True)
 
 
-def evaluate(vals, face_frames=None, fps=30.0):
+def evaluate(vals, face_frames=None, fps=30.0, max_share=None, max_run=None):
     """Score per-frame changed fractions. face_frames = set of frame indexes with a detectable template face,
-    or None (v1 behaviour: every frame counts). Returns a dict."""
+    or None (v1 behaviour: every frame counts). max_share / max_run override MAX_UNSWAPPED_SHARE / MAX_UNSWAPPED_RUN
+    (None = the module defaults). Returns a dict."""
+    max_share = MAX_UNSWAPPED_SHARE if max_share is None else max_share
+    max_run = MAX_UNSWAPPED_RUN if max_run is None else max_run
     n = len(vals)
     if face_frames is None:
         counted = list(range(n))
@@ -108,7 +113,7 @@ def evaluate(vals, face_frames=None, fps=30.0):
         seg = [i for i in range(int(sec * fps), min(n, int((sec + 1) * fps))) if i in cset]
         per_sec.append("n/a" if not seg else "%d%%" % round(100.0 * sum(1 for i in seg if swapped[i]) / len(seg)))
     share = len(unswapped) / len(counted) if counted else 1.0
-    fail = share > MAX_UNSWAPPED_SHARE or best > MAX_UNSWAPPED_RUN or not counted
+    fail = share > max_share or best > max_run or not counted
     return {"frames": n, "counted": len(counted), "excluded_no_face": len(excluded) if face_frames is not None else 0,
             "unswapped_face_frames": len(unswapped), "unswapped_share": share, "longest_run": best,
             "longest_run_at": best_at, "excluded_but_changed": len(excluded_changed) if face_frames is not None else 0,
@@ -137,7 +142,18 @@ def main():
     ap.add_argument("--frame-tolerance", type=int, default=0,
                     help="accept an output whose frame count differs from the template's by up to this many frames, MORE or FEWER (a re-encode or a two-pass render can add or drop a few), "
                          "and allow the same number of frames in the length check. The size (width and height) must still match exactly. Default 0 = exact.")
+    ap.add_argument("--max-unswapped-share", type=float, default=None,
+                    help="FAIL when more than this share (0 to 1) of the counted frames are unchanged. Default %s. Without a face map, a template whose people turn their back or hide "
+                         "a face has frames that cannot be swapped, so the worker passes a looser value." % MAX_UNSWAPPED_SHARE)
+    ap.add_argument("--max-unswapped-run", type=int, default=None,
+                    help="FAIL when more than this many counted frames in a row are unchanged. Default %d." % MAX_UNSWAPPED_RUN)
     a = ap.parse_args()
+    if a.max_unswapped_share is not None and not 0.0 <= a.max_unswapped_share <= 1.0:
+        ap.error("--max-unswapped-share must be between 0 and 1")
+    if a.max_unswapped_run is not None and a.max_unswapped_run < 0:
+        ap.error("--max-unswapped-run must be 0 or more")
+    max_share = MAX_UNSWAPPED_SHARE if a.max_unswapped_share is None else a.max_unswapped_share
+    max_run = MAX_UNSWAPPED_RUN if a.max_unswapped_run is None else a.max_unswapped_run
     extra = max(0, a.allow_extra_frames)
     tol = max(0, a.frame_tolerance)
     more, fewer = max(extra, tol), tol                    # frames the output may have MORE / FEWER than the template
@@ -164,13 +180,13 @@ def main():
 
     if len(vals) != o["frames"] and not (abs(o["frames"] - len(vals)) <= max(more, fewer) and len(vals) >= t["frames"] - fewer):
         problems.append("measured %d frames but output has %d" % (len(vals), o["frames"]))
-    r = evaluate(vals, face, o["fps"] or 30.0)
+    r = evaluate(vals, face, o["fps"] or 30.0, max_share, max_run)
     status = "FAIL" if (problems or r["status"] == "FAIL") else "PASS"
     mode = "face-map" if face is not None else "all-frames (no face map)"
     print("label=%s status=%s mode=%s frames=%d counted=%d excluded_no_face=%d unswapped_face_frames=%d (%.1f%%) "
-          "longest_unswapped_run=%d (starts frame %d) mean_changed=%.4f%%"
+          "longest_unswapped_run=%d (starts frame %d) mean_changed=%.4f%% limits=share<=%.1f%%,run<=%d"
           % (a.label, status, mode, r["frames"], r["counted"], r["excluded_no_face"], r["unswapped_face_frames"],
-             100 * r["unswapped_share"], r["longest_run"], r["longest_run_at"], 100 * r["mean_changed"]))
+             100 * r["unswapped_share"], r["longest_run"], r["longest_run_at"], 100 * r["mean_changed"], 100 * max_share, max_run))
     print("swapped coverage per second (face frames only): " + " ".join(r["per_second"]))
     if face is None:
         print("NOTE: no --face-map given, so template frames without a face count as failures (v1 behaviour).")

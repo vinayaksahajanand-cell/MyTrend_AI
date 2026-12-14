@@ -1,5 +1,6 @@
 """Template registry: one JSON entry per template; the worker refuses a template whose file hash differs or whose duration exceeds the limit.
-Mask setting per template (owner decision 2026-11-30): "occlusion" = box + occlusion mask (needs xseg_1); "box" = box mask only."""
+Mask setting per template (owner decision 2026-11-30): "occlusion" = box + occlusion mask (needs xseg_1); "box" = box mask only; "region" (2026-12-14) = box + the face-region mask without
+the lips (needs bisenet_resnet_34). An entry may also list `segments` (parts with their own settings); see worker.config.Segment."""
 from __future__ import annotations
 
 import hashlib
@@ -9,7 +10,7 @@ import re
 from dataclasses import dataclass
 from typing import Dict, Optional, Tuple
 
-from .config import Enhancer, FaceSlot, Limits
+from .config import MASKS, MAX_SEGMENTS, Enhancer, FaceSlot, Limits, Segment
 from .errors import Code, JobError
 
 ID_RE = re.compile(r"^[a-z0-9_]{1,40}$")
@@ -24,7 +25,7 @@ class Template:
     fps: float
     width: int
     height: int
-    mask: str                 # "occlusion" | "box"
+    mask: str                 # "occlusion" | "box" | "region"
     active: bool = True
     face_map: Optional[str] = None
     note: str = ""
@@ -35,6 +36,7 @@ class Template:
     mask_padding: Optional[Tuple[int, int, int, int]] = None    # FaceFusion --face-mask-padding top right bottom left (whole percents 0 to 100); None = no flag
     detector_score: Optional[float] = None                      # FaceFusion --face-detector-score (0.1 to 0.9, steps of 0.05): lower finds more turned faces, and more false ones; None = no flag (FaceFusion's 0.5)
     enhancer: Optional[Enhancer] = None                         # add FaceFusion's face enhancer (a two-person template runs it in both passes) (None = swapper only, the default and the unchanged command)
+    segments: Optional[Tuple[Segment, ...]] = None              # parts of the template with their own settings (None = the whole clip is one part: the default and the unchanged command)
 
     @property
     def duration_s(self) -> float:
@@ -76,6 +78,48 @@ def _parse_enhancer(e: dict, faces: int):
 
 
 SLOT_KEYS = {"order", "position", "reference_frame", "distance", "mode"}
+SEGMENT_KEYS = {"start", "end", "mask", "face_slots", "enhancer", "mask_blur", "mask_padding", "detector_score"}
+
+
+def _parse_segments(e: dict, faces: int, slots, mask: str, enhancer, blur, pad, score):
+    """The optional `segments` list of a registry entry -> a tuple of Segment, or None. Each part lists start and end (end exclusive) and any of mask, face_slots, enhancer, mask_blur, mask_padding,
+    detector_score; a key left out is INHERITED from the entry itself, a key set to null means "none" (no enhancer, FaceFusion's own value). The parts must cover the entry's frames exactly. An OLDER
+    worker never looks at this key (it renders the whole clip with the entry's own settings), so this stays safe for a worker that has not been updated."""
+    raw = e.get("segments")
+    if raw is None:
+        return None
+    frames = int(e["frames"])
+    if not isinstance(raw, list) or not 2 <= len(raw) <= MAX_SEGMENTS:
+        raise ValueError("segments must be a list of 2 to %d parts" % MAX_SEGMENTS)
+    out = []
+    nxt = 0
+    for i, s in enumerate(raw):
+        if not isinstance(s, dict) or set(s) - SEGMENT_KEYS:
+            raise ValueError("segment %d must be an object with only: %s" % (i + 1, ", ".join(sorted(SEGMENT_KEYS))))
+        for k in ("start", "end"):
+            if isinstance(s.get(k), bool) or not isinstance(s.get(k), int):
+                raise ValueError("segment %d needs a whole number %s" % (i + 1, k))
+        if s["start"] != nxt:
+            raise ValueError("segment %d must start at frame %d (the parts must follow each other with no gap or overlap)" % (i + 1, nxt))
+        nxt = s["end"]
+        m = s.get("mask", mask)
+        if m not in MASKS:
+            raise ValueError("segment %d: invalid mask" % (i + 1))
+        if "face_slots" in s:
+            _, sslots = _parse_faces({"faces": faces, "face_slots": s["face_slots"]})
+        else:
+            sslots = slots
+        if "enhancer" in s:
+            enh = None if s["enhancer"] is None else _parse_enhancer({"enhancer": s["enhancer"]}, faces)
+        else:
+            enh = enhancer
+        tune = {k: s[k] for k in ("mask_blur", "mask_padding", "detector_score") if k in s}
+        b, p, sc = _parse_render_tuning(tune)
+        out.append(Segment(start=s["start"], end=s["end"], mask=m, face_slots=sslots, enhancer=enh,
+                           mask_blur=b if "mask_blur" in s else blur, mask_padding=p if "mask_padding" in s else pad, detector_score=sc if "detector_score" in s else score))
+    if nxt != frames:
+        raise ValueError("the parts must end at the template's last frame (%d), the last part ends at %d" % (frames, nxt))
+    return tuple(out)
 
 
 def _parse_faces(e: dict):
@@ -105,7 +149,7 @@ class TemplateRegistry:
             self._check_entry(t)
 
     def _check_entry(self, t: Template) -> None:
-        if not ID_RE.fullmatch(t.id) or not re.fullmatch(r"[0-9a-f]{64}", t.sha256) or t.mask not in ("occlusion", "box"):
+        if not ID_RE.fullmatch(t.id) or not re.fullmatch(r"[0-9a-f]{64}", t.sha256) or t.mask not in MASKS:
             raise ValueError("invalid template entry: %s" % t.id)
         if t.fps <= 0 or t.frames < 1 or t.width < 1 or t.height < 1:
             raise ValueError("invalid template numbers: %s" % t.id)
@@ -117,6 +161,11 @@ class TemplateRegistry:
             raise ValueError("face_slots only belong to a two-person template: %s" % t.id)
         if t.faces == 2 and (t.face_slots is None or len(t.face_slots) != 2 or t.face_slots[0] == t.face_slots[1]):
             raise ValueError("a two-person template needs two different face slots: %s" % t.id)
+        if t.segments is not None:
+            if not 2 <= len(t.segments) <= MAX_SEGMENTS or t.segments[0].start != 0 or t.segments[-1].end != t.frames or any(a.end != b.start for a, b in zip(t.segments, t.segments[1:])):
+                raise ValueError("the parts of a template must cover its frames exactly: %s" % t.id)
+            if any((s.face_slots is None) != (t.faces == 1) for s in t.segments):
+                raise ValueError("every part of a two-person template needs two face slots, and a one-person part none: %s" % t.id)
         if t.label_region is not None:
             x, y, w, h = t.label_region
             if min(x, y) < 0 or min(w, h) < 1 or x + w > t.width or y + h > t.height:
@@ -136,9 +185,11 @@ class TemplateRegistry:
         for e in doc["templates"]:
             faces, slots = _parse_faces(e)
             blur, pad, score = _parse_render_tuning(e)
+            enh = _parse_enhancer(e, faces)
+            segs = _parse_segments(e, faces, slots, e["mask"], enh, blur, pad, score)
             t = Template(id=e["id"], file=e["file"], sha256=e["sha256"], frames=int(e["frames"]), fps=float(e["fps"]), width=int(e["width"]), height=int(e["height"]),
                          mask=e["mask"], active=bool(e.get("active", True)), face_map=e.get("face_map"), note=e.get("note", ""),
-                         label_region=tuple(int(v) for v in e["label_region"]) if e.get("label_region") else None, faces=faces, face_slots=slots, enhancer=_parse_enhancer(e, faces), mask_blur=blur, mask_padding=pad, detector_score=score)
+                         label_region=tuple(int(v) for v in e["label_region"]) if e.get("label_region") else None, faces=faces, face_slots=slots, enhancer=enh, mask_blur=blur, mask_padding=pad, detector_score=score, segments=segs)
             if t.id in items:
                 raise ValueError("duplicate template id: " + t.id)
             items[t.id] = t

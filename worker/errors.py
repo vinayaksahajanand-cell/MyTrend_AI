@@ -66,10 +66,11 @@ _TABLE = {
 class JobError(Exception):
     """Carries a Code and an INTERNAL detail (never shown to users)."""
 
-    def __init__(self, code: Code, detail: str = "") -> None:
+    def __init__(self, code: Code, detail: str = "", reason: str = "") -> None:
         super().__init__("%s: %s" % (code.value, detail))
         self.code = code
         self.detail = detail
+        self.reason = reason            # OPTIONAL short text that is safe for the worker log: built only from fixed words and numbers, never from a path, host or free text
 
 
 def user_message(code: Code) -> str:

@@ -1,7 +1,7 @@
 """Runner interface, the real FaceFusion command builder, and a hard-timeout process runner.
 
 The command is the approved pipeline of scripts/pod_experiments/run_movie.sh: swapper only (no enhancer), hyperswap_1a_256, largest face first,
-cuda, libx264 quality 90; mask per template ("occlusion" adds the occlusion mask with xseg_1, "box" is the box mask only). No --face-swapper-weight and no
+cuda, libx264 quality 90; mask per template ("occlusion" adds the occlusion mask with xseg_1, "box" is the box mask only, "region" adds the face-region mask without lips). No --face-swapper-weight and no
 other tuning flag (the identity-dominance work is deferred). The command is a list (never a shell string), built only from paths the worker itself
 created. It NEVER downloads a model: the worker must make sure the models exist (the image + verified fetch do that).
 
@@ -21,10 +21,11 @@ import tempfile
 import threading
 import time
 from abc import ABC, abstractmethod
+import dataclasses
 from dataclasses import dataclass
 from typing import Callable, List, Optional, Sequence, Tuple
 
-from .config import Enhancer, FaceSlot
+from .config import MASKS, Enhancer, FaceSlot, Segment
 from .errors import Code, JobError
 from .gpu import GpuSampler
 
@@ -35,7 +36,7 @@ class RunSpec:
     source_path: str
     template_path: str
     output_path: str
-    mask: str            # "occlusion" | "box"
+    mask: str            # "occlusion" | "box" | "region"
     timeout_s: float
     temp_path: Optional[str] = None   # FaceFusion --temp-path: a per-job folder INSIDE the worker work folder (removed with it)
     source_path_2: Optional[str] = None            # a two-person template: the second person's photo (pass 2); None = the usual one-person job
@@ -44,6 +45,7 @@ class RunSpec:
     mask_blur: Optional[float] = None              # per-template FaceFusion tuning (see worker/templates.py); None = no flag, the unchanged command
     mask_padding: Optional[Tuple[int, int, int, int]] = None
     detector_score: Optional[float] = None
+    segments: Optional[Tuple[Segment, ...]] = None    # a template with parts: each part is cut out, rendered with its own settings and the parts are joined again (None = one render, the unchanged path)
 
 
 @dataclass
@@ -72,12 +74,14 @@ class Runner(ABC):
     def run(self, spec: RunSpec) -> RunResult: ...
 
 
+REGION_MASK_REGIONS = ("skin", "left-eyebrow", "right-eyebrow", "left-eye", "right-eye", "nose")      # no "mouth", "upper-lip", "lower-lip"
+SEGMENT_CRF = "12"             # the cut parts and the joined result are re-encoded at a high quality (FaceFusion's own output is quality 90 and is encoded again anyway)
 PIXEL_BOOST = "512x512"        # mandatory in the standard rendering configuration (see the module docstring); never configurable per job
 
 
 def build_facefusion_command(spec: RunSpec, python: str = "python") -> List[str]:
-    if spec.mask not in ("occlusion", "box"):
-        raise ValueError("mask must be 'occlusion' or 'box'")
+    if spec.mask not in MASKS:
+        raise ValueError("mask must be 'box', 'occlusion' or 'region'")
     processors = ["face_swapper", "face_enhancer"] if spec.enhancer else ["face_swapper"]
     enhancer_flags = ["--face-enhancer-model", spec.enhancer.model, "--face-enhancer-blend", str(spec.enhancer.blend)] if spec.enhancer else []
     cmd = [python, "facefusion.py", "headless-run", "-s", spec.source_path, "-t", spec.template_path, "-o", spec.output_path,
@@ -86,6 +90,8 @@ def build_facefusion_command(spec: RunSpec, python: str = "python") -> List[str]
            "--execution-providers", "cuda", "--output-video-encoder", "libx264", "--output-video-quality", "90"]
     if spec.mask == "occlusion":
         cmd += ["--face-mask-types", "box", "occlusion", "--face-occluder-model", "xseg_1"]
+    elif spec.mask == "region":      # measured on CPU (HUG kiss frames): skin, brows, eyes and nose are swapped, the lips and mouth stay the original, so two faces that touch do not blend into a haze
+        cmd += ["--face-mask-types", "box", "region", "--face-parser-model", "bisenet_resnet_34", "--face-mask-regions", *REGION_MASK_REGIONS]
     else:
         cmd += ["--face-mask-types", "box"]
     if spec.mask_blur is not None:
@@ -212,8 +218,9 @@ class FaceFusionRunner(Runner):
     The per-job temp folder (spec.temp_path) and any partial output are removed after success, failure and kill."""
 
     def __init__(self, ff_dir: str, python: str = "python", exec_fn: Callable = run_command_with_timeout,
-                 no_face_markers: Sequence[str] = DEFAULT_NO_FACE_MARKERS, sampler_factory: Callable[[], GpuSampler] = GpuSampler) -> None:
+                 no_face_markers: Sequence[str] = DEFAULT_NO_FACE_MARKERS, sampler_factory: Callable[[], GpuSampler] = GpuSampler, ffmpeg: str = "ffmpeg") -> None:
         self.ff_dir, self.python, self.exec_fn, self.no_face_markers = ff_dir, python, exec_fn, tuple(no_face_markers)
+        self.ffmpeg = ffmpeg                                   # only used for a template with parts (cut and join)
         self.sampler_factory = sampler_factory
 
     def command(self, spec: RunSpec) -> List[str]:
@@ -260,26 +267,17 @@ class FaceFusionRunner(Runner):
                 raise RunnerFailure(Code.INPUT_MISSING, "missing input file")
         if os.path.exists(spec.output_path):
             raise RunnerFailure(Code.INTERNAL, "output path already exists")        # never overwrite
+        if spec.segments:
+            return self._run_segments(spec)
         if spec.temp_path:
             os.makedirs(spec.temp_path, exist_ok=True)
-        cmds = self.commands(spec)
         inter = self._intermediate(spec) if duo else None
         if inter and os.path.exists(inter):
             raise RunnerFailure(Code.INTERNAL, "intermediate path already exists")
         sampler = self.sampler_factory().start()
         deadline = time.monotonic() + spec.timeout_s
         try:
-            seconds = []
-            tail = ""
-            for n, cmd in enumerate(cmds):
-                out_path = inter if (duo and n == 0) else spec.output_path
-                left = deadline - time.monotonic()
-                if left <= 0:
-                    raise RunnerTimeout("render exceeded %.0f s" % spec.timeout_s)
-                tail = self._one_pass(cmd, left, out_path, Code.NO_FACE_2 if n == 1 else Code.NO_FACE)    # pass 2 = the SECOND photo: its own error code
-                m = _PROC_RE.findall(tail)
-                if m:
-                    seconds.append(float(m[-1]))
+            seconds, tail = self._passes(spec, deadline)
             peak_mem, peak_util = sampler.stop()
             return RunResult(processing_seconds=sum(seconds) if seconds else None, log_tail=tail[-500:], gpu_mem_peak_mib=peak_mem, gpu_util_peak_pct=peak_util)
         finally:
@@ -288,6 +286,107 @@ class FaceFusionRunner(Runner):
                 self._discard_partial(inter)
             if spec.temp_path:
                 shutil.rmtree(spec.temp_path, ignore_errors=True)
+
+    def _passes(self, spec: RunSpec, deadline: float) -> Tuple[List[float], str]:
+        """The one or two FaceFusion passes of ONE render (a whole template, or one part of it). Returns (FaceFusion's own processing seconds per pass, last log tail)."""
+        duo = spec.source_path_2 is not None
+        cmds = self.commands(spec)
+        inter = self._intermediate(spec) if duo else None
+        seconds: List[float] = []
+        tail = ""
+        for n, cmd in enumerate(cmds):
+            out_path = inter if (duo and n == 0) else spec.output_path
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise RunnerTimeout("render exceeded %.0f s" % spec.timeout_s)
+            tail = self._one_pass(cmd, left, out_path, Code.NO_FACE_2 if n == 1 else Code.NO_FACE)    # pass 2 = the SECOND photo: its own error code
+            m = _PROC_RE.findall(tail)
+            if m:
+                seconds.append(float(m[-1]))
+        return seconds, tail
+
+    # ---- a template with parts (segments): cut each part out, render it with its own settings, join the parts and put the template's sound back ----
+    def _exec(self, cmd: List[str], timeout_s: float) -> Tuple[int, str, bool]:
+        try:
+            if self.cancel is not None:
+                return self.exec_fn(cmd, self.ff_dir, timeout_s, cancel=self.cancel)
+            return self.exec_fn(cmd, self.ff_dir, timeout_s)
+        except RunnerCancelled:
+            raise RunnerFailure(Code.WORKER_LOST, "worker shutting down, render stopped")      # retryable: the job goes back to the queue
+
+    def _ffmpeg(self, args: List[str], deadline: float, what: str, timeout_s: float) -> None:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise RunnerTimeout("render exceeded %.0f s" % timeout_s)
+        rc, tail, timed_out = self._exec([self.ffmpeg, "-v", "error", "-y"] + args, left)
+        if timed_out:
+            raise RunnerTimeout("render exceeded %.0f s" % timeout_s)
+        if rc != 0:
+            raise RunnerFailure(Code.RUNNER_FAILED, "%s failed (exit %s): %s" % (what, rc, tail[-200:]))
+
+    @staticmethod
+    def _slot_in_part(slot: FaceSlot, seg: Segment) -> FaceSlot:
+        """The slot as FaceFusion sees it inside the part's own clip: a reference frame is a number of the WHOLE template, so the part's first frame is subtracted (kept inside the part)."""
+        if slot.mode != "reference":
+            return slot
+        return dataclasses.replace(slot, reference_frame=min(max(slot.reference_frame - seg.start, 0), seg.end - seg.start - 1))
+
+    def segment_spec(self, spec: RunSpec, seg: Segment, index: int, clip: str, out: str, work: str) -> RunSpec:
+        duo = spec.source_path_2 is not None
+        if duo and seg.face_slots is None:
+            raise RunnerFailure(Code.INTERNAL, "a part of a two-person template has no face slots")
+        slots = tuple(self._slot_in_part(s, seg) for s in seg.face_slots) if duo else None
+        return RunSpec(spec.job_id, spec.source_path, clip, out, seg.mask, spec.timeout_s, os.path.join(work, "ff%d" % index), spec.source_path_2, slots, seg.enhancer,
+                       seg.mask_blur, seg.mask_padding, seg.detector_score)
+
+    @staticmethod
+    def cut_args(template: str, seg: Segment, clip: str) -> List[str]:
+        """Frames start to end-1 of the template, frame-exact: the labelled template is a constant frame rate from time 0 (the Publish step makes it so), so the frame NUMBER is the position."""
+        return ["-i", template, "-vf", "select='between(n\\,%d\\,%d)',setpts=N/FRAME_RATE/TB" % (seg.start, seg.end - 1), "-an", "-c:v", "libx264", "-crf", SEGMENT_CRF, "-preset", "veryfast",
+                "-pix_fmt", "yuv420p", clip]
+
+    def _run_segments(self, spec: RunSpec) -> RunResult:
+        work = spec.temp_path or (spec.output_path + ".parts")
+        os.makedirs(work, exist_ok=True)
+        sampler = self.sampler_factory().start()
+        deadline = time.monotonic() + spec.timeout_s
+        outs: List[str] = []
+        try:
+            seconds: List[float] = []
+            tail = ""
+            for i, seg in enumerate(spec.segments):
+                clip, out = os.path.join(work, "part%d_in.mp4" % i), os.path.join(work, "part%d_out.mp4" % i)
+                self._ffmpeg(self.cut_args(spec.template_path, seg, clip), deadline, "cutting part %d" % (i + 1), spec.timeout_s)
+                sub = self.segment_spec(spec, seg, i, clip, out, work)
+                if sub.temp_path:
+                    os.makedirs(sub.temp_path, exist_ok=True)
+                try:
+                    sec, tail = self._passes(sub, deadline)
+                finally:
+                    self._discard_partial(clip)
+                    inter = self._intermediate(sub) if sub.source_path_2 is not None else None
+                    if inter:
+                        self._discard_partial(inter)
+                    if sub.temp_path:
+                        shutil.rmtree(sub.temp_path, ignore_errors=True)
+                seconds += sec
+                outs.append(out)
+            listing = os.path.join(work, "parts.txt")
+            with open(listing, "w", encoding="utf-8", newline="\n") as fh:
+                for o in outs:
+                    fh.write("file '%s'\n" % o.replace("\\", "/").replace("'", "'\\''"))
+            self._ffmpeg(["-f", "concat", "-safe", "0", "-i", listing, "-i", spec.template_path, "-map", "0:v:0", "-map", "1:a?", "-c:v", "libx264", "-crf", SEGMENT_CRF, "-preset", "veryfast",
+                          "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", spec.output_path], deadline, "joining the parts", spec.timeout_s)
+            if not os.path.isfile(spec.output_path) or os.path.getsize(spec.output_path) == 0:
+                raise RunnerFailure(Code.OUTPUT_INVALID, "no output file")
+            peak_mem, peak_util = sampler.stop()
+            return RunResult(processing_seconds=sum(seconds) if seconds else None, log_tail=tail[-500:], gpu_mem_peak_mib=peak_mem, gpu_util_peak_pct=peak_util)
+        except BaseException:
+            self._discard_partial(spec.output_path)
+            raise
+        finally:
+            sampler.stop()
+            shutil.rmtree(work, ignore_errors=True)
 
     @staticmethod
     def _discard_partial(path: str) -> None:

@@ -131,6 +131,8 @@ def config_from_env(environ: Mapping[str, str]) -> Dict:
         "verify_swap_script": environ.get("VERIFY_SWAP_SCRIPT", "/opt/mytrend/verify_swap.py"),
         "checker_python": environ.get("CHECKER_PYTHON", "python3"),
         "label_tolerance": _num(environ, "LABEL_TOLERANCE", 6.0, 0.5, 30.0),
+        "max_unswapped_pct": _num(environ, "OUTPUT_MAX_UNSWAPPED_PCT", 15.0, 1.0, 50.0),      # % of frames that may be unchanged (people turned away, a hidden face) before the output counts as unswapped
+        "max_unswapped_run": int(_num(environ, "OUTPUT_MAX_UNSWAPPED_RUN", 48, 1, 120)),      # unchanged frames in a row that are still accepted (48 = 2 s at 24 fps)
         "frame_tolerance": int(_num(environ, "OUTPUT_FRAME_TOLERANCE", 10, 0, 30)),      # frames the output may have more or fewer than the template (output check and label check)
         "rate_per_hour": _num(environ, "RATE_PER_HOUR", -1.0, -1.0, 100.0),
         "execution_budget_s": _num(environ, "EXECUTION_BUDGET_S", 570.0, 30.0, 86400.0),
@@ -244,7 +246,8 @@ def build_components(cfg: Mapping, environ: Optional[Mapping[str, str]] = None, 
         masks = [registry.get(t).mask for t in registry.ids()]
         models = ModelPreflight(cfg["models_dir"], parse_manifest(cfg["manifest_sha"], cfg["manifest_crc"]), required_for(masks, [registry.get(t).enhancer.model for t in registry.ids() if registry.get(t).enhancer]))
     runner = override.get("runner") or FaceFusionRunner(cfg["ff_dir"], cfg["ff_python"])
-    checker = override.get("checker") or VerifySwapChecker(cfg["verify_swap_script"], cfg.get("checker_python", "python3"), fast=True, frame_tolerance=cfg.get("frame_tolerance", 10))   # no duplicate decoding (see checks.py)
+    checker = override.get("checker") or VerifySwapChecker(cfg["verify_swap_script"], cfg.get("checker_python", "python3"), fast=True, frame_tolerance=cfg.get("frame_tolerance", 10),
+                                                                                      max_unswapped_share=cfg.get("max_unswapped_pct", 15.0) / 100.0, max_unswapped_run=cfg.get("max_unswapped_run", 48))   # no duplicate decoding (see checks.py)
     finalizer = override.get("finalizer") or LabelBakedFinalizer(cfg.get("label_tolerance", 6.0), max_extra_frames=cfg.get("frame_tolerance", 10), max_fewer_frames=cfg.get("frame_tolerance", 10))
     decoder = override.get("decoder") or FfmpegDecodeChecker()
     costlog = CostLog(cfg["cost_log"], cfg.get("rate_per_hour"))

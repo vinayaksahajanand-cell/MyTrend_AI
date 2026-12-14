@@ -13,6 +13,7 @@ import { ApiError } from "./errors";
 import { ADMIN_ID_RE, ADMIN_MAX_SECONDS, emptyState, ffprobeFacts, locked, readJson, writeJsonAtomic, type AdminConfig, type Facts, type Probe, type State } from "./admin_templates";
 import { requireFaceSlotWorker, toFaceSlots } from "./face_selection";
 import { requireNewWorkerForDuoEnhancer, toRegistryFields } from "./render_settings";
+import { requireNewWorkerForSegments, toRegistrySegments } from "./segments";
 import { S3Storage } from "./storage_s3";
 import { s3RegionFromEnv } from "./runtime";
 
@@ -104,6 +105,7 @@ export function publishTemplate(cfg: AdminConfig, id: string, deps: PublishDeps 
     const up = e.upload;
     requireFaceSlotWorker(c.faces === 2 ? c.face_selection : undefined);
     requireNewWorkerForDuoEnhancer(c.render_settings, c.faces);
+    requireNewWorkerForSegments(c.segments, c.render_settings, c.faces);
     if (!(up.facts.duration_s <= ADMIN_MAX_SECONDS + 0.0001)) throw bad(`the video is longer than ${ADMIN_MAX_SECONDS} seconds`);
     const srcFile = path.join(cfg.dir, "uploads", id, up.sha256 + ".mp4");
     const src = await fs.readFile(srcFile).catch(() => null);
@@ -118,12 +120,13 @@ export function publishTemplate(cfg: AdminConfig, id: string, deps: PublishDeps 
     const pubDir = path.join(cfg.dir, "published");
     const tmp = path.join(pubDir, "templates", `.bake-${process.pid}-${Date.now()}.mp4`);
     await fs.mkdir(path.dirname(tmp), { recursive: true });
-    let baked: Buffer; let facts: Facts;
+    let baked: Buffer; let facts: Facts; let segments: Array<Record<string, unknown>> | null = null;
     try {
       try { await bake(srcFile, tmp, labelPath, region); facts = await probe(tmp); }
       catch { throw new ApiError("INTERNAL", "bake failed", 500, "The AI label could not be added to the video (is ffmpeg installed on the server?)."); }
       // Size must match exactly. The frame count may differ by up to 5 (a source with a start offset can lose its first frame); the registry records the labelled copy's own count.
       if (facts.width !== up.facts.width || facts.height !== up.facts.height || Math.abs(facts.frames - up.facts.frames) > MAX_FRAME_DRIFT) throw new ApiError("INTERNAL", "bake mismatch", 500, `The labelled video differs from the original (original ${up.facts.width}x${up.facts.height}, ${up.facts.frames} frames; labelled ${facts.width}x${facts.height}, ${facts.frames} frames), so nothing was published. Re-export the video with a constant 30 fps and try again.`);
+      segments = c.segments?.length ? toRegistrySegments(c.segments, facts.frames, c.faces) : null;     // checked against the LABELLED copy's frame count; refused here, before anything is written
       baked = await fs.readFile(tmp);
     } catch (err) { await fs.rm(tmp, { force: true }); throw err; }
     const bsha = sha256(baked);
@@ -132,7 +135,7 @@ export function publishTemplate(cfg: AdminConfig, id: string, deps: PublishDeps 
     await fs.rename(tmp, finalPath);
 
     const entry: RegEntry = { id, file, sha256: bsha, frames: facts.frames, fps: facts.fps, width: facts.width, height: facts.height, ...toRegistryFields(c.render_settings), faces: c.faces, active: true, label_region: region,
-      ...(c.faces === 2 && toFaceSlots(c.face_selection) ? { face_slots: toFaceSlots(c.face_selection) } : {}),
+      ...(c.faces === 2 && toFaceSlots(c.face_selection) ? { face_slots: toFaceSlots(c.face_selection) } : {}), ...(segments ? { segments } : {}),
       source_sha256: up.sha256, note: `Published by the production admin. Source file sha256 ${up.sha256.slice(0, 16)}.` };
     const regFile = path.join(pubDir, "registry.json"), catFile = path.join(pubDir, "catalog.json");
     const base = parseRegistry(store ? await store.get(REGISTRY_KEY) : (await fs.readFile(regFile).catch(() => null)));    // the bucket's registry is the truth the worker reads

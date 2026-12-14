@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { API_BASE as APP_API_BASE } from "../api.ts";
 
-import { fetchStagedVideo, listDevices, removeDevice, type AdminDevice, AdminApiError, createPartner, deleteStaged, listPartners, listPublished, listStaged, publishTemplate, removeFromLive, rejectTemplate, setSlotLabels, revokePartner, setFaceSelection, setRenderSettings, stageTemplate, type FaceSelection, type Partner, type RenderSettings, type PublishedList, type StagedTemplate } from "../adminApi.ts";
+import { fetchStagedVideo, listDevices, removeDevice, type AdminDevice, AdminApiError, createPartner, deleteStaged, listPartners, listPublished, listStaged, publishTemplate, removeFromLive, rejectTemplate, setSlotLabels, revokePartner, setFaceSelection, setRenderSettings, setSegments, stageTemplate, type FaceSelection, type SegmentPart, type Partner, type RenderSettings, type PublishedList, type StagedTemplate } from "../adminApi.ts";
 import { NEW_CATEGORY, categoryChoices, categoryLabel, slugCategory } from "../categories.ts";
 
 // The admin page may talk to a different API than the rest of the app (VITE_ADMIN_API_BASE_URL, e.g. the production server) while Templates and My videos keep using the local one. Without it, both use VITE_API_BASE_URL.
@@ -29,7 +29,8 @@ function RenderForm({ t, busy, onSave }: { t: StagedTemplate; busy: boolean; onS
   return <details className="render-form" data-testid={`render-${t.id}`}>
     <summary className="small">Render settings{dirty ? " (unsaved)" : cur.mask !== "box" || cur.mask_blur !== undefined || cur.mask_padding || cur.detector_score !== undefined || cur.enhancer ? " (custom)" : ""}</summary>
     <label className="small">Mask <select value={mask} onChange={(e) => setMask(e.target.value as RenderSettings["mask"])}>
-      <option value="box">Box (default)</option><option value="occlusion">Occlusion (keeps hands and hair in front of the face)</option></select></label>
+      <option value="box">Box (default)</option><option value="occlusion">Occlusion (keeps hands and hair in front of the face)</option>
+      <option value="region">Region, no lips (for kissing scenes; needs the new worker)</option></select></label>
     <label className="small">Mask blur (0 to 1, empty = default 0.3) {num(blur, setBlur, { min: 0, max: 1, step: 0.05 })}</label>
     <label className="small"><input type="checkbox" checked={padOn} onChange={(e) => setPadOn(e.target.checked)} /> Mask padding % (top, right, bottom, left)</label>
     {padOn && <span className="small">{pad.map((v, i) => <span key={i}>{num(v, (x) => setPad((p) => p.map((q, j) => (j === i ? x : q))), { min: 0, max: 100, step: 1 })} </span>)}</span>}
@@ -58,6 +59,44 @@ function FaceSelect({ t, busy, onSave }: { t: StagedTemplate; busy: boolean; onS
     {mode === "position" && <p className="muted small">Needs the worker built on or after 2026-12-10, and <code>ADMIN_WORKER_FACE_SLOT_MODE=1</code> on this server.</p>}
     <button disabled={busy || !dirty} onClick={() => onSave(sel)}>Save</button>
   </div>;
+}
+
+type PartDraft = { start: string; mask: SegmentPart["mask"]; mode: FaceSelection["mode"]; frame: string; dist: string; swap: boolean; enh: boolean; blend: string };
+const draftOf = (p: SegmentPart): PartDraft => ({ start: String(p.start), mask: p.mask, mode: p.face_selection?.mode ?? "default", frame: String(p.face_selection?.mode === "reference" ? p.face_selection.reference_frame : 0),
+  dist: String(p.face_selection?.mode === "reference" ? p.face_selection.distance : 0.3), swap: !!(p.face_selection && p.face_selection.mode !== "default" && p.face_selection.swap), enh: !!p.enhancer, blend: String(p.enhancer?.blend ?? 50) });
+const partOf = (d: PartDraft, faces: 1 | 2): SegmentPart => ({ start: Number(d.start), mask: d.mask,
+  ...(faces === 2 ? { face_selection: (d.mode === "reference" ? { mode: "reference" as const, reference_frame: Number(d.frame), distance: Number(d.dist), ...(d.swap ? { swap: true } : {}) } : d.mode === "position" ? { mode: "position" as const, ...(d.swap ? { swap: true } : {}) } : { mode: "default" as const }) as FaceSelection } : {}),
+  enhancer: d.enh ? { model: "gfpgan_1.4" as const, blend: Number(d.blend) } : null });
+
+/** PARTS of ONE template: each stretch of frames gets its own face selection, mask and enhancer (for example a front-facing part and a turned / kissing part). Saved on their own; they apply at the next Publish. */
+function PartsForm({ t, busy, onSave }: { t: StagedTemplate; busy: boolean; onSave: (parts: SegmentPart[]) => void }) {
+  const cur = t.segments ?? [];
+  const [drafts, setDrafts] = useState<PartDraft[]>(cur.map(draftOf));
+  const next = drafts.map((d) => partOf(d, t.faces));
+  const dirty = JSON.stringify(next) !== JSON.stringify(cur);
+  const set = (i: number, patch: Partial<PartDraft>) => setDrafts((ds) => ds.map((d, j) => (j === i ? { ...d, ...patch } : d)));
+  const blank = (start: number): PartDraft => ({ start: String(start), mask: "box", mode: "default", frame: "0", dist: "0.3", swap: false, enh: false, blend: "50" });
+  const add = () => setDrafts((ds) => (ds.length === 0 ? [blank(0), blank(Math.max(6, Math.round((t.frames ?? 60) / 2)))] : [...ds, blank(Number(ds[ds.length - 1].start) + 12)]));
+  const lastEnd = t.frames ?? "the last frame";
+  return <details className="parts-form" data-testid={`parts-${t.id}`}>
+    <summary className="small">Parts{dirty ? " (unsaved)" : cur.length ? ` (${cur.length} parts)` : " (none)"}</summary>
+    <p className="muted small">Use parts when one setting cannot suit the whole clip, for example front-facing frames first and a turned or kissing stretch after. Each part runs from its start frame to the next part's start; the last part runs to the end{t.frames ? ` (${t.frames} frames at ${t.fps} fps)` : ""}. Each part needs at least 6 frames. Parts need the new worker and <code>ADMIN_WORKER_SEGMENTS=1</code> on this server.</p>
+    {drafts.map((d, i) => <div key={i} className="part-row small" data-testid={`part-${t.id}-${i}`}>
+      <strong>Part {i + 1}</strong> from frame <input type="number" min={0} step={1} value={d.start} disabled={i === 0} onChange={(e) => set(i, { start: e.target.value })} style={{ width: "5em" }} aria-label={`Part ${i + 1} start frame`} /> to {i + 1 < drafts.length ? `frame ${drafts[i + 1].start}` : `${lastEnd}`}
+      <label> Mask <select value={d.mask} onChange={(e) => set(i, { mask: e.target.value as SegmentPart["mask"] })} aria-label={`Part ${i + 1} mask`}>
+        <option value="box">Box</option><option value="occlusion">Occlusion</option><option value="region">Region, no lips</option></select></label>
+      {t.faces === 2 && <label> Faces <select value={d.mode} onChange={(e) => set(i, { mode: e.target.value as FaceSelection["mode"] })} aria-label={`Part ${i + 1} face selection`}>
+        <option value="default">Default</option><option value="position">Left / right position</option><option value="reference">Tuned reference</option></select></label>}
+      {t.faces === 2 && d.mode === "reference" && <span> frame <input type="number" min={0} max={100000} step={1} value={d.frame} onChange={(e) => set(i, { frame: e.target.value })} style={{ width: "5em" }} /> distance <input type="number" min={0.05} max={1} step={0.05} value={d.dist} onChange={(e) => set(i, { dist: e.target.value })} style={{ width: "4.5em" }} /></span>}
+      {t.faces === 2 && d.mode !== "default" && <label title="Use when the people stand on the opposite sides from another part, so the same photo stays on the same person"> <input type="checkbox" checked={d.swap} onChange={(e) => set(i, { swap: e.target.checked })} /> Swap photos (photo 1 on the other person)</label>}
+      <label> <input type="checkbox" checked={d.enh} onChange={(e) => set(i, { enh: e.target.checked })} /> Enhancer</label>
+      {d.enh && <input type="number" min={1} max={100} step={1} value={d.blend} onChange={(e) => set(i, { blend: e.target.value })} style={{ width: "4em" }} aria-label={`Part ${i + 1} enhancer strength`} />}
+      {drafts.length > 2 && i > 0 && <button className="link" onClick={() => setDrafts((ds) => ds.filter((_, j) => j !== i))}>Remove</button>}
+    </div>)}
+    <button disabled={busy || drafts.length >= 6} onClick={add}>{drafts.length === 0 ? "Split into parts" : "Add a part"}</button>
+    <button disabled={busy || !dirty || drafts.length === 1} onClick={() => onSave(next)}>Save parts</button>
+    {cur.length > 0 && <button className="link" disabled={busy} onClick={() => onSave([])}>Remove all parts</button>}
+  </details>;
 }
 type Who = "Person" | "Woman" | "Man";
 const WHO: Who[] = ["Person", "Woman", "Man"];
@@ -155,6 +194,13 @@ export function ProdAdmin() {
       setMsg({ ok: true, text: `Saved the render settings for ${t.id}. Click Publish (again) to apply them to users.` });
     });
   }
+  function onPartsSave(t: StagedTemplate, parts: SegmentPart[]) {
+    guard("Save parts", async () => {
+      const u = await setSegments(fetch, API_BASE, token, t.id, parts);
+      setRows((rs) => (rs ?? []).map((x) => (x.id === u.id ? u : x)));
+      setMsg({ ok: true, text: parts.length ? `Saved ${parts.length} parts for ${t.id}. Click Publish (again) to apply them to users.` : `Removed the parts of ${t.id}. Click Publish (again) to apply it to users.` });
+    });
+  }
   function onPublish(t: StagedTemplate) {
     if (!confirm(`Publish "${t.title}" (${t.id})? It is uploaded to the bucket and shown to users. This takes about a minute.`)) return;
     guard("Publish", async () => {
@@ -217,7 +263,7 @@ export function ProdAdmin() {
         {rows.length > 0 && <table className="adm-table"><thead><tr><th>Template</th><th>People</th><th>Length</th><th>File</th><th>Validation</th><th /></tr></thead><tbody>
           {rows.map((t) => <tr key={t.id}>
             <td><strong>{t.title}</strong><br /><code>{t.id}</code><br /><span className="pill cat">{categoryLabel(t.category)}</span>{t.partner && <><br /><span className="pill warn" title="Registered by a partner key: private to that key">partner {t.partner}</span></>}</td>
-            <td>{t.faces}{t.slot_labels && <><br /><span className="muted small">{t.slot_labels.join(" / ")}</span></>}{t.faces === 2 && <WhoIsWho key={t.id + JSON.stringify(t.slot_labels ?? null)} t={t} busy={busy} onSave={(labels) => onWhoSave(t, labels)} />}{t.faces === 2 && <FaceSelect key={t.id + JSON.stringify(t.face_selection ?? null)} t={t} busy={busy} onSave={(sel) => onFaceSave(t, sel)} />}<RenderForm key={t.id + JSON.stringify(t.render_settings ?? null)} t={t} busy={busy} onSave={(r) => onRenderSave(t, r)} /></td>
+            <td>{t.faces}{t.slot_labels && <><br /><span className="muted small">{t.slot_labels.join(" / ")}</span></>}{t.faces === 2 && <WhoIsWho key={t.id + JSON.stringify(t.slot_labels ?? null)} t={t} busy={busy} onSave={(labels) => onWhoSave(t, labels)} />}{t.faces === 2 && <FaceSelect key={t.id + JSON.stringify(t.face_selection ?? null)} t={t} busy={busy} onSave={(sel) => onFaceSave(t, sel)} />}<RenderForm key={t.id + JSON.stringify(t.render_settings ?? null)} t={t} busy={busy} onSave={(r) => onRenderSave(t, r)} /><PartsForm key={t.id + JSON.stringify(t.segments ?? null)} t={t} busy={busy} onSave={(parts) => onPartsSave(t, parts)} /></td>
             <td>{t.duration_s}s<br /><span className="muted small">{t.width}x{t.height}</span></td>
             <td>{mb(t.size_bytes)}<br /><span className="sha">{t.sha256.slice(0, 16)}</span></td>
             <td><span className={`pill ${t.validation === "pass" ? "ok" : "warn"}`}>{t.validation.replace("_", " ")}</span> <span className={`pill ${t.published ? "ok" : "warn"}`}>{t.published ? "published" : "not published"}</span>{t.approval && <> <span className={`pill ${t.approval === "approved" ? "ok" : "warn"}`}>{t.approval}</span></>}{t.reject_reason && <><br /><span className="muted small">{t.reject_reason}</span></>}</td>

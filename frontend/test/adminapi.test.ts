@@ -1,7 +1,7 @@
 // The production admin client: token handling, request shape, error mapping. No network: fetch is a fake.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { AdminApiError, adminPageEnabled, createPartner, deleteStaged, fetchStagedVideo, listPartners, listPublished, revokePartner, rejectTemplate, listStaged, removeFromLive, setFaceSelection, setSlotLabels, setRenderSettings, stageTemplate, type Fetch } from "../src/adminApi.ts";
+import { AdminApiError, adminPageEnabled, createPartner, deleteStaged, fetchStagedVideo, listPartners, listPublished, revokePartner, rejectTemplate, listStaged, removeFromLive, setFaceSelection, setSlotLabels, setRenderSettings, setSegments, stageTemplate, type Fetch } from "../src/adminApi.ts";
 
 const reply = (status: number, body: unknown): Response => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 function fake(status: number, body: unknown) { const calls: { url: string; init: RequestInit }[] = []; const f = (async (url: string, init: RequestInit) => { calls.push({ url, init }); return reply(status, body); }) as unknown as Fetch; return { f, calls }; }
@@ -55,6 +55,19 @@ describe("admin client", () => {
     assert.equal(calls[0].init.method, "POST"); assert.equal(hdr(calls[0]), "Bearer tok");
     assert.deepEqual(JSON.parse(String(calls[0].init.body)), { mask: "occlusion", mask_blur: 0.5 });
     assert.deepEqual(out.render_settings, t.render_settings);
+  });
+  it("saves the parts with POST and the token, and an empty list removes them", async () => {
+    const parts = [{ start: 0, mask: "occlusion" as const, face_selection: { mode: "reference" as const, reference_frame: 4, distance: 0.4 }, enhancer: null }, { start: 100, mask: "region" as const, face_selection: { mode: "position" as const }, enhancer: { model: "gfpgan_1.4" as const, blend: 50 } }];
+    const t = { id: "hug", faces: 2, segments: parts };
+    const { f, calls } = fake(200, { template: t });
+    const out = await setSegments(f, "https://api.example.com/", "tok", "hug", parts);
+    assert.equal(calls[0].url, "https://api.example.com/v1/admin/templates/hug/segments");
+    assert.equal(calls[0].init.method, "POST"); assert.equal(hdr(calls[0]), "Bearer tok");
+    assert.deepEqual(JSON.parse(String(calls[0].init.body)), { parts });
+    assert.deepEqual(out.segments, parts);
+    const e = fake(200, { template: { id: "hug", faces: 2 } });
+    await setSegments(e.f, "https://api.example.com", "tok", "hug", []);
+    assert.deepEqual(JSON.parse(String(e.calls[0].init.body)), { parts: [] });
   });
   it("refuses to call without a token", async () => {
     const { f, calls } = fake(200, {});
