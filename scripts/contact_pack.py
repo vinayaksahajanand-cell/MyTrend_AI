@@ -274,6 +274,81 @@ def erode(mask, radius: float):
     return cv2.erode(mask, k)
 
 
+MOUTH_ZONE_DEFAULTS = {"strength": 0.75, "reach": 0.55, "up": 0.08, "down": 0.08, "gap_on": 0.6, "gap_full": 0.3, "feather": 0.07}
+
+
+def mouth_zone_gain(gap, gap_on: float, gap_full: float) -> float:
+    """0..1: how much of the mouth-zone softening applies in a frame. `gap` is the distance of the two mouth centres in face widths (the contact timeline's number).
+    Not in contact (gap >= gap_on, or no number) -> 0; closer than gap_full -> 1; in between it ramps up smoothly, so the softening fades in as the faces approach."""
+    if gap is None or gap >= gap_on:
+        return 0.0
+    if gap <= gap_full or gap_on <= gap_full:
+        return 1.0
+    t = (gap_on - gap) / (gap_on - gap_full)
+    return float(t * t * (3 - 2 * t))
+
+
+def mouth_zone_mask(shape, lm68, reach: float, up: float, down: float, face_w: float):
+    """The band around ONE person's mouth where the swap is softened (a moustache band plus the lips and the stubble around them): an ellipse centred on the mouth that reaches
+    `reach` to each side and spans from `up` above the nose base to `down` below the lower lip. All sizes are in FACE WIDTHS, not mouth widths: in a profile kiss the mouth
+    landmarks are squeezed to a few pixels, but the swapped moustache is drawn at the full face scale. Returns (hard 0/1 mask, face width)."""
+    lm = np.asarray(lm68, np.float32)
+    fw = float(face_w)
+    c = lm[MOUTH].mean(0)
+    top = float(lm[31:36, 1].mean()) - up * fw
+    bot = float(lm[MOUTH][:, 1].max()) + down * fw
+    m = np.zeros(shape, np.float32)
+    cv2.ellipse(m, (int(round(float(c[0]))), int(round((top + bot) / 2))), (max(1, int(round(reach * fw))), max(1, int(round(0.6 * (bot - top))))), 0, 0, 360, 1.0, -1)
+    return m, fw
+
+
+MOUTH_ALIGNED_DEFAULTS = {"u0": -0.19, "v0": 0.10, "a_front": 0.26, "a_back": 0.26, "b": 0.21, "turn_on": 0.15, "turn_full": 0.30}
+
+
+def head_axes(lm68):
+    """Face-aligned axes that do not collapse when the head turns (the mouth landmarks do: in profile the mouth is a few pixels wide).
+    up = chin -> nose bridge, forward = the perpendicular that points towards the nose tip. Returns (up, forward, face_height, turn) or None for a degenerate face.
+    face_height = |nose bridge - chin| in pixels; turn = how far the nose tip sits in front of the middle of the jaw line, in face heights (about 0.1 frontal, 0.4 in profile)."""
+    lm = np.asarray(lm68, np.float32)
+    up = lm[27] - lm[8]
+    hf = float(np.linalg.norm(up))
+    if hf < 1.0:
+        return None
+    up = up / hf
+    fwd = np.array([up[1], -up[0]], np.float32)
+    turn = float(np.dot(lm[30] - lm[0:17].mean(0), fwd)) / hf
+    if turn < 0:
+        fwd, turn = -fwd, -turn
+    return up, fwd, hf, turn
+
+
+def turn_weight(turn: float, turn_on: float, turn_full: float) -> float:
+    """0 for a frontal face (turn <= turn_on), 1 for a head turned to profile (turn >= turn_full), smooth in between: the aligned moustache zone only applies to a turned head."""
+    if turn_full <= turn_on:
+        return 1.0 if turn >= turn_full else 0.0
+    t = min(1.0, max(0.0, (turn - turn_on) / (turn_full - turn_on)))
+    return float(t * t * (3 - 2 * t))
+
+
+def mouth_zone_mask_aligned(shape, lm68, u0: float, v0: float, a_front: float, a_back: float, b: float):
+    """ROTATION-AWARE band for a turned head: an ellipse in face-aligned coordinates (origin = mouth centre, v = up the face, u = towards the nose tip, unit = FACE HEIGHT).
+    It is centred u0 / v0 from the mouth (u0 < 0 = BEHIND the mouth, towards the cheek, where a swapped moustache is wrongly painted in profile), reaches a_front towards the nose
+    tip, a_back away from it and b up and down. It turns with the head and flips with it, and it stops above the chin, so the swapped beard below the mouth is not softened.
+    Returns (hard 0/1 mask, face height in pixels); an empty mask for a degenerate face."""
+    lm = np.asarray(lm68, np.float32)
+    ax = head_axes(lm)
+    if ax is None:
+        return np.zeros(shape, np.float32), 0.0
+    up, fwd, hf, _ = ax
+    c = lm[MOUTH].mean(0)
+    yy, xx = np.mgrid[0:shape[0], 0:shape[1]].astype(np.float32)
+    dx, dy = xx - c[0], yy - c[1]
+    u = (dx * fwd[0] + dy * fwd[1]) / hf - u0
+    v = (dx * up[0] + dy * up[1]) / hf - v0
+    a = np.where(u >= 0, a_front, a_back)
+    return (((u / a) ** 2 + (v / b) ** 2) <= 1.0).astype(np.float32), hf
+
+
 def contact_flags(metrics: dict, start: int, end: int, gap_on: float) -> dict:
     """Frame -> True while the two faces are in contact: the mouths are closer than gap_on face widths (with a 25 % hysteresis so a frame does not flip in and out)."""
     on, out = False, {}
@@ -454,8 +529,9 @@ def keep_masks(shape, polys_by_item: list, f: int, margin_px: float = 3.0):
     return out
 
 
-def build_frame_mattes(frame, tr: dict, f: int, in_contact: bool, front: str, opt: dict, occluder=None, keep=None):
-    """The two mattes of one frame (float 0..1) and the debug layers. tr = tracks. opt: protect_lips, protect_boundary, keep_foreground, lip_margin, boundary_margin, face_scale, feather."""
+def build_frame_mattes(frame, tr: dict, f: int, in_contact: bool, front: str, opt: dict, occluder=None, keep=None, gap=None):
+    """The two mattes of one frame (float 0..1) and the debug layers. tr = tracks. opt: protect_lips, protect_boundary, keep_foreground, lip_margin, boundary_margin, face_scale, feather,
+    and optionally mouth_zone (None = off): {persons, strength, reach, up, down, gap_on, gap_full, feather} (+ "geometry": "aligned" with "aligned": {u0, v0, a_front, a_back, b, turn_on, turn_full}: the rotation-aware band for a turned head). `gap` = the mouth-centre distance of this frame (face widths), used only by mouth_zone."""
     h, w = frame.shape[:2]
     shape = (h, w)
     pts = {p: tr[p][f] for p in PERSONS}
@@ -487,6 +563,20 @@ def build_frame_mattes(frame, tr: dict, f: int, in_contact: bool, front: str, op
             m = m * (1.0 - fg)
         if keep and keep.get(p) is not None:
             m = m * (1.0 - keep[p])                                        # a marked shape (a hand): the original pixel stays
+        mz = opt.get("mouth_zone")
+        if mz and p in mz["persons"]:
+            g = mouth_zone_gain(gap, mz["gap_on"], mz["gap_full"])
+            if g > 0:
+                zone, _ = mouth_zone_mask(shape, pts[p]["lm68"], mz["reach"], mz["up"], mz["down"], fw[p])
+                if mz.get("geometry") == "aligned":
+                    al, ax = mz["aligned"], head_axes(pts[p]["lm68"])
+                    wt = 0.0 if ax is None else turn_weight(ax[3], al["turn_on"], al["turn_full"])
+                    if wt > 0:                                              # a turned head: the rotation-aware moustache zone; a frontal one keeps the plain band (no jump while it turns)
+                        za, _ = mouth_zone_mask_aligned(shape, pts[p]["lm68"], al["u0"], al["v0"], al["a_front"], al["a_back"], al["b"])
+                        zone = wt * za + (1.0 - wt) * zone
+                zone = cv2.GaussianBlur(zone * hull[p], (0, 0), max(1.0, mz["feather"] * fw[p]))
+                m = m * (1.0 - mz["strength"] * g * zone)                  # only THIS person's swap is softened, only inside the band; the original shows through by that share
+                layers["mouth_zone_" + p] = zone * g
         sigma = max(1.0, opt["feather"] * face_w)
         out[p] = np.clip(cv2.GaussianBlur(m, (0, 0), sigma), 0, 1)
         layers["fg_" + p] = fg
@@ -509,6 +599,18 @@ def cmd_mattes(a) -> int:
     start, end = a.start, min(a.end or total, total)
     opt = {"protect_lips": not a.no_lips, "protect_boundary": not a.no_boundary, "keep_foreground": a.foreground, "lip_margin": a.lip_margin,
            "boundary_margin": a.boundary_margin, "face_scale": a.face_scale, "feather": a.feather}
+    opt["mouth_zone"] = None
+    if a.mouth_zone:
+        opt["mouth_zone"] = {"persons": list(PERSONS) if a.mouth_zone == "both" else [a.mouth_zone], "strength": a.mouth_strength, "reach": a.mouth_reach, "up": a.mouth_up,
+                             "down": a.mouth_down, "gap_on": a.mouth_gap_on, "gap_full": a.mouth_gap_full, "feather": a.mouth_feather}
+        if not 0.0 <= a.mouth_strength <= 1.0:
+            raise SystemExit("--mouth-strength must be between 0 and 1")
+        if a.mouth_geometry == "aligned":
+            if min(a.mouth_a_front, a.mouth_a_back, a.mouth_b) <= 0:
+                raise SystemExit("--mouth-a-front, --mouth-a-back and --mouth-b must be above 0")
+            opt["mouth_zone"]["geometry"] = "aligned"
+            opt["mouth_zone"]["aligned"] = {"u0": a.mouth_u0, "v0": a.mouth_v0, "a_front": a.mouth_a_front, "a_back": a.mouth_a_back, "b": a.mouth_b,
+                                            "turn_on": a.mouth_turn_on, "turn_full": a.mouth_turn_full}
     init_facefusion(a.detector_score)
     occluder = Occluder() if opt["keep_foreground"] else None
     keep_doc, keep_items = None, []
@@ -544,7 +646,8 @@ def cmd_mattes(a) -> int:
             if f >= end:
                 break
             continue                                                           # the mattes hold ONLY the frames of the part [start, end)
-        m, layers = build_frame_mattes(frame, tracks, f, flags[f], front[f], opt, occluder, keep_masks((h, w), keep_polys, f) if keep_polys else None)
+        m, layers = build_frame_mattes(frame, tracks, f, flags[f], front[f], opt, occluder, keep_masks((h, w), keep_polys, f) if keep_polys else None,
+                                       gap=(metrics.get(f) or {}).get("gap"))
         for p in PERSONS:
             writers[p].stdin.write((m[p] * 255 + 0.5).astype(np.uint8).tobytes())
         if f in dbg:
@@ -606,6 +709,28 @@ def main(argv=None) -> int:
     mt.add_argument("--face-scale", type=float, default=1.3, help="how much larger than the face box a person's swap may reach")
     mt.add_argument("--feather", type=float, default=0.012, help="edge softness in face widths")
     mt.add_argument("--detector-score", type=float, default=0.4)
+    mt.add_argument("--mouth-zone", choices=("A", "B", "both"), default="",
+                    help="soften ONE person's swap in a band around their mouth while the faces are in contact (A = the LEFT face at the anchor frame). OFF by default; leave it out to go back to the plain pack")
+    d = MOUTH_ZONE_DEFAULTS
+    mt.add_argument("--mouth-strength", type=float, default=d["strength"], help="0..1: the share of the ORIGINAL pixel shown in the band at full contact (0 = no change)")
+    mt.add_argument("--mouth-reach", type=float, default=d["reach"], help="how many FACE widths the band reaches to each side of the mouth centre")
+    mt.add_argument("--mouth-up", type=float, default=d["up"], help="the band starts this many face widths above the nose base")
+    mt.add_argument("--mouth-down", type=float, default=d["down"], help="the band ends this many face widths below the lower lip")
+    mt.add_argument("--mouth-gap-on", type=float, default=d["gap_on"], help="the band starts to fade in when the mouth centres are closer than this many face widths")
+    mt.add_argument("--mouth-gap-full", type=float, default=d["gap_full"], help="the band is at full strength when the mouth centres are closer than this many face widths")
+    mt.add_argument("--mouth-feather", type=float, default=d["feather"], help="edge softness of the band in face widths")
+    mt.add_argument("--mouth-geometry", choices=("image", "aligned"), default="image",
+                    help="image = the plain band above (default). aligned = OPTIONAL rotation-aware moustache band for a TURNED head (profile), placed behind the mouth and above the chin so the swapped beard is kept; "
+                         "a frontal face keeps the plain band. Per template, off unless chosen. Recommended: --mouth-strength 0.75; 0.90 is not recommended as a general setting "
+                         "(it lowered identity similarity on a clean-shaven reference)")
+    ad = MOUTH_ALIGNED_DEFAULTS
+    mt.add_argument("--mouth-u0", type=float, default=ad["u0"], help="aligned band centre, in FACE HEIGHTS from the mouth centre along the face (negative = behind the mouth, towards the cheek)")
+    mt.add_argument("--mouth-v0", type=float, default=ad["v0"], help="aligned band centre, in face heights UP the face from the mouth centre")
+    mt.add_argument("--mouth-a-front", type=float, default=ad["a_front"], help="aligned band half-reach towards the nose tip, in face heights")
+    mt.add_argument("--mouth-a-back", type=float, default=ad["a_back"], help="aligned band half-reach away from the nose tip, in face heights")
+    mt.add_argument("--mouth-b", type=float, default=ad["b"], help="aligned band half-height (up and down), in face heights")
+    mt.add_argument("--mouth-turn-on", type=float, default=ad["turn_on"], help="head turn (nose tip in front of the jaw line, face heights) below which a face keeps the plain band")
+    mt.add_argument("--mouth-turn-full", type=float, default=ad["turn_full"], help="head turn at which the aligned band is fully used")
     mt.add_argument("--keyframes", default="", help="JSON file of shapes to keep ORIGINAL (a hand over a face), marked on a few frames and followed between them: {\"keep\": [{\"label\", \"applies_to\": A|B|both, \"keys\": {\"200\": [[x, y], ...]}}]}")
     mt.add_argument("--debug-frames", default="")
     mt.set_defaults(fn=cmd_mattes)
