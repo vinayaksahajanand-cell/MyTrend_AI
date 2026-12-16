@@ -38,6 +38,14 @@ describe("admin client", () => {
     assert.deepEqual(JSON.parse(String(calls[0].init.body)), { mode: "reference", reference_frame: 94, distance: 0.35 });
     assert.deepEqual(out.face_selection, t.face_selection);
   });
+  it("saves the position + tight reference selection with POST", async () => {
+    const sel = { mode: "position_reference" as const, reference_frame: 65, distance: 0.25 };
+    const { f, calls } = fake(200, { template: { id: "duo_one", faces: 2, face_selection: sel } });
+    const out = await setFaceSelection(f, "https://api.example.com/", "tok", "duo_one", sel);
+    assert.equal(calls[0].url, "https://api.example.com/v1/admin/templates/duo_one/face-selection");
+    assert.deepEqual(JSON.parse(String(calls[0].init.body)), sel);
+    assert.deepEqual(out.face_selection, sel);
+  });
   it("saves who is who (slot labels) with POST and the token", async () => {
     const t = { id: "duo_one", faces: 2, slot_labels: ["Woman on the left", "Man on the right"] };
     const { f, calls } = fake(200, { template: t });

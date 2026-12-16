@@ -90,6 +90,9 @@ export async function attachContact(dir: string, id: string, packs: ContactPack[
   for (const pack of [...packs].sort((x, y) => x.part - y.part)) {
     const seg = segments[pack.part - 1];
     if (!seg) throw bad(`contact protection is saved for part ${pack.part}, but the template has only ${segments.length} parts: save it again for an existing part`, 409);
+    const slots = seg.face_slots as Array<Record<string, unknown>> | undefined;
+    if (slots?.some((x) => x.mode === "position") && slots.some((x) => x.mode !== "position"))           // "position + tight reference for photo 2" (lib/face_selection.ts)
+      throw bad(`part ${pack.part} has contact protection, and a contact part renders each person on the ORIGINAL clip, where the tight reference for photo 2 would also match the other person's original face. Use plain left/right position for this part, or remove its contact protection`, 409);
     const want = Number(seg.end) - Number(seg.start);
     const entry: Record<string, unknown> = { photo1: pack.photo1 };
     for (const [who, rec] of [["a", pack.matte_a], ["b", pack.matte_b]] as const) {

@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { listStaged, setFaceSelection, setRenderSettings, setSegments, stageTemplate, type AdminConfig, type Facts } from "../lib/admin_templates";
 import { publishTemplate, REGISTRY_KEY, type Bake, type PublishStore } from "../lib/admin_publish";
-import { parseSegments, toRegistrySegments } from "../lib/segments";
+import { parseSegments, requireNewWorkerForSegments, toRegistrySegments } from "../lib/segments";
 import { parseFaceSelection, toFaceSlots } from "../lib/face_selection";
 import { call, makeEnv, type TestEnv } from "./helpers";
 import * as route from "../app/v1/admin/templates/[id]/segments/route";
@@ -85,6 +85,19 @@ describe("swap (which photo goes on which person)", () => {
       { start: 140, mask: "region", face_selection: { mode: "position" } }] }, 2)!, 243, 2);
     expect((seg[0].face_slots as Array<Record<string, unknown>>).map((x) => x.position)).toEqual([1, 0]);
     expect(seg[1].face_slots).toEqual([{ mode: "position", order: "left-right" }, { mode: "position", order: "right-left" }]);
+  });
+});
+
+describe("position_reference inside a part", () => {
+  const parts = () => parseSegments({ parts: [{ start: 0, mask: "occlusion" }, { start: 140, mask: "occlusion", face_selection: { mode: "position_reference", reference_frame: 150, distance: 0.25 } }] }, 2)!;
+  it("is parsed and written as a position slot plus a reference slot with the part's own reference frame", () => {
+    expect(parts()[1].face_selection).toEqual({ mode: "position_reference", reference_frame: 150, distance: 0.25 });
+    const seg = toRegistrySegments(parts(), 243, 2);
+    expect(seg[1].face_slots).toEqual([{ mode: "position", order: "left-right" }, { order: "left-right", position: 1, reference_frame: 150, distance: 0.25 }]);
+  });
+  it("needs the new worker for position slots like a plain position part does", () => {
+    expect(() => requireNewWorkerForSegments(parts(), undefined, 2, { ADMIN_WORKER_SEGMENTS: "1" })).toThrow();
+    expect(() => requireNewWorkerForSegments(parts(), undefined, 2, { ADMIN_WORKER_SEGMENTS: "1", ADMIN_WORKER_FACE_SLOT_MODE: "1" })).not.toThrow();
   });
 });
 

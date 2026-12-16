@@ -6,7 +6,7 @@
 // baked at Publish (the labelled copy may differ by a few frames), so the end of the last part is never stored: Publish fills it in from the labelled copy and checks every part against it.
 // The limits follow worker/config.py (MAX_SEGMENTS, MIN_SEGMENT_FRAMES) and worker/templates.py (_parse_segments).
 import { ApiError } from "./errors";
-import { parseFaceSelection, toFaceSlots, type FaceSelection, type FaceSlotJson } from "./face_selection";
+import { parseFaceSelection, toFaceSlots, usesPositionSlot, type FaceSelection, type FaceSlotJson } from "./face_selection";
 import type { RenderSettings } from "./render_settings";
 
 export const MAX_SEGMENTS = 6;
@@ -75,7 +75,7 @@ export function requireNewWorkerForSegments(parts: SegmentPart[] | undefined, re
   if (!usesParts && !usesRegion) return;
   if ((env.ADMIN_WORKER_SEGMENTS ?? "").trim() !== "1")
     throw new ApiError("INVALID_REQUEST", "parts and region mask need the new worker", 409, "Cannot publish: parts and the region mask need the worker image built on or after 2026-12-14. An older worker would ignore the parts or refuse the whole registry. Deploy the new worker image, then set ADMIN_WORKER_SEGMENTS=1 on this server and restart it.");
-  if (faces === 2 && parts?.some((p) => p.face_selection?.mode === "position" || p.enhancer) && (env.ADMIN_WORKER_FACE_SLOT_MODE ?? "").trim() !== "1")
+  if (faces === 2 && parts?.some((p) => usesPositionSlot(p.face_selection) || p.enhancer) && (env.ADMIN_WORKER_FACE_SLOT_MODE ?? "").trim() !== "1")
     throw new ApiError("INVALID_REQUEST", "position or enhancer in a part needs the new worker", 409, "Cannot publish: left/right position and the face enhancer on a two-person template need the worker image built on or after 2026-12-11. Set ADMIN_WORKER_FACE_SLOT_MODE=1 once the worker is deployed.");
 }
 

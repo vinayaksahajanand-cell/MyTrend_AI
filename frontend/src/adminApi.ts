@@ -1,7 +1,8 @@
 // Client of the PRODUCTION owner-only template admin (web/lib/admin_templates.ts: /v1/admin/templates). Pure: fetch and token are passed in, nothing is stored.
 // The owner token is NOT a user session: the page keeps it in memory only (never localStorage, never a URL) and sends it only as a Bearer header.
 /** How a two-person template picks each face in the worker (see web/lib/face_selection.ts). */
-export type FaceSelection = { mode: "default" } | { mode: "position"; swap?: boolean } | { mode: "reference"; reference_frame: number; distance: number; swap?: boolean };
+export type FaceSelection = { mode: "default" } | { mode: "position"; swap?: boolean } | { mode: "reference"; reference_frame: number; distance: number; swap?: boolean }
+  | { mode: "position_reference"; reference_frame: number; distance: number; swap?: boolean };
 /** Per-template render settings (see web/lib/render_settings.ts): the mask, FaceFusion mask blur and padding, the face-detector score and an optional face enhancer. All optional except `mask`. */
 /** One PART of a template (see web/lib/segments.ts): from its start frame to the next part's start (the last part runs to the end), with its own mask, face selection (two-person templates) and enhancer. */
 export interface SegmentPart { start: number; mask: "box" | "occlusion" | "region" | "occlusion_many"; face_selection?: FaceSelection; enhancer: { model: "gfpgan_1.4"; blend: number } | null }

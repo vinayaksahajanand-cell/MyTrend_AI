@@ -222,6 +222,15 @@ describe("Publish writes the contact protection", () => {
     expect(store.puts).toEqual([]);
     expect(existsSync(path.join(dir, "published", "registry.json"))).toBe(false);
   });
+  it("refuses a contact part that uses position + tight reference for photo 2 (the contact passes run on the original clip), and writes nothing", async () => {
+    flags(); await stage("t_duo", 2);
+    await setSegments(cfg, "t_duo", { parts: [HUG.parts[0], { start: 100, mask: "region", face_selection: { mode: "position_reference", reference_frame: 150, distance: 0.25 }, enhancer: { blend: 50 } }] });
+    await setContact(cfg, "t_duo", pack(2, 50, "B"), probe);
+    const store = new FakeStore();
+    await expect(publishTemplate(cfg, "t_duo", { store, bake: fakeBake, probe })).rejects.toThrow(/ORIGINAL clip/);
+    expect(store.puts).toEqual([]);
+    expect(existsSync(path.join(dir, "published", "registry.json"))).toBe(false);
+  });
   it("refuses a pack whose frame count no longer fits its part (parts changed after the upload) and leaves no temporary file behind", async () => {
     flags(); await ready();
     await setSegments(cfg, "t_duo", { parts: [{ ...HUG.parts[0] }, { ...HUG.parts[1], start: 90 }] });              // part 2 is now 60 frames long, the pack holds 50

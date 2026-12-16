@@ -93,3 +93,39 @@ describe("Publish writes the face selection into the registry", () => {
     expect(regOf(store)[0].face_slots).toEqual([{ mode: "position", order: "left-right" }, { mode: "position", order: "right-left" }]);
   });
 });
+
+describe("position + tight reference for photo 2 (position_reference)", () => {
+  it("parses it like a reference selection with a tighter default distance, and refuses bad values", () => {
+    expect(parseFaceSelection({ mode: "position_reference" })).toEqual({ mode: "position_reference", reference_frame: 0, distance: 0.25 });
+    expect(parseFaceSelection({ mode: "position_reference", reference_frame: 65, distance: 0.2 })).toEqual({ mode: "position_reference", reference_frame: 65, distance: 0.2 });
+    expect(parseFaceSelection({ mode: "position_reference", swap: true })).toEqual({ mode: "position_reference", reference_frame: 0, distance: 0.25, swap: true });
+    expect(parseFaceSelection({ mode: "reference" })).toEqual({ mode: "reference", reference_frame: 0, distance: 0.3 });        // the plain reference default is unchanged
+    for (const b of [{ mode: "position_reference", distance: 0.33 }, { mode: "position_reference", distance: 0 }, { mode: "position_reference", distance: 1.05 }, { mode: "position_reference", reference_frame: -1 },
+      { mode: "position_reference", reference_frame: 1.5 }, { mode: "position_reference", extra: 1 }, { mode: "position_reference", swap: "yes" }]) expect(() => parseFaceSelection(b), JSON.stringify(b)).toThrow();
+    expect(() => parseFaceSelection({ mode: "position+reference" })).toThrow();
+  });
+  it("writes photo 1 as a position slot and photo 2 as a reference slot on the second person", () => {
+    expect(toFaceSlots({ mode: "position_reference", reference_frame: 65, distance: 0.25 })).toEqual([
+      { mode: "position", order: "left-right" }, { order: "left-right", position: 1, reference_frame: 65, distance: 0.25 }]);
+    expect(toFaceSlots({ mode: "position_reference", reference_frame: 65, distance: 0.25, swap: true })).toEqual([
+      { mode: "position", order: "right-left" }, { order: "left-right", position: 0, reference_frame: 65, distance: 0.25 }]);
+  });
+  it("is stored by the route and shown in the staged list", async () => {
+    await stage("duo_mix", 2);
+    const r = await put("duo_mix", { mode: "position_reference", reference_frame: 65, distance: 0.25 });
+    expect(r.status).toBe(200); expect(r.body.template.face_selection).toEqual({ mode: "position_reference", reference_frame: 65, distance: 0.25 });
+    expect((await listStaged(cfg))[0].face_selection).toEqual({ mode: "position_reference", reference_frame: 65, distance: 0.25 });
+    expect((await put("duo_mix", { mode: "position_reference", distance: 0.33 })).status).toBe(400);
+    expect((await put("duo_mix", { mode: "default" })).body.template.face_selection).toEqual({ mode: "default" });
+  });
+  it("Publish refuses it until the owner says the worker is new enough (its first slot is a position slot), then writes both slots", async () => {
+    await stage("duo_mix", 2);
+    await setFaceSelection(cfg, "duo_mix", { mode: "position_reference", reference_frame: 65, distance: 0.25 });
+    const store = new FakeStore();
+    await expect(publishTemplate(cfg, "duo_mix", { store, bake: fakeBake, probe: async () => facts })).rejects.toMatchObject({ status: 409 });
+    expect(store.objects.size).toBe(0);                                                  // nothing uploaded, the registry is untouched
+    process.env.ADMIN_WORKER_FACE_SLOT_MODE = "1";
+    await publishTemplate(cfg, "duo_mix", { store, bake: fakeBake, probe: async () => facts });
+    expect(regOf(store)[0].face_slots).toEqual([{ mode: "position", order: "left-right" }, { order: "left-right", position: 1, reference_frame: 65, distance: 0.25 }]);
+  });
+});

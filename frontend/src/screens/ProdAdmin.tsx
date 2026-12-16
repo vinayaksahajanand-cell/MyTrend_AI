@@ -42,31 +42,36 @@ function RenderForm({ t, busy, onSave }: { t: StagedTemplate; busy: boolean; onS
   </details>;
 }
 
+const hasReference = (s: FaceSelection): s is Extract<FaceSelection, { reference_frame: number }> => s.mode === "reference" || s.mode === "position_reference";
+
 /** Face selection of ONE two-person template (how the worker picks each person's face). Saved on its own; it applies at the next Publish. */
 function FaceSelect({ t, busy, onSave }: { t: StagedTemplate; busy: boolean; onSave: (sel: FaceSelection) => void }) {
   const cur: FaceSelection = t.face_selection ?? { mode: "default" };
   const [mode, setMode] = useState<FaceSelection["mode"]>(cur.mode);
-  const [frame, setFrame] = useState(String(cur.mode === "reference" ? cur.reference_frame : 0));
-  const [dist, setDist] = useState(String(cur.mode === "reference" ? cur.distance : 0.3));
-  const sel: FaceSelection = mode === "reference" ? { mode, reference_frame: Number(frame), distance: Number(dist) } : { mode };
+  const [frame, setFrame] = useState(String(hasReference(cur) ? cur.reference_frame : 0));
+  const [dist, setDist] = useState(String(hasReference(cur) ? cur.distance : 0.3));
+  const sel: FaceSelection = mode === "reference" || mode === "position_reference" ? { mode, reference_frame: Number(frame), distance: Number(dist) } : { mode };
+  const pick = (m: FaceSelection["mode"]) => { setMode(m); if (m === "position_reference" && dist === "0.3") setDist("0.25"); };
   const dirty = JSON.stringify(sel) !== JSON.stringify(cur);
   return <div className="face-select" data-testid={`face-${t.id}`}>
-    <select value={mode} onChange={(e) => setMode(e.target.value as FaceSelection["mode"])} aria-label="Face selection">
+    <select value={mode} onChange={(e) => pick(e.target.value as FaceSelection["mode"])} aria-label="Face selection">
       <option value="default">Default (follow the face)</option>
       <option value="position">Left / right position (for turned faces)</option>
+      <option value="position_reference">Position + tight reference for photo 2 (kissing clips)</option>
       <option value="reference">Tuned reference frame</option>
     </select>
-    {mode === "reference" && <span className="small"> frame <input type="number" min={0} max={100000} step={1} value={frame} onChange={(e) => setFrame(e.target.value)} style={{ width: "5em" }} /> distance <input type="number" min={0.05} max={1} step={0.05} value={dist} onChange={(e) => setDist(e.target.value)} style={{ width: "4.5em" }} /></span>}
-    {mode === "position" && <p className="muted small">Needs the worker built on or after 2026-12-10, and <code>ADMIN_WORKER_FACE_SLOT_MODE=1</code> on this server.</p>}
+    {(mode === "reference" || mode === "position_reference") && <span className="small"> frame <input type="number" min={0} max={100000} step={1} value={frame} onChange={(e) => setFrame(e.target.value)} style={{ width: "5em" }} /> distance <input type="number" min={0.05} max={1} step={0.05} value={dist} onChange={(e) => setDist(e.target.value)} style={{ width: "4.5em" }} /></span>}
+    {(mode === "position" || mode === "position_reference") && <p className="muted small">Needs the worker built on or after 2026-12-10, and <code>ADMIN_WORKER_FACE_SLOT_MODE=1</code> on this server.</p>}
+    {mode === "position_reference" && <p className="muted small">Photo 1 goes on the left face in every frame. Photo 2 goes only on a face that still looks like the right person at the reference frame (distance 0.25 is a good start; pick a frame where his face is clear). If his face is not found in a frame, he stays the original face there and photo 2 never lands on the left person.</p>}
     <button disabled={busy || !dirty} onClick={() => onSave(sel)}>Save</button>
   </div>;
 }
 
 type PartDraft = { start: string; mask: SegmentPart["mask"]; mode: FaceSelection["mode"]; frame: string; dist: string; swap: boolean; enh: boolean; blend: string };
-const draftOf = (p: SegmentPart): PartDraft => ({ start: String(p.start), mask: p.mask, mode: p.face_selection?.mode ?? "default", frame: String(p.face_selection?.mode === "reference" ? p.face_selection.reference_frame : 0),
-  dist: String(p.face_selection?.mode === "reference" ? p.face_selection.distance : 0.3), swap: !!(p.face_selection && p.face_selection.mode !== "default" && p.face_selection.swap), enh: !!p.enhancer, blend: String(p.enhancer?.blend ?? 50) });
+const draftOf = (p: SegmentPart): PartDraft => ({ start: String(p.start), mask: p.mask, mode: p.face_selection?.mode ?? "default", frame: String(p.face_selection && hasReference(p.face_selection) ? p.face_selection.reference_frame : 0),
+  dist: String(p.face_selection && hasReference(p.face_selection) ? p.face_selection.distance : 0.3), swap: !!(p.face_selection && p.face_selection.mode !== "default" && p.face_selection.swap), enh: !!p.enhancer, blend: String(p.enhancer?.blend ?? 50) });
 const partOf = (d: PartDraft, faces: 1 | 2): SegmentPart => ({ start: Number(d.start), mask: d.mask,
-  ...(faces === 2 ? { face_selection: (d.mode === "reference" ? { mode: "reference" as const, reference_frame: Number(d.frame), distance: Number(d.dist), ...(d.swap ? { swap: true } : {}) } : d.mode === "position" ? { mode: "position" as const, ...(d.swap ? { swap: true } : {}) } : { mode: "default" as const }) as FaceSelection } : {}),
+  ...(faces === 2 ? { face_selection: (d.mode === "reference" || d.mode === "position_reference" ? { mode: d.mode, reference_frame: Number(d.frame), distance: Number(d.dist), ...(d.swap ? { swap: true } : {}) } : d.mode === "position" ? { mode: "position" as const, ...(d.swap ? { swap: true } : {}) } : { mode: "default" as const }) as FaceSelection } : {}),
   enhancer: d.enh ? { model: "gfpgan_1.4" as const, blend: Number(d.blend) } : null });
 
 /** PARTS of ONE template: each stretch of frames gets its own face selection, mask and enhancer (for example a front-facing part and a turned / kissing part). Saved on their own; they apply at the next Publish. */
@@ -86,9 +91,9 @@ function PartsForm({ t, busy, onSave }: { t: StagedTemplate; busy: boolean; onSa
       <strong>Part {i + 1}</strong> from frame <input type="number" min={0} step={1} value={d.start} disabled={i === 0} onChange={(e) => set(i, { start: e.target.value })} style={{ width: "5em" }} aria-label={`Part ${i + 1} start frame`} /> to {i + 1 < drafts.length ? `frame ${drafts[i + 1].start}` : `${lastEnd}`}
       <label> Mask <select value={d.mask} onChange={(e) => set(i, { mask: e.target.value as SegmentPart["mask"] })} aria-label={`Part ${i + 1} mask`}>
         <option value="box">Box</option><option value="occlusion">Occlusion</option><option value="region">Region, no lips</option><option value="occlusion_many">Occlusion: many (motion-blurred hands)</option></select></label>
-      {t.faces === 2 && <label> Faces <select value={d.mode} onChange={(e) => set(i, { mode: e.target.value as FaceSelection["mode"] })} aria-label={`Part ${i + 1} face selection`}>
-        <option value="default">Default</option><option value="position">Left / right position</option><option value="reference">Tuned reference</option></select></label>}
-      {t.faces === 2 && d.mode === "reference" && <span> frame <input type="number" min={0} max={100000} step={1} value={d.frame} onChange={(e) => set(i, { frame: e.target.value })} style={{ width: "5em" }} /> distance <input type="number" min={0.05} max={1} step={0.05} value={d.dist} onChange={(e) => set(i, { dist: e.target.value })} style={{ width: "4.5em" }} /></span>}
+      {t.faces === 2 && <label> Faces <select value={d.mode} onChange={(e) => { const m = e.target.value as FaceSelection["mode"]; set(i, { mode: m, ...(m === "position_reference" && d.dist === "0.3" ? { dist: "0.25" } : {}) }); }} aria-label={`Part ${i + 1} face selection`}>
+        <option value="default">Default</option><option value="position">Left / right position</option><option value="position_reference">Position + tight reference for photo 2</option><option value="reference">Tuned reference</option></select></label>}
+      {t.faces === 2 && (d.mode === "reference" || d.mode === "position_reference") && <span> frame <input type="number" min={0} max={100000} step={1} value={d.frame} onChange={(e) => set(i, { frame: e.target.value })} style={{ width: "5em" }} /> distance <input type="number" min={0.05} max={1} step={0.05} value={d.dist} onChange={(e) => set(i, { dist: e.target.value })} style={{ width: "4.5em" }} /></span>}
       {t.faces === 2 && d.mode !== "default" && <label title="Use when the people stand on the opposite sides from another part, so the same photo stays on the same person"> <input type="checkbox" checked={d.swap} onChange={(e) => set(i, { swap: e.target.checked })} /> Swap photos (photo 1 on the other person)</label>}
       <label> <input type="checkbox" checked={d.enh} onChange={(e) => set(i, { enh: e.target.checked })} /> Enhancer</label>
       {d.enh && <input type="number" min={1} max={100} step={1} value={d.blend} onChange={(e) => set(i, { blend: e.target.value })} style={{ width: "4em" }} aria-label={`Part ${i + 1} enhancer strength`} />}
