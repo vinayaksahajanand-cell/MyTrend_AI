@@ -50,7 +50,7 @@ from .costlog import CostLog
 from .decode import FfmpegDecodeChecker
 from .janitor import Janitor
 from .jobs import JobStore, public_view
-from .models import ModelCheckFailed, ModelPreflight, parse_manifest, required_for
+from .models import ModelCheckFailed, ModelPreflight, parse_manifest, required_for, required_for_registry
 from .provenance import LabelBakedFinalizer
 from .runner import FaceFusionRunner
 from .storage import LocalStorage, StorageError, StorageNotFound
@@ -243,8 +243,7 @@ def build_components(cfg: Mapping, environ: Optional[Mapping[str, str]] = None, 
     if override.get("models") is not None:
         models = override["models"]
     else:
-        masks = [registry.get(t).mask for t in registry.ids()]
-        models = ModelPreflight(cfg["models_dir"], parse_manifest(cfg["manifest_sha"], cfg["manifest_crc"]), required_for(masks, [registry.get(t).enhancer.model for t in registry.ids() if registry.get(t).enhancer]))
+        models = ModelPreflight(cfg["models_dir"], parse_manifest(cfg["manifest_sha"], cfg["manifest_crc"]), required_for_registry(registry))      # the masks and enhancers of the template parts too: a part with "region" or "occlusion_many" needs its models
     runner = override.get("runner") or FaceFusionRunner(cfg["ff_dir"], cfg["ff_python"])
     checker = override.get("checker") or VerifySwapChecker(cfg["verify_swap_script"], cfg.get("checker_python", "python3"), fast=True, frame_tolerance=cfg.get("frame_tolerance", 10),
                                                                                       max_unswapped_share=cfg.get("max_unswapped_pct", 15.0) / 100.0, max_unswapped_run=cfg.get("max_unswapped_run", 48))   # no duplicate decoding (see checks.py)

@@ -11,7 +11,7 @@ import type { RenderSettings } from "./render_settings";
 
 export const MAX_SEGMENTS = 6;
 export const MIN_SEGMENT_FRAMES = 6;
-export type SegmentMask = "box" | "occlusion" | "region";
+export type SegmentMask = "box" | "occlusion" | "region" | "occlusion_many";
 export interface SegmentPart { start: number; mask: SegmentMask; face_selection?: FaceSelection; enhancer: { model: "gfpgan_1.4"; blend: number } | null }
 
 const bad = (why: string) => new ApiError("INVALID_REQUEST", why, 400, "The parts are not valid: " + why);
@@ -37,7 +37,7 @@ export function parseSegments(raw: unknown, faces: 1 | 2): SegmentPart[] | null 
     if (i > 0 && start - prev < MIN_SEGMENT_FRAMES) throw bad(`part ${i} is shorter than ${MIN_SEGMENT_FRAMES} frames`);
     prev = start;
     const mask = q.mask ?? "box";
-    if (mask !== "box" && mask !== "occlusion" && mask !== "region") throw bad(`part ${n}: mask must be "box", "occlusion" or "region"`);
+    if (mask !== "box" && mask !== "occlusion" && mask !== "region" && mask !== "occlusion_many") throw bad(`part ${n}: mask must be "box", "occlusion", "region" or "occlusion_many"`);
     let face_selection: FaceSelection | undefined;
     if (q.face_selection != null) {
       if (faces !== 2) throw bad(`part ${n}: a one-person template has no face selection`);
@@ -77,4 +77,13 @@ export function requireNewWorkerForSegments(parts: SegmentPart[] | undefined, re
     throw new ApiError("INVALID_REQUEST", "parts and region mask need the new worker", 409, "Cannot publish: parts and the region mask need the worker image built on or after 2026-12-14. An older worker would ignore the parts or refuse the whole registry. Deploy the new worker image, then set ADMIN_WORKER_SEGMENTS=1 on this server and restart it.");
   if (faces === 2 && parts?.some((p) => p.face_selection?.mode === "position" || p.enhancer) && (env.ADMIN_WORKER_FACE_SLOT_MODE ?? "").trim() !== "1")
     throw new ApiError("INVALID_REQUEST", "position or enhancer in a part needs the new worker", 409, "Cannot publish: left/right position and the face enhancer on a two-person template need the worker image built on or after 2026-12-11. Set ADMIN_WORKER_FACE_SLOT_MODE=1 once the worker is deployed.");
+}
+
+/** The "occlusion_many" mask (FaceFusion's occluder "many": xseg_1+xseg_2+xseg_3) is new in the worker AND needs two more model files (xseg_2, xseg_3) in the worker image. An older worker refuses the WHOLE registry
+ *  over a mask it does not know, and a new worker without the two models refuses to claim jobs. So Publish refuses it, on the template or on any part, until the owner has said the worker image has it (ADMIN_WORKER_MANY_MASK=1).
+ *  A part also needs the parts rule above (ADMIN_WORKER_SEGMENTS=1). Off by default: nothing changes for a template that does not use it. */
+export function requireNewWorkerForManyMask(parts: SegmentPart[] | undefined, render: RenderSettings | undefined, env: Record<string, string | undefined> = process.env): void {
+  if (render?.mask !== "occlusion_many" && !parts?.some((p) => p.mask === "occlusion_many")) return;
+  if ((env.ADMIN_WORKER_MANY_MASK ?? "").trim() !== "1")
+    throw new ApiError("INVALID_REQUEST", "the many occlusion mask needs the new worker", 409, "Cannot publish: the \"Occlusion: many\" mask needs a worker image that carries the xseg_2 and xseg_3 models (and the 2026-12-16 code). An older worker would refuse the whole registry, and a worker without the models would stop taking jobs. Deploy that image, then set ADMIN_WORKER_MANY_MASK=1 on this server and restart it.");
 }

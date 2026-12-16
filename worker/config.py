@@ -89,7 +89,7 @@ class FaceSlot:
             raise ValueError("a position-mode face slot only uses the order: position, reference_frame and distance must be left out")
 
 
-MASKS = ("box", "occlusion", "region")      # "region" = box + FaceFusion's face-region mask WITHOUT the lips and mouth (so two faces in a kiss do not blend at the lips); needs bisenet_resnet_34 (in the 13 verified models)
+MASKS = ("box", "occlusion", "region", "occlusion_many")      # "occlusion_many" (2026-12-16, optional, never the default) = box + FaceFusion's occluder "many" (xseg_1+xseg_2+xseg_3, the pixel is face only if all three agree): fewer swapped-face pixels on a MOTION-BLURRED hand, but less swap where only a strip of face shows; needs xseg_2 and xseg_3 in the image; "region" = box + FaceFusion's face-region mask WITHOUT the lips and mouth (so two faces in a kiss do not blend at the lips); needs bisenet_resnet_34 (in the 13 verified models)
 MAX_SEGMENTS = 6
 MIN_SEGMENT_FRAMES = 6
 

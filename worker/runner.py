@@ -37,7 +37,7 @@ class RunSpec:
     source_path: str
     template_path: str
     output_path: str
-    mask: str            # "occlusion" | "box" | "region"
+    mask: str            # "occlusion" | "box" | "region" | "occlusion_many"
     timeout_s: float
     temp_path: Optional[str] = None   # FaceFusion --temp-path: a per-job folder INSIDE the worker work folder (removed with it)
     source_path_2: Optional[str] = None            # a two-person template: the second person's photo (pass 2); None = the usual one-person job
@@ -83,7 +83,7 @@ PIXEL_BOOST = "512x512"        # mandatory in the standard rendering configurati
 
 def build_facefusion_command(spec: RunSpec, python: str = "python") -> List[str]:
     if spec.mask not in MASKS:
-        raise ValueError("mask must be 'box', 'occlusion' or 'region'")
+        raise ValueError("mask must be 'box', 'occlusion', 'region' or 'occlusion_many'")
     processors = ["face_swapper", "face_enhancer"] if spec.enhancer else ["face_swapper"]
     enhancer_flags = ["--face-enhancer-model", spec.enhancer.model, "--face-enhancer-blend", str(spec.enhancer.blend)] if spec.enhancer else []
     cmd = [python, "facefusion.py", "headless-run", "-s", spec.source_path, "-t", spec.template_path, "-o", spec.output_path,
@@ -92,6 +92,8 @@ def build_facefusion_command(spec: RunSpec, python: str = "python") -> List[str]
            "--execution-providers", "cuda", "--output-video-encoder", "libx264", "--output-video-quality", "90"]
     if spec.mask == "occlusion":
         cmd += ["--face-mask-types", "box", "occlusion", "--face-occluder-model", "xseg_1"]
+    elif spec.mask == "occlusion_many":      # optional per template/part: the three XSeg models together (measured on CPU: leak on a motion-blurred hand -72 %, but less swap where only a strip of face shows)
+        cmd += ["--face-mask-types", "box", "occlusion", "--face-occluder-model", "many"]
     elif spec.mask == "region":      # measured on CPU (HUG kiss frames): skin, brows, eyes and nose are swapped, the lips and mouth stay the original, so two faces that touch do not blend into a haze
         cmd += ["--face-mask-types", "box", "region", "--face-parser-model", "bisenet_resnet_34", "--face-mask-regions", *REGION_MASK_REGIONS]
     else:

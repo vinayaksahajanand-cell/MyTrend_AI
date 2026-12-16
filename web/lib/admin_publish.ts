@@ -13,7 +13,7 @@ import { ApiError } from "./errors";
 import { ADMIN_ID_RE, ADMIN_MAX_SECONDS, emptyState, ffprobeFacts, locked, readJson, writeJsonAtomic, type AdminConfig, type Facts, type Probe, type State } from "./admin_templates";
 import { requireFaceSlotWorker, toFaceSlots } from "./face_selection";
 import { requireNewWorkerForDuoEnhancer, toRegistryFields } from "./render_settings";
-import { requireNewWorkerForSegments, toRegistrySegments } from "./segments";
+import { requireNewWorkerForManyMask, requireNewWorkerForSegments, toRegistrySegments } from "./segments";
 import { attachContact, requireNewWorkerForContact, type ContactFileToStore } from "./contact";
 import { S3Storage } from "./storage_s3";
 import { s3RegionFromEnv } from "./runtime";
@@ -107,6 +107,7 @@ export function publishTemplate(cfg: AdminConfig, id: string, deps: PublishDeps 
     requireFaceSlotWorker(c.faces === 2 ? c.face_selection : undefined);
     requireNewWorkerForDuoEnhancer(c.render_settings, c.faces);
     requireNewWorkerForSegments(c.segments, c.render_settings, c.faces);
+    requireNewWorkerForManyMask(c.segments, c.render_settings);
     requireNewWorkerForContact(c.contact);
     if (!(up.facts.duration_s <= ADMIN_MAX_SECONDS + 0.0001)) throw bad(`the video is longer than ${ADMIN_MAX_SECONDS} seconds`);
     const srcFile = path.join(cfg.dir, "uploads", id, up.sha256 + ".mp4");

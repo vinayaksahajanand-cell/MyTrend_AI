@@ -399,5 +399,80 @@ class TestCoreHandsTheParts(unittest.TestCase):
         self.assertEqual(fr.calls, [])
 
 
+class TestOcclusionManyMask(unittest.TestCase):
+    """The optional "occlusion_many" mask (2026-12-16): FaceFusion's occluder "many" = xseg_1 + xseg_2 + xseg_3. Never the default; the other masks must stay byte-identical."""
+
+    def spec(self, mask, **kw):
+        return RunSpec("j" * 24, "/w/photo.jpg", "/w/t.mp4", "/w/out.mp4", mask, 100.0, **kw)
+
+    def test_the_command_uses_the_many_occluder_and_nothing_else_changes(self):
+        c = build_facefusion_command(self.spec("occlusion_many"), "python")
+        i = c.index("--face-mask-types")
+        self.assertEqual(c[i:i + 3], ["--face-mask-types", "box", "occlusion"])
+        self.assertEqual(c[c.index("--face-occluder-model") + 1], "many")
+        self.assertNotIn("xseg_1", c)
+        self.assertNotIn("--face-parser-model", c)
+        self.assertIn("512x512", c)                                                          # pixel boost stays mandatory
+        old = build_facefusion_command(self.spec("occlusion"), "python")
+        old[old.index("xseg_1")] = "many"                                                    # the ONLY difference to the plain occlusion command is the model name
+        self.assertEqual(c, old)
+
+    def test_the_plain_occlusion_command_is_unchanged(self):
+        c = build_facefusion_command(self.spec("occlusion"), "python")
+        i = c.index("--face-mask-types")
+        self.assertEqual(c[i:i + 5], ["--face-mask-types", "box", "occlusion", "--face-occluder-model", "xseg_1"])
+        self.assertNotIn("many", c)
+
+    def test_tuning_flags_still_apply(self):
+        c = build_facefusion_command(self.spec("occlusion_many", mask_blur=0.5, mask_padding=(0, 0, 5, 0), detector_score=0.35), "python")
+        self.assertEqual(c[c.index("--face-mask-blur") + 1], "0.5")
+        self.assertEqual(c[c.index("--face-detector-score") + 1], "0.35")
+
+    def test_it_runs_in_both_passes_of_a_duo(self):
+        sp = RunSpec("j" * 24, "/w/a.jpg", "/w/t.mp4", "/w/o.mp4", "occlusion_many", 100.0, None, "/w/b.jpg", (FaceSlot(mode="position"), FaceSlot(mode="position", order="right-left")))
+        cmds = build_duo_commands(sp, "python")
+        self.assertEqual(len(cmds), 2)
+        for c in cmds:
+            self.assertEqual(c[c.index("--face-occluder-model") + 1], "many")
+
+    def test_a_template_and_a_part_may_use_it_and_a_part_inherits_it(self):
+        self.assertEqual(load(entry(mask="occlusion_many")).get("hug").mask, "occlusion_many")
+        t = load(entry(mask="occlusion_many", segments=[{"start": 0, "end": 100}, {"start": 100, "end": 243, "mask": "box"}])).get("hug")
+        self.assertEqual([s.mask for s in t.segments], ["occlusion_many", "box"])
+        t = load(entry(mask="box", segments=[{"start": 0, "end": 100}, {"start": 100, "end": 243, "mask": "occlusion_many"}])).get("hug")
+        self.assertEqual([s.mask for s in t.segments], ["box", "occlusion_many"])
+        with self.assertRaises(ValueError):
+            load(entry(segments=[{"start": 0, "end": 100}, {"start": 100, "end": 243, "mask": "many"}]))        # only the exact name is accepted
+        with self.assertRaises(ValueError):
+            load(entry(mask="many"))
+
+    def test_the_three_models_are_required_once_each_and_only_when_used(self):
+        names = required_for(["occlusion_many"])
+        for n in ("xseg_1", "xseg_2", "xseg_3"):
+            self.assertEqual(names.count(n), 1, n)
+        both = required_for(["occlusion", "occlusion_many"])
+        self.assertEqual(both.count("xseg_1"), 1)
+        for masks in (["box"], ["occlusion"], ["region"], ["box", "occlusion", "region"], []):
+            got = required_for(masks)
+            self.assertNotIn("xseg_2", got)
+            self.assertNotIn("xseg_3", got)
+
+    def test_a_part_with_the_mask_adds_the_models_to_the_registry_check(self):
+        reg = load(entry(mask="box", segments=[{"start": 0, "end": 100}, {"start": 100, "end": 243, "mask": "occlusion_many"}]))
+        names = required_for_registry(reg)
+        for n in ("xseg_1", "xseg_2", "xseg_3"):
+            self.assertIn(n, names)
+        old = required_for_registry(load(entry(mask="occlusion", segments=[{"start": 0, "end": 100}, {"start": 100, "end": 243, "mask": "region"}])))
+        self.assertNotIn("xseg_2", old)
+        self.assertNotIn("xseg_3", old)
+
+    def test_the_serverless_start_up_check_covers_the_masks_of_the_parts(self):
+        """The start-up check used only each template's own mask, so a part with a new mask would not have been checked. It uses the registry-wide list now."""
+        with open(os.path.join(REPO, "worker", "serverless.py"), encoding="utf-8") as fh:
+            src = fh.read()
+        self.assertIn("required_for_registry(registry)", src)
+        self.assertNotIn("required_for(masks", src)
+
+
 if __name__ == "__main__":
     unittest.main()

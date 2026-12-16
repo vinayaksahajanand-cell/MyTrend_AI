@@ -25,7 +25,7 @@ class Template:
     fps: float
     width: int
     height: int
-    mask: str                 # "occlusion" | "box" | "region"
+    mask: str                 # "occlusion" | "box" | "region" | "occlusion_many"
     active: bool = True
     face_map: Optional[str] = None
     note: str = ""

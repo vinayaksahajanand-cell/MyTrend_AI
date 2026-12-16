@@ -30,7 +30,8 @@ function RenderForm({ t, busy, onSave }: { t: StagedTemplate; busy: boolean; onS
     <summary className="small">Render settings{dirty ? " (unsaved)" : cur.mask !== "box" || cur.mask_blur !== undefined || cur.mask_padding || cur.detector_score !== undefined || cur.enhancer ? " (custom)" : ""}</summary>
     <label className="small">Mask <select value={mask} onChange={(e) => setMask(e.target.value as RenderSettings["mask"])}>
       <option value="box">Box (default)</option><option value="occlusion">Occlusion (keeps hands and hair in front of the face)</option>
-      <option value="region">Region, no lips (for kissing scenes; needs the new worker)</option></select></label>
+      <option value="region">Region, no lips (for kissing scenes; needs the new worker)</option>
+      <option value="occlusion_many">Occlusion: many (only for hands with motion blur; needs the 2026-12-16 worker image)</option></select></label>
     <label className="small">Mask blur (0 to 1, empty = default 0.3) {num(blur, setBlur, { min: 0, max: 1, step: 0.05 })}</label>
     <label className="small"><input type="checkbox" checked={padOn} onChange={(e) => setPadOn(e.target.checked)} /> Mask padding % (top, right, bottom, left)</label>
     {padOn && <span className="small">{pad.map((v, i) => <span key={i}>{num(v, (x) => setPad((p) => p.map((q, j) => (j === i ? x : q))), { min: 0, max: 100, step: 1 })} </span>)}</span>}
@@ -84,7 +85,7 @@ function PartsForm({ t, busy, onSave }: { t: StagedTemplate; busy: boolean; onSa
     {drafts.map((d, i) => <div key={i} className="part-row small" data-testid={`part-${t.id}-${i}`}>
       <strong>Part {i + 1}</strong> from frame <input type="number" min={0} step={1} value={d.start} disabled={i === 0} onChange={(e) => set(i, { start: e.target.value })} style={{ width: "5em" }} aria-label={`Part ${i + 1} start frame`} /> to {i + 1 < drafts.length ? `frame ${drafts[i + 1].start}` : `${lastEnd}`}
       <label> Mask <select value={d.mask} onChange={(e) => set(i, { mask: e.target.value as SegmentPart["mask"] })} aria-label={`Part ${i + 1} mask`}>
-        <option value="box">Box</option><option value="occlusion">Occlusion</option><option value="region">Region, no lips</option></select></label>
+        <option value="box">Box</option><option value="occlusion">Occlusion</option><option value="region">Region, no lips</option><option value="occlusion_many">Occlusion: many (motion-blurred hands)</option></select></label>
       {t.faces === 2 && <label> Faces <select value={d.mode} onChange={(e) => set(i, { mode: e.target.value as FaceSelection["mode"] })} aria-label={`Part ${i + 1} face selection`}>
         <option value="default">Default</option><option value="position">Left / right position</option><option value="reference">Tuned reference</option></select></label>}
       {t.faces === 2 && d.mode === "reference" && <span> frame <input type="number" min={0} max={100000} step={1} value={d.frame} onChange={(e) => set(i, { frame: e.target.value })} style={{ width: "5em" }} /> distance <input type="number" min={0.05} max={1} step={0.05} value={d.dist} onChange={(e) => set(i, { dist: e.target.value })} style={{ width: "4.5em" }} /></span>}

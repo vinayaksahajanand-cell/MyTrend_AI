@@ -56,6 +56,17 @@ describe("admin client", () => {
     assert.deepEqual(JSON.parse(String(calls[0].init.body)), { mask: "occlusion", mask_blur: 0.5 });
     assert.deepEqual(out.render_settings, t.render_settings);
   });
+  it("saves the optional many-occlusion mask on the template and on a part", async () => {
+    const t = { id: "t_one", faces: 1, render_settings: { mask: "occlusion_many" } };
+    const { f, calls } = fake(200, { template: t });
+    const out = await setRenderSettings(f, "https://api.example.com/", "tok", "t_one", { mask: "occlusion_many" });
+    assert.deepEqual(JSON.parse(String(calls[0].init.body)), { mask: "occlusion_many" });
+    assert.equal(out.render_settings?.mask, "occlusion_many");
+    const parts = [{ start: 0, mask: "box" as const, enhancer: null }, { start: 60, mask: "occlusion_many" as const, enhancer: null }];
+    const p = fake(200, { template: { id: "t_one", faces: 1, segments: parts } });
+    await setSegments(p.f, "https://api.example.com", "tok", "t_one", parts);
+    assert.deepEqual(JSON.parse(String(p.calls[0].init.body)), { parts });
+  });
   it("saves the parts with POST and the token, and an empty list removes them", async () => {
     const parts = [{ start: 0, mask: "occlusion" as const, face_selection: { mode: "reference" as const, reference_frame: 4, distance: 0.4 }, enhancer: null }, { start: 100, mask: "region" as const, face_selection: { mode: "position" as const }, enhancer: { model: "gfpgan_1.4" as const, blend: 50 } }];
     const t = { id: "hug", faces: 2, segments: parts };
