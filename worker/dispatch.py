@@ -189,7 +189,7 @@ class Dispatcher:
             if res.outcome == "ok":
                 consecutive = 0
                 rep.sent.append(job_id)
-                log.info("event sent", extra={"event": "dispatch_sent", "job_id": job_id, "dispatch_no": no})
+                log.info("event sent job=%s dispatch_no=%s", job_id, no, extra={"event": "dispatch_sent", "job_id": job_id, "dispatch_no": no})      # in the message text: the run script prints only the message
                 try:
                     if res.request_id:
                         self.store.record(job_id, res.request_id)
@@ -201,10 +201,10 @@ class Dispatcher:
                 for rest, _n in picked[i + 1:]:
                     self._release(rest, rep)
                 rep.fatal = self.fatal = res.reason or "fatal"
-                log.error("fatal answer, the dispatcher stops", extra={"event": "dispatch_fatal", "reason": rep.fatal})
+                log.error("fatal answer, the dispatcher stops job=%s reason=%s", job_id, rep.fatal, extra={"event": "dispatch_fatal", "reason": rep.fatal})   # the reason is a short code (never the key)
                 break
             consecutive += 1
-            log.warning("event not sent, will retry", extra={"event": "dispatch_retry", "job_id": job_id, "reason": res.reason})
+            log.warning("event not sent, will retry job=%s reason=%s", job_id, res.reason, extra={"event": "dispatch_retry", "job_id": job_id, "reason": res.reason})
             if consecutive >= self.lim.breaker_failures:
                 for rest, _n in picked[i + 1:]:
                     self._release(rest, rep)

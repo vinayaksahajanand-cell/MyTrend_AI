@@ -68,7 +68,7 @@ def main(argv=None, environ=None, out=print, transport_factory=RunPodTransport, 
     for name in ("SIGTERM", "SIGINT"):
         if hasattr(signal, name):
             signal.signal(getattr(signal, name), lambda s, f: stop.set())
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")        # a timestamp on every line: sends and fatal stops can then be matched to RunPod's billing hours
     try:
         if a.once:
             rep = disp.sweep()
