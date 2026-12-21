@@ -21,11 +21,11 @@ Experimental switches. All default to OFF; they accept exactly `0` or `1`.
 
 | Name | Default | Effect | In git? |
 |---|---|---|---|
-| `OUTPUT_REPAIR_FRAMES` | `0` (off) | after the render, repairs an isolated bad frame (one frame, from its neighbours) | commit `4b18806` on branch `feature/frame-repair`; NOT in `release/stable` yet |
-| `OUTPUT_REPAIR_MAX_FRAMES` | `3` | most frames one job may repair | commit `4b18806` on `feature/frame-repair`; NOT in `release/stable` yet |
-| `OUTPUT_REPAIR_PAD_AFTER` | `0` (off) | also repairs the frame after the bad one | commit `4b18806` on `feature/frame-repair`; NOT in `release/stable` yet |
-| `COUNT_FACES_PROVIDERS` | `cuda` | execution provider of the face counter used by the repair check | commit `4b18806` on `feature/frame-repair`; NOT in `release/stable` yet |
-| `COUNT_FACES_SCRIPT` | path inside the image | the counter script | commit `4b18806` on `feature/frame-repair`; NOT in `release/stable` yet |
+| `OUTPUT_REPAIR_FRAMES` | `0` (off) | after the render, repairs an isolated bad frame (one frame, from its neighbours) | in `release/stable` (merge of `feature/frame-repair`, 2026-12-21) |
+| `OUTPUT_REPAIR_MAX_FRAMES` | `3` | most frames one job may repair | in `release/stable` (merge of `feature/frame-repair`, 2026-12-21) |
+| `OUTPUT_REPAIR_PAD_AFTER` | `0` (off) | also repairs the frame after the bad one | in `release/stable` (merge of `feature/frame-repair`, 2026-12-21) |
+| `COUNT_FACES_PROVIDERS` | `cuda` | execution provider of the face counter used by the repair check | in `release/stable` (merge of `feature/frame-repair`, 2026-12-21) |
+| `COUNT_FACES_SCRIPT` | path inside the image | the counter script | in `release/stable` (merge of `feature/frame-repair`, 2026-12-21) |
 | `GPU_CLAIM_GATE_ENABLED` | off | pauses claims while the hosted controller drains the Pod; needs migration 012 | yes |
 
 Production-shape settings (not feature flags): `MYTREND_ENV`, `DATABASE_URL`, `STORAGE_BACKEND`, `STORE_BACKEND`, `LOCAL_STORAGE_DIR`, `TEMPLATES_SOURCE`, `TEMPLATES_ROOT`, `TEMPLATES_JSON`, `TEMPLATES_CACHE_DIR`, `TEMPLATES_REGISTRY_SHA256`, `TEST_SUBMIT_ALLOWED_SHA256`, `CONSENT_WORDING_VERSIONS`, `MODELS_DIR`, `MODEL_MANIFEST_SHA`, `MODEL_MANIFEST_CRC`, `FF_DIR`, `FF_PYTHON`, `CHECKER_PYTHON`, `VERIFY_SWAP_SCRIPT`, `WORK_DIR`, `COST_LOG`, `RUNPOD_POD_ID`. Changing any of them changes production behaviour; none is changed by the release tooling.
