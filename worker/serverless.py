@@ -43,6 +43,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Mapping, Optional
 
 from .checks import VerifySwapChecker
+from .repair import FrameRepairer, RepairConfig, SubprocessFaceCounter
 from .config import Limits
 from .core import Outcome, Skipped, Worker
 from .errors import JobError
@@ -94,6 +95,15 @@ def _flag(environ: Mapping[str, str], name: str) -> bool:
     raise ValueError("%s must be 0 or 1" % name)                            # name only; anything else is a typo, not a silent default
 
 
+def _choice(environ: Mapping[str, str], name: str, default: str, allowed: tuple) -> str:
+    raw = environ.get(name)
+    if raw is None or raw == "":
+        return default
+    if raw not in allowed:
+        raise ValueError("%s must be one of: %s" % (name, ", ".join(allowed)))              # the allowed words only, never the value
+    return raw
+
+
 def _sha_list(raw: Optional[str]) -> tuple:
     items = [x.strip() for x in (raw or "").split(",") if x.strip()]
     if len(items) > 5 or any(not SHA_RE.fullmatch(x) for x in items):
@@ -134,6 +144,11 @@ def config_from_env(environ: Mapping[str, str]) -> Dict:
         "max_unswapped_pct": _num(environ, "OUTPUT_MAX_UNSWAPPED_PCT", 15.0, 1.0, 50.0),      # % of frames that may be unchanged (people turned away, a hidden face) before the output counts as unswapped
         "max_unswapped_run": int(_num(environ, "OUTPUT_MAX_UNSWAPPED_RUN", 48, 1, 120)),      # unchanged frames in a row that are still accepted (48 = 2 s at 24 fps)
         "frame_tolerance": int(_num(environ, "OUTPUT_FRAME_TOLERANCE", 10, 0, 30)),      # frames the output may have more or fewer than the template (output check and label check)
+        "output_repair": _flag(environ, "OUTPUT_REPAIR_FRAMES"),                         # OFF unless exactly 1: replace an isolated frame that lost a face by the middle of its neighbours (worker/repair.py, docs/FRAME_REPAIR.md)
+        "output_repair_max_frames": int(_num(environ, "OUTPUT_REPAIR_MAX_FRAMES", 3, 1, 5)),   # at most this many frames repaired in one output
+        "output_repair_pad_after": _flag(environ, "OUTPUT_REPAIR_PAD_AFTER") if _flag(environ, "OUTPUT_REPAIR_FRAMES") else False,   # read only when the repair is on; OFF unless exactly 1: also replace the frame after a repaired one, built as a pair
+        "count_faces_script": environ.get("COUNT_FACES_SCRIPT", "/opt/mytrend/count_faces.py"),
+        "count_faces_providers": _choice(environ, "COUNT_FACES_PROVIDERS", "cuda", ("cpu", "cuda")),   # the face counter runs on the same provider as the render
         "rate_per_hour": _num(environ, "RATE_PER_HOUR", -1.0, -1.0, 100.0),
         "execution_budget_s": _num(environ, "EXECUTION_BUDGET_S", 570.0, 30.0, 86400.0),
         "janitor_every_s": _num(environ, "JANITOR_EVERY_S", 60.0, 1.0, 3600.0),
@@ -257,7 +272,11 @@ def build_components(cfg: Mapping, environ: Optional[Mapping[str, str]] = None, 
             raise JobStoreError("the job store cannot read photo declarations (production needs the PostgreSQL store with migration 015)")
         from .consent import ConsentGate
         consent_gate = ConsentGate(store.consents, cfg.get("consent_wording_versions") or [])
-    worker = Worker(store, storage, registry, runner, checker, finalizer, cfg["work_dir"], limits, costlog, worker_id, clock, decoder=decoder, models=models, consent_gate=consent_gate)
+    repairer = override.get("repairer")
+    if repairer is None and cfg.get("output_repair"):                                      # off by default: nothing changes unless OUTPUT_REPAIR_FRAMES=1
+        repairer = FrameRepairer(SubprocessFaceCounter(cfg["ff_python"], cfg.get("count_faces_script", "/opt/mytrend/count_faces.py"), cfg["ff_dir"], cfg.get("count_faces_providers", "cuda")),
+                                 RepairConfig(max_frames=cfg.get("output_repair_max_frames", 3), pad_after=1 if cfg.get("output_repair_pad_after") else 0))
+    worker = Worker(store, storage, registry, runner, checker, finalizer, cfg["work_dir"], limits, costlog, worker_id, clock, decoder=decoder, models=models, consent_gate=consent_gate, repairer=repairer)
     timings["build_components"] = round(time.perf_counter() - t_build, 3)
     return Components(store, storage, worker, Janitor(store, storage, cfg["work_dir"], limits, clock), registry, models, limits, sync_info, timings)
 

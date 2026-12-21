@@ -1,7 +1,7 @@
 """The worker loop body. One job at a time per worker (the store refuses a second lease).
 
 process_one(): model preflight (before claiming) -> claim -> work folder -> template check -> fetch photo -> re-validate -> decode check -> run (hard
-timeout, per-job FaceFusion temp folder inside the work folder) -> output check -> provenance/label -> store output -> complete.
+timeout, per-job FaceFusion temp folder inside the work folder) -> [optional one-frame repair, worker/repair.py, off by default] -> output check -> provenance/label -> store output -> complete.
 Failures become a JobError with a fixed user-safe message; retryable infrastructure faults are requeued by the store up to max_attempts; everything else
 fails at once.
 Cleanup guarantees (finally block): the heartbeat stops, the work folder (it holds a copy of the photo and FaceFusion's temp files) is removed, and when
@@ -87,10 +87,11 @@ class _Heartbeat(threading.Thread):
 class Worker:
     def __init__(self, store: JobStoreBase, storage: Storage, registry: TemplateRegistry, runner: Runner, checker: OutputChecker, finalizer: Finalizer,
                  work_root: str, limits: Optional[Limits] = None, costlog: Optional[CostLog] = None, worker_id: Optional[str] = None,
-                 clock: Callable[[], float] = time.time, *, decoder: DecodeChecker, models, consent_gate=None) -> None:
+                 clock: Callable[[], float] = time.time, *, decoder: DecodeChecker, models, consent_gate=None, repairer=None) -> None:
         # decoder and models are REQUIRED (keyword-only): a worker cannot be built without the photo decode check and the model preflight
         self.store, self.storage, self.registry, self.runner, self.checker, self.finalizer = store, storage, registry, runner, checker, finalizer
         self.decoder, self.models = decoder, models
+        self.repairer = repairer                                         # optional one-frame repair (worker/repair.py), None = off: the render goes straight to the output check
         self.consent_gate = consent_gate                                 # production declaration check (worker/consent.py); None only in development/test wiring
         self.limits = limits or store.limits
         self.work_root, self.costlog, self.clock = work_root, costlog, clock
@@ -186,6 +187,17 @@ class Worker:
             self.store.set_progress(jid, wid, 90)
             if not os.path.isfile(out) or os.path.getsize(out) == 0:
                 raise JobError(Code.OUTPUT_INVALID, "render produced no file", "render produced no file")
+            if self.repairer is not None:                                 # isolated bad frames are replaced BEFORE the check, so the check judges the file that is delivered
+                try:
+                    with _timed(stages, "frame_repair", self.clock):
+                        rep = self.repairer.repair(out, tpl_path, len(srcs), tpl.detector_score, self.limits.job_timeout_s - (self.clock() - t0))
+                    extra["frame_repair"] = rep.summary()
+                    if rep.status in ("repaired", "reverted", "error"):
+                        log.info("frame repair status=%s frames=%s%s%s" % (rep.status, list(rep.repaired), (" padded=%s" % list(rep.padded)) if getattr(rep, "padded", ()) else "",
+                                                                          (" reason=" + rep.reason) if rep.reason else ""),
+                                 extra={"event": "frame_repair", "job_id": jid})
+                except Exception as exc:                                   # the repair is an extra: whatever goes wrong, the original render continues to the check
+                    extra["frame_repair"] = {"status": "error", "reason": "unexpected " + type(exc).__name__}
             with _timed(stages, "output_check", self.clock):
                 self.checker.check(tpl, tpl_path, out, jid)
             self.store.set_progress(jid, wid, 95)
