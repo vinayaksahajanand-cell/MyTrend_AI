@@ -87,12 +87,13 @@ class _Heartbeat(threading.Thread):
 class Worker:
     def __init__(self, store: JobStoreBase, storage: Storage, registry: TemplateRegistry, runner: Runner, checker: OutputChecker, finalizer: Finalizer,
                  work_root: str, limits: Optional[Limits] = None, costlog: Optional[CostLog] = None, worker_id: Optional[str] = None,
-                 clock: Callable[[], float] = time.time, *, decoder: DecodeChecker, models, consent_gate=None, repairer=None) -> None:
+                 clock: Callable[[], float] = time.time, *, decoder: DecodeChecker, models, consent_gate=None, repairer=None, template_fetcher=None) -> None:
         # decoder and models are REQUIRED (keyword-only): a worker cannot be built without the photo decode check and the model preflight
         self.store, self.storage, self.registry, self.runner, self.checker, self.finalizer = store, storage, registry, runner, checker, finalizer
         self.decoder, self.models = decoder, models
         self.repairer = repairer                                         # optional one-frame repair (worker/repair.py), None = off: the render goes straight to the output check
         self.consent_gate = consent_gate                                 # production declaration check (worker/consent.py); None only in development/test wiring
+        self.template_fetcher = template_fetcher                         # TEMPLATES_FETCH=lazy (worker/template_sync.py): fetches the one template a job needs; None = the files are already in place
         self.limits = limits or store.limits
         self.work_root, self.costlog, self.clock = work_root, costlog, clock
         self.worker_id = worker_id or ("w-" + secrets.token_hex(6))      # unique per process start: a restarted worker never inherits a dead worker's lease
@@ -133,6 +134,11 @@ class Worker:
         try:
             workdir = tempfile.mkdtemp(prefix="job_%s_" % jid, dir=self.work_root)
             tpl = self.registry.get(job["template_id"])
+            if self.template_fetcher is not None:
+                with _timed(stages, "template_fetch", self.clock):       # lazy mode: this template's files (video + matte files) are fetched and hash-checked now, once per worker
+                    why = self.template_fetcher.ensure(tpl)
+                if why:                                                  # a fixed word only; storage trouble is retryable, a missing or wrong file is not
+                    raise JobError(Code.STORAGE_ERROR if why == "storage_unavailable" else Code.TEMPLATE_INVALID, "template files unavailable (%s): %s" % (why, tpl.id))
             with _timed(stages, "template_verify", self.clock):
                 tpl_path = self.registry.verify(tpl)
                 contact_paths = self.registry.verify_contact(tpl) if tpl.contact_files() else None
