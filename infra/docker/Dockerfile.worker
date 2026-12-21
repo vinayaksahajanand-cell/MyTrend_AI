@@ -24,6 +24,7 @@ WORKDIR /opt/mytrend
 RUN if [ "$INSTALL_RUNPOD" = "1" ]; then python3 -m venv /opt/workerenv && /opt/workerenv/bin/pip install --no-cache-dir "runpod==${RUNPOD_VERSION:?set RUNPOD_VERSION}" ${PSYCOPG_VERSION:+"psycopg[binary]==${PSYCOPG_VERSION}"}; fi
 COPY worker/*.py /opt/mytrend/worker/
 COPY scripts/verify_swap.py /opt/mytrend/verify_swap.py
+COPY scripts/count_faces.py /opt/mytrend/count_faces.py
 COPY infra/docker/worker_boot.sh /opt/mytrend/worker_boot.sh
 RUN sed -i 's/\r$//' /opt/mytrend/worker_boot.sh && chmod +x /opt/mytrend/worker_boot.sh && mkdir -p /tmp/mytrend
 ENTRYPOINT ["/opt/mytrend/worker_boot.sh"]

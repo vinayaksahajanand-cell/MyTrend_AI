@@ -86,7 +86,7 @@ def main(argv):
         # 1. image content
         rc, out, _ = docker("run", "--rm", "--network", "none", "--entrypoint", "sh", a.image, "-c", "cd /opt/mytrend && find . -type f | sort; ls /opt/facefusion 2>&1 | head -1")
         files = [l for l in out.splitlines() if l.startswith("./")]
-        allowed = lambda f: f.startswith("./worker/") and f.endswith(".py") or f in ("./verify_swap.py", "./worker_boot.sh") or (a.prod and f in BASE_IMAGE_FILES) or (a.baked and f in ("./models/MANIFEST.sha256", "./models/MANIFEST.crc"))
+        allowed = lambda f: f.startswith("./worker/") and f.endswith(".py") or f in ("./verify_swap.py", "./count_faces.py", "./worker_boot.sh") or (a.prod and f in BASE_IMAGE_FILES) or (a.baked and f in ("./models/MANIFEST.sha256", "./models/MANIFEST.crc"))
         check("image holds only the worker code, verify_swap.py and the boot script", rc == 0 and files and all(allowed(f) for f in files), files)
         check("image has no tests, selfies, templates, models or env files", not any(w in out for w in ("test_", "selfie", ".mp4", ".onnx", ".env", "tests/")), out[:200])
         rc, out, _ = docker("run", "--rm", "--network", "none", "--entrypoint", "sh", a.image, "-c", "head -c 2 /opt/mytrend/worker_boot.sh | od -c | head -1; test -x /opt/mytrend/worker_boot.sh && echo EXEC; grep -c $(printf '\\r') /opt/mytrend/worker_boot.sh")
