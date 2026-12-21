@@ -1,0 +1,13 @@
+# One glob per line (fnmatch on the repository-relative path). A release ref must contain none of these.
+# Experiments and benchmark sessions (Session 2 and Session 1 scratch areas):
+quality_benchmarks/*
+out/*
+experiments/*
+.worktrees/*
+# Local environment files (examples are allowed: *.example)
+*.env
+.env
+*.env.local
+.env.local
+*.pem
+*.key
