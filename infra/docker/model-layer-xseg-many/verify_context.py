@@ -24,12 +24,17 @@ def main():
         onnx, h = os.path.join(HERE, "models", n + ".onnx"), os.path.join(HERE, "models", n + ".hash")
         if not os.path.isfile(onnx):
             bad.append("%s.onnx is missing (copy it into models/, see README.md)" % n); continue
-        data = open(onnx, "rb").read()
+        with open(onnx, "rb") as fh:
+            data = fh.read()
         got_sha, got_crc = hashlib.sha256(data).hexdigest(), "%08x" % (zlib.crc32(data) & 0xffffffff)
         if len(data) != size or got_sha != want_sha or got_crc != want_crc:
             bad.append("%s.onnx differs from the recorded file" % n)
-        if not os.path.isfile(h) or open(h, "rb").read().decode().strip() != want_crc:
+        if not os.path.isfile(h):
             bad.append("%s.hash is missing or wrong" % n)
+        else:
+            with open(h, "rb") as fh:
+                if fh.read().decode().strip() != want_crc:
+                    bad.append("%s.hash is missing or wrong" % n)
         if sha.get(n + ".onnx") != want_sha or crc.get(n + ".onnx") != want_crc:
             bad.append("manifest row for %s does not match" % n)
     print("\n".join(("FAIL " + b) for b in bad) if bad else "OK: xseg_2 and xseg_3 and the 15-row manifests match the recorded values")
