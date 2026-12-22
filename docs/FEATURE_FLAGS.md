@@ -10,7 +10,7 @@ Rule that protects production: **an API flag that lets the admin publish a new f
 |---|---|---|---|---|
 | `ADMIN_WORKER_FACE_SLOT_MODE` | off (anything but `1`) | Publish may save left/right "position" face selection (and tight-reference variants) | worker image built on or after 2026-12-10 | set (ON) |
 | `ADMIN_WORKER_SEGMENTS` | off | Publish may save per-part settings (`segments`) | image that knows `segments`; with the `many` mask it also needs the two extra mask models in the image | set (ON) |
-| `ADMIN_WORKER_MANY_MASK` | off | Publish may save the `occlusion_many` mask | `proud-nod-test-20261216a` or newer, with `xseg_2` and `xseg_3` in the image | set (ON) |
+| `ADMIN_WORKER_MANY_MASK` | off | Publish may save the `occlusion_many` mask | `proud-nod-test-20261216a` or newer, with `xseg_2` and `xseg_3` in the image (documented layer: `infra/docker/model-layer-xseg-many/README.md`; the 13-model procedure alone does NOT include them) | set (ON) |
 | `ADMIN_WORKER_CONTACT` | off | Publish may save contact protection (matte packs, mouth zone) | the image that carries `worker/contact.py` and the pack merge; exact minimum tag UNKNOWN | not in the names list (OFF) |
 
 Other API settings are connection or secret settings (database, storage, auth, partner keys, `RUNPOD_*`): they are not feature flags and are not listed here. See `docs/CONFIGURATION.md` and `web/.env.example`.
