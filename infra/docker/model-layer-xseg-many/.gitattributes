@@ -1,0 +1,4 @@
+# The two model manifests are copied INTO the image; their bytes must be Unix (LF) on every checkout, or the image differs from one built elsewhere.
+# Windows git (core.autocrlf=true) would otherwise check them out with CR LF. Only these two files are affected.
+manifests/MANIFEST.sha256 text eol=lf
+manifests/MANIFEST.crc text eol=lf

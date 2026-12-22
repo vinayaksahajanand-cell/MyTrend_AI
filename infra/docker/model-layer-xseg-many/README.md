@@ -5,6 +5,7 @@ Adds the two extra occluders to a worker image that already holds the 13 verifie
 Why: `occlusion_many` needs `xseg_1`, `xseg_2` and `xseg_3`. Without this layer a 13-model image reports "xseg_2: not in the verified manifest" and cannot run those templates (the API flag `ADMIN_WORKER_MANY_MASK` is on).
 
 ## Build (Git Bash: `MSYS_NO_PATHCONV=1`; Windows path style for the context)
+0. Easiest: `py -3.12 -I scripts/release/build_worker_image.py --run --test` does steps 1 to 5 below (copies the two model files from `out/facefusion_quality_v7/models/`, verifies them, builds all stages locally, runs the offline test). The manual steps follow.
 1. Build the code image and the 13-model image first (`docs/RELEASE_PIPELINE.md` section 5).
 2. Put the two model files into `models/` (they are git-ignored on purpose): copy from `out/facefusion_quality_v7/models/` or download from the official releases below.
 3. `py -3.12 -I infra/docker/model-layer-xseg-many/verify_context.py` must print OK.
