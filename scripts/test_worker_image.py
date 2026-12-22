@@ -3,7 +3,7 @@
 Needs a running local Docker daemon and an image built with:  docker build -f infra/docker/Dockerfile.worker -t mytrend-worker:localtest .
 usage: py -3.12 -I scripts/test_worker_image.py [--image mytrend-worker:localtest] [--prod --runpod-version 2.2.1] [--baked --base-image mytrend-worker:prodbase-local] [--templates-storage] [--bootstrap] [--postgres]
 --prod = the production-base image (real runpod SDK in /opt/workerenv, FaceFusion venv present): replaces the "runpod missing" check with real-SDK checks.
---baked = the image with the 13 models baked in (needs --prod): checks the in-image model hashes, the real health check on the baked models, tamper detection,
+--baked = the image with the 13 models baked in (needs --prod; --models 15 for the image with the xseg_2 / xseg_3 layer, see infra/docker/model-layer-xseg-many/README.md): checks the in-image model hashes, the real health check on the baked models, tamper detection,
 that templates are NOT inside, and that the FaceFusion baseline fingerprint equals the one of --base-image.
 --templates-storage (needs --baked): the start-up template fetch from a LOCAL-FOLDER storage mounted into the container (TEMPLATES_SOURCE=storage): success, one corrupted
 template, nothing usable, missing registry, warm cache, the real SDK local mode. Templates never enter the image.
@@ -76,7 +76,7 @@ def run(image, mount, cmd, extra=(), timeout=120):
 
 
 def main(argv):
-    ap = argparse.ArgumentParser(); ap.add_argument("--image", default="mytrend-worker:localtest"); ap.add_argument("--prod", action="store_true"); ap.add_argument("--baked", action="store_true"); ap.add_argument("--templates-storage", action="store_true"); ap.add_argument("--bootstrap", action="store_true"); ap.add_argument("--postgres", action="store_true"); ap.add_argument("--base-image", default="mytrend-worker:prodbase-local"); ap.add_argument("--runpod-version", default="2.2.1"); a = ap.parse_args(argv)
+    ap = argparse.ArgumentParser(); ap.add_argument("--image", default="mytrend-worker:localtest"); ap.add_argument("--prod", action="store_true"); ap.add_argument("--baked", action="store_true"); ap.add_argument("--models", type=int, default=13, help="how many models the --baked image holds (13 = the verified set; 15 = with the xseg_2 / xseg_3 layer)"); ap.add_argument("--templates-storage", action="store_true"); ap.add_argument("--bootstrap", action="store_true"); ap.add_argument("--postgres", action="store_true"); ap.add_argument("--base-image", default="mytrend-worker:prodbase-local"); ap.add_argument("--runpod-version", default="2.2.1"); a = ap.parse_args(argv)
     rc, out, err = docker("image", "inspect", a.image, "--format", "{{.Id}}")
     if rc != 0:
         print("image %s not found; build it first (see the docstring)" % a.image); return 2
@@ -127,7 +127,7 @@ def main(argv):
             M = "/opt/facefusion/.assets/models"
             rc, out, err = docker("run", "--rm", "--network", "none", "--entrypoint", "bash", a.image, "-c", "cd %s && sha256sum -c /opt/mytrend/models/MANIFEST.sha256 2>&1 | grep -c ': OK$'; ls | wc -l; ls | grep -c -v -e '[.]onnx$' -e '[.]hash$'; ls /opt/mytrend/models | tr '\n' ' '" % M)
             parts = out.split()
-            check("baked: 13 of 13 models match the manifest SHA-256, 26 files (13 .onnx + 13 .hash), nothing else", rc == 0 and parts[:3] == ["13", "26", "0"] and "MANIFEST.crc" in out and "MANIFEST.sha256" in out, (rc, out, err[-200:]))
+            check("baked: %d of %d models match the manifest SHA-256, %d files (%d .onnx + %d .hash), nothing else" % (a.models, a.models, 2 * a.models, a.models, a.models), rc == 0 and parts[:3] == [str(a.models), str(2 * a.models), "0"] and "MANIFEST.crc" in out and "MANIFEST.sha256" in out, (rc, out, err[-200:]))
             tpl_only = ["-e", "TEMPLATES_JSON=/fixture/templates.json", "-e", "TEMPLATES_ROOT=/fixture/templates"]
             rc, out, err = docker("run", "--rm", "--network", "none", "-v", good + ":/fixture:ro", *tpl_only, a.image, "health")
             j = json.loads(out.strip().splitlines()[-1]) if out.strip() else {}

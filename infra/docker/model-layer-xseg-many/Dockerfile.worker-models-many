@@ -1,0 +1,11 @@
+# syntax=docker/dockerfile:1
+# EXTRA MODEL LAYER (local build only; never pushed without the owner's approval): adds xseg_2 and xseg_3, the two occluders of the optional mask `occlusion_many`
+# (FaceFusion --face-occluder-model many), to a worker image that already holds the 13 verified models (Dockerfile.worker-models). The 13 stay untouched.
+#   docker build -f Dockerfile.worker-models-many --build-arg WORKER_IMAGE=<image with 13 models> -t <new tag> .      (context = THIS folder; set MSYS_NO_PATHCONV=1 in Git Bash)
+# Files: models/xseg_2.onnx+.hash and models/xseg_3.onnx+.hash (official facefusion-assets releases models-3.1.0 / models-3.2.0, downloaded 2026-12-16, see README.md for hashes)
+# and manifests/MANIFEST.sha256 + MANIFEST.crc = the 13 original rows + 2 new rows (15, sorted by file name). Nothing is downloaded during the build.
+ARG WORKER_IMAGE
+FROM ${WORKER_IMAGE}
+LABEL mytrend.model-layer="xseg_2,xseg_3 (occlusion_many); manifest 15 rows"
+COPY --chmod=0444 models/xseg_2.onnx models/xseg_2.hash models/xseg_3.onnx models/xseg_3.hash /opt/facefusion/.assets/models/
+COPY --chmod=0444 manifests/MANIFEST.sha256 manifests/MANIFEST.crc /opt/mytrend/models/

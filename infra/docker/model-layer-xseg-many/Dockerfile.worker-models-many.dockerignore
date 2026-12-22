@@ -1,0 +1,7 @@
+*
+!models/xseg_2.onnx
+!models/xseg_2.hash
+!models/xseg_3.onnx
+!models/xseg_3.hash
+!manifests/MANIFEST.sha256
+!manifests/MANIFEST.crc

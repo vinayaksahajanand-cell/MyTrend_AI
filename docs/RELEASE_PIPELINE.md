@@ -44,6 +44,7 @@ Further local checks to run on the release ref (all exist already): `npx tsc --n
 
 **Worker image**
 1. On the release ref, clean tree: `py -3.12 -I scripts/release/build_worker_image.py` (dry run) then `--run` (local build; labels carry the commit; never pushes). Tag format `YYYYMMDD-<sha7>`.
+   NOTE (2026-12-22): that script runs a plain `docker build` WITHOUT the Dockerfile's build args, so alone it makes a 179 MB python-slim image with no FaceFusion. Until the script is fixed, add `--build-arg BASE=<pinned runtime image@sha256:5594bebd...> --build-arg INSTALL_RUNPOD=1 --build-arg RUNPOD_VERSION=2.2.1 --build-arg PSYCOPG_VERSION=3.3.9` (see the header of `infra/docker/Dockerfile.worker`), then build `Dockerfile.worker-models` (13 models; context = the checkout that holds the git-ignored `infra_models/`), then the layer `infra/docker/model-layer-xseg-many/` (xseg_2 + xseg_3, needed by `occlusion_many`), then test with `--prod --baked --models 15`.
 2. Run `scripts/test_worker_image.py` on it. Local only.
 3. OWNER: push to GHCR (new tag, never reuse a tag).
 4. OWNER: staging endpoint with Max workers 0, set the new tag, then one approved test render under the usual cap (CLAUDE.md RunPod rules).

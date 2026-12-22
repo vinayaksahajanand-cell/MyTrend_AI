@@ -1,0 +1,15 @@
+a948738e  2dfan4.onnx
+1f5fefb8  arcface_w600k_r50.onnx
+35d17a50  bisenet_resnet_34.onnx
+10d79769  fairface.onnx
+95c4a198  fan_68_5.onnx
+5a6c6364  gfpgan_1.4.onnx
+79e50d4b  hyperswap_1a_256.onnx
+c965a055  kim_vocal_2.onnx
+f602d1c5  nsfw_1.onnx
+c7fa5fe2  nsfw_2.onnx
+633a3b02  nsfw_3.onnx
+f207afe3  xseg_1.onnx
+1cae7137  xseg_2.onnx
+e99b694c  xseg_3.onnx
+f9a0382f  yoloface_8n.onnx
