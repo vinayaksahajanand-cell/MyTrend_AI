@@ -59,7 +59,7 @@ from .storage_s3 import S3Storage
 from .store_api import JobStoreBase, JobStoreError
 from .sysinfo import collect_sysinfo
 from .validation import extension_for, validate_image
-from .template_sync import TemplateSyncError, sync_templates
+from .template_sync import TemplateFetcher, TemplateSyncError, sync_templates
 from .templates import ID_RE, TemplateRegistry
 
 log = logging.getLogger("worker.serverless")
@@ -136,6 +136,7 @@ def config_from_env(environ: Mapping[str, str]) -> Dict:
         "templates_json": environ.get("TEMPLATES_JSON", "/opt/mytrend/templates.json"),
         "templates_root": environ.get("TEMPLATES_ROOT", "/opt/mytrend/templates"),
         "templates_source": environ.get("TEMPLATES_SOURCE", "local"),
+        "templates_fetch": environ.get("TEMPLATES_FETCH") or "eager",                       # eager (default): every active template at start-up; lazy: only the registry at start-up, the files per job
         "templates_cache_dir": environ.get("TEMPLATES_CACHE_DIR", "/tmp/mytrend/templates"),
         "templates_registry_sha256": environ.get("TEMPLATES_REGISTRY_SHA256") or None,
         "verify_swap_script": environ.get("VERIFY_SWAP_SCRIPT", "/opt/mytrend/verify_swap.py"),
@@ -185,6 +186,10 @@ def config_from_env(environ: Mapping[str, str]) -> Dict:
             raise ValueError("MYTREND_ENV=production requires GPU_CLAIM_GATE_ENABLED=1 (exactly)")
     if cfg["templates_source"] not in ("local", "storage"):
         raise ValueError("TEMPLATES_SOURCE must be local or storage")
+    if cfg["templates_fetch"] not in ("eager", "lazy"):
+        raise ValueError("TEMPLATES_FETCH must be eager or lazy")
+    if cfg["templates_fetch"] == "lazy" and cfg["templates_source"] != "storage":
+        raise ValueError("TEMPLATES_FETCH=lazy needs TEMPLATES_SOURCE=storage")
     if cfg["templates_registry_sha256"] is not None and not re.fullmatch(r"[0-9a-f]{64}", cfg["templates_registry_sha256"]):
         raise ValueError("TEMPLATES_REGISTRY_SHA256 must be 64 lowercase hex digits")
     return cfg
@@ -221,6 +226,7 @@ class Components:
     limits: Limits
     template_sync: Optional[Dict] = None        # summary of the start-up template fetch (None when the templates come from a local folder)
     startup: Dict = field(default_factory=dict)  # seconds spent on the build steps at cold start (template_sync, build_components); warm-up adds the rest
+    template_fetcher: Optional[object] = None   # TEMPLATES_FETCH=lazy: the per-job fetcher (health shows its counters); None otherwise
 
 
 def build_components(cfg: Mapping, environ: Optional[Mapping[str, str]] = None, clock: Callable[[], float] = time.time, **override) -> Components:
@@ -245,14 +251,17 @@ def build_components(cfg: Mapping, environ: Optional[Mapping[str, str]] = None, 
         os.makedirs(os.path.dirname(os.path.abspath(cfg["jobs_db_path"])), exist_ok=True)
         store = JobStore(cfg["jobs_db_path"], limits, clock)
     storage = override.get("storage") or (S3Storage.from_env(environ) if cfg["storage_backend"] == "s3" else LocalStorage(cfg["local_storage_dir"]))
-    sync_info = None
+    sync_info, template_fetcher = None, None
     if override.get("registry"):
         registry = override["registry"]
-    elif cfg.get("templates_source") == "storage":                              # templates stay out of the image: fetched and hash-verified now, at start-up
+    elif cfg.get("templates_source") == "storage":                              # templates stay out of the image: fetched and hash-verified now (eager) or per job (lazy)
         t_sync = time.perf_counter()
-        res = sync_templates(storage, cfg["templates_cache_dir"], limits, registry_sha256=cfg.get("templates_registry_sha256"))
+        lazy = cfg.get("templates_fetch") == "lazy"                             # lazy: only registry.json now (the cold start no longer grows with every published template)
+        res = sync_templates(storage, cfg["templates_cache_dir"], limits, registry_sha256=cfg.get("templates_registry_sha256"), lazy=lazy)
         timings["template_sync"] = round(time.perf_counter() - t_sync, 3)
         registry, sync_info = res.registry, res.summary()
+        if lazy:
+            template_fetcher = TemplateFetcher(storage, cfg["templates_cache_dir"], registry)
     else:
         registry = TemplateRegistry.load(cfg["templates_json"], cfg["templates_root"], limits)
     if override.get("models") is not None:
@@ -276,9 +285,9 @@ def build_components(cfg: Mapping, environ: Optional[Mapping[str, str]] = None, 
     if repairer is None and cfg.get("output_repair"):                                      # off by default: nothing changes unless OUTPUT_REPAIR_FRAMES=1
         repairer = FrameRepairer(SubprocessFaceCounter(cfg["ff_python"], cfg.get("count_faces_script", "/opt/mytrend/count_faces.py"), cfg["ff_dir"], cfg.get("count_faces_providers", "cuda")),
                                  RepairConfig(max_frames=cfg.get("output_repair_max_frames", 3), pad_after=1 if cfg.get("output_repair_pad_after") else 0))
-    worker = Worker(store, storage, registry, runner, checker, finalizer, cfg["work_dir"], limits, costlog, worker_id, clock, decoder=decoder, models=models, consent_gate=consent_gate, repairer=repairer)
+    worker = Worker(store, storage, registry, runner, checker, finalizer, cfg["work_dir"], limits, costlog, worker_id, clock, decoder=decoder, models=models, consent_gate=consent_gate, repairer=repairer, template_fetcher=template_fetcher)
     timings["build_components"] = round(time.perf_counter() - t_build, 3)
-    return Components(store, storage, worker, Janitor(store, storage, cfg["work_dir"], limits, clock), registry, models, limits, sync_info, timings)
+    return Components(store, storage, worker, Janitor(store, storage, cfg["work_dir"], limits, clock), registry, models, limits, sync_info, timings, template_fetcher)
 
 
 class Runtime:
@@ -339,6 +348,8 @@ class Runtime:
             out["problems"] = [p.split(":")[0] for p in pre.problems][:20]       # model names only
         if self.c.template_sync is not None:
             out["template_sync"] = self.c.template_sync
+            if getattr(self.c, "template_fetcher", None) is not None:            # lazy mode: what the jobs of this worker fetched so far (ids and fixed words only)
+                out["template_sync"] = {**self.c.template_sync, **self.c.template_fetcher.summary()}
         out.update(self.sysinfo())                                             # "gpu" and "onnxruntime" (null when not measurable)
         if self.startup:
             out["startup_seconds"] = dict(self.startup)                        # measured once at cold start (only present after the build / warm-up recorded something)
