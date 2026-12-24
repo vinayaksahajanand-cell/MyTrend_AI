@@ -16,6 +16,8 @@
 LAB=${LAB:-/workspace/lab}; FF=${FF:-/workspace/facefusion}; VENV=${VENV:-/workspace/ffenv}; export LAB FF VENV
 MODELS=${MODELS_DIR:-$FF/.assets/models}; export MODELS_DIR=$MODELS
 TEMPLATE_FILE=${TEMPLATE_FILE:-duo_couch_talk_1.mp4}; PY=${PY:-python3}
+# RUNS (added 2026-12-15): default "production,diagnostic" = the two runs, unchanged. "diagnostic" = ONE run (the same production code path, the pass-1 video kept) for a single-render confirmation test.
+RUNS=${RUNS:-production,diagnostic}; NRUNS=$(echo "$RUNS" | awk -F, '{print NF}')
 NO_NEW_RUN_AFTER_S=${NO_NEW_RUN_AFTER_S:-1200}; HARD_STOP_S=${HARD_STOP_S:-1500}; CAP_USD=${CAP_USD:-0.25}
 PHOTO1=${PHOTO1-}; PHOTO2=${PHOTO2-}; RATE=${RATE-}
 OK_COUNT=0; ABORT_REASON=""; LOCK_HELD=0; STATUS_PRINTED=0; VERIFY=SKIPPED
@@ -32,6 +34,7 @@ cost_est() { awk -v s="${1:-0}" -v r="$RATE" 'BEGIN { printf "%.4f", s / 3600 * 
 for p in "$PHOTO1" "$PHOTO2"; do [[ "$p" =~ ^P[0-9]{3}_[A-Za-z0-9]+\.(jpg|jpeg|png)$ ]] || abort_batch "photo '$p' is not a participant-style file (P###_<label>.jpg|jpeg|png); PHOTO1 and PHOTO2 have no defaults" 2; done
 [ "$PHOTO1" != "$PHOTO2" ] || abort_batch "PHOTO1 and PHOTO2 are the same file: a two-person job needs two different photos" 2
 [[ "$TEMPLATE_FILE" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*\.mp4$ ]] || abort_batch "bad TEMPLATE_FILE" 2
+[ "$RUNS" = "production,diagnostic" ] || [ "$RUNS" = "diagnostic" ] || abort_batch "RUNS must be 'production,diagnostic' (default) or 'diagnostic' (one run)" 2
 
 # ---- one batch at a time: take the lock BEFORE writing anything
 mkdir -p "$LAB"
@@ -84,11 +87,11 @@ rem=$(( HARD_STOP_S - up )); [ "$rem" -ge 60 ] || abort_batch "only ${rem}s left
 
 echo "== jobs: production, then diagnostic (clock ${up}s) =="
 DE=${DEPLOY_EPOCH:-$(( $(date +%s) - up ))}
-timeout --signal=TERM --kill-after=10 "$rem" $PY "$LAB/duo_worker_job.py" --config "$LAB/duo/duo_config.json" --runs production,diagnostic --deploy-epoch "$DE" --rate "$RATE" \
+timeout --signal=TERM --kill-after=10 "$rem" $PY "$LAB/duo_worker_job.py" --config "$LAB/duo/duo_config.json" --runs "$RUNS" --deploy-epoch "$DE" --rate "$RATE" \
   --pkg-dir "$LAB/duo/pkg" --no-new-after "$NO_NEW_RUN_AFTER_S" --hard-stop "$HARD_STOP_S" 2>&1 | tee "$LOGD/duo_jobs.txt"
 jrc=${PIPESTATUS[0]}
-tail -1 "$LOGD/duo_jobs.txt" | grep -q "^DUO_JOBS_SUCCESS jobs=2" || abort_batch "the duo jobs did not complete (exit $jrc): $(tail -1 "$LOGD/duo_jobs.txt" | cut -c1-200)" 1
-OK_COUNT=2
+tail -1 "$LOGD/duo_jobs.txt" | grep -q "^DUO_JOBS_SUCCESS jobs=$NRUNS" || abort_batch "the duo jobs did not complete (exit $jrc): $(tail -1 "$LOGD/duo_jobs.txt" | cut -c1-200)" 1
+OK_COUNT=$NRUNS
 
 echo "== per-face check on the diagnostic pair (duo_verify.py, CPU) =="
 REPORT=$LAB/duo/jobs/logs/duo_jobs_report.json
@@ -113,4 +116,4 @@ end_up=$(uptime_s); end_up=${end_up:-0}
 echo "== DUO BATCH WRAP-UP COMPLETE $(date -u +%FT%TZ), elapsed $(( $(date +%s) - T0 ))s (the final status line follows) =="
 grep -q . "$LOGD/models_downloaded_this_session.txt" && abort_batch "FaceFusion downloaded model files by itself: $(tr '\n' ' ' < "$LOGD/models_downloaded_this_session.txt")" 1
 [ "$VERIFY" != "ERROR" ] || abort_batch "the jobs completed but duo_verify.py could not run (see duo_verify_stdout.txt)" 1
-STATUS_PRINTED=1; l="DUO_BATCH_SUCCESS runs_ok=$OK_COUNT of 2 verify=$VERIFY"; echo "$l"; record_status "$l"; exit 0
+STATUS_PRINTED=1; l="DUO_BATCH_SUCCESS runs_ok=$OK_COUNT of $NRUNS verify=$VERIFY"; echo "$l"; record_status "$l"; exit 0

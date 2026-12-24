@@ -95,5 +95,24 @@ mkcase g6; runbatch b.log "${B[@]}" DEPLOY_EPOCH=$(( $(date +%s) - 1300 )); chec
 mkcase g7; runbatch b.log "${B[@]}" FAKE_JOBS_FAIL=1; check "a job fails (e.g. NO_FACE): ABORTED with the harness's reason, verify not run" "$([ $RC = 1 ] && grep -q 'DUO_BATCH_ABORTED reason="the duo jobs did not complete' $C/b.log && ! grep -q '^verify' $C/fake.log; echo $?)"
 mkcase g8; runbatch b.log "${B[@]}" FAKE_DL=1; check "FaceFusion downloads a model by itself: detected afterwards, ABORTED (not SUCCESS)" "$([ $RC = 1 ] && grep -q 'downloaded model files by itself' $C/b.log && ! grep -q DUO_BATCH_SUCCESS $C/b.log; echo $?)"
 
+echo; echo "################ R  one-run mode: RUNS=diagnostic (added 2026-12-15; the default stays the two runs)"
+mkcase r1
+cat > "$LAB/duo_worker_job.py" <<'PYEOF'
+import sys, os, json
+open(os.environ["FAKE_LOG"], "a").write("harness " + " ".join(sys.argv[1:]) + "\n")
+lab = os.environ["LAB"]; d = os.path.join(lab, "duo", "jobs"); os.makedirs(d + "/storage/outputs", exist_ok=True); os.makedirs(d + "/keep", exist_ok=True)
+open(d + "/storage/outputs/aaaa.mp4", "w").write("final"); open(d + "/keep/pass1_1.mp4", "w").write("pass1")
+json.dump({"jobs": [{"kind": "diagnostic", "job_id": "aaaa", "pass1_kept": d + "/keep/pass1_1.mp4"}]}, open(d + "/logs/duo_jobs_report.json", "w"))
+print("run 1 (diagnostic): completed in 71.0 s"); print("DUO_JOBS_SUCCESS jobs=1")
+PYEOF
+runbatch b.log "${B[@]}" RUNS=diagnostic
+check "RUNS=diagnostic: ONE run, status 'runs_ok=1 of 1 verify=PASS', exit 0" "$([ $RC = 0 ] && [ "$(last b.log)" = 'DUO_BATCH_SUCCESS runs_ok=1 of 1 verify=PASS' ] && [ "$(cat $LAB/logs_duo/batch_status.txt)" = 'DUO_BATCH_SUCCESS runs_ok=1 of 1 verify=PASS' ]; echo $?)"
+check "the harness was called once with --runs diagnostic only (never production,diagnostic)" "$([ "$(grep -c '^harness' $C/fake.log)" = 1 ] && grep '^harness' $C/fake.log | grep -q -e '--runs diagnostic --deploy-epoch' && ! grep '^harness' $C/fake.log | grep -q 'production'; echo $?)"
+check "duo_verify.py still got the template, the KEPT pass-1 video and the final" "$(grep '^verify' $C/fake.log | grep -q -e "--template $LAB/templates/duo_couch_talk_1.mp4" && grep '^verify' $C/fake.log | grep -q 'pass1_1.mp4' && grep '^verify' $C/fake.log | grep -q 'aaaa.mp4'; echo $?)"
+mkcase r2; runbatch b.log "${B[@]}" RUNS=production
+check "RUNS=production alone REFUSED: exit 2, nothing written or run" "$([ $RC = 2 ] && grep -q 'RUNS must be' $C/b.log && nowrite && nocall; echo $?)"
+mkcase r3; runbatch b.log "${B[@]}" RUNS=diagnostic
+check "RUNS=diagnostic but the harness reports two jobs: ABORTED (the job count must match), not SUCCESS" "$([ $RC = 1 ] && grep -q 'DUO_BATCH_ABORTED reason="the duo jobs did not complete' $C/b.log && ! grep -q DUO_BATCH_SUCCESS $C/b.log; echo $?)"
+
 echo; echo "=== TOTAL: $PASS passed, $FAILN failed"
 [ "$FAILN" = 0 ]
